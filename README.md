@@ -205,9 +205,9 @@ caps and broad unleveraged ETFs, plus crypto majors; saved operator settings are
 * **Stale data stops dependent actions**: missing or old bars mean no signal evaluation for that
   strategy, and stale quotes mean no fill. Both are journaled once per transition.
 * **Sandbox for model-written code**: off by default (`QD_SANDBOX_MODE=disabled`); set `spool` with
-  the Compose sandbox container, or `local` on Linux, to allow Python strategies. A Python strategy
-  on a desk that can't run it is retired on its next bar and its holdings are sold, so its exits and
-  stop-losses are never left unmanaged. When enabled: AST allowlist, a separate process with a cleared environment,
+  the Compose sandbox container, or `local` on Linux, to allow Python strategies. With it switched off,
+  a funded Python strategy is retired on its next bar and its holdings are sold, so its exits and
+  stop-losses are never left unmanaged; a configured sandbox that fails is retried instead. When enabled: AST allowlist, a separate process with a cleared environment,
   and CPU, memory, file-size and process limits. Local execution requires both a private Linux
   network namespace and a drop to `nobody`. Its **sampled causality check** reruns at three truncated
   histories and rejects code whose past signals change there. This is a heuristic, not proof that arbitrary Python is
