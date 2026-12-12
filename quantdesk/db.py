@@ -184,6 +184,13 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE strategies ADD COLUMN probe INTEGER NOT NULL DEFAULT 0")
     if "bar_seconds" not in {r[1] for r in conn.execute("PRAGMA table_info(experiments)")}:
         conn.execute("ALTER TABLE experiments ADD COLUMN bar_seconds INTEGER")  # NULL on rows from before it was stored
+    if conn.execute("SELECT 1 FROM meta WHERE key='dsl_versioned'").fetchone() is None:
+        # Experiments and strategies stored before specs carried a DSL version ran version 1 rules (see
+        # research/strategy.py DSL_VERSION). Runs once, so rows written later keep their own version.
+        for table in ("experiments", "strategies"):
+            conn.execute(f"UPDATE {table} SET spec=json_set(spec, '$.dsl_version', 1) "
+                         "WHERE json_extract(spec, '$.dsl_version') IS NULL")
+        conn.execute("INSERT INTO meta(key, value) VALUES('dsl_versioned', '1')")
 
 
 def connect() -> sqlite3.Connection:

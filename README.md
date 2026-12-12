@@ -99,8 +99,9 @@ Observe ─► Investigate ─► Test ─► Challenge ─► Decide ─► Tra
 * **Investigate**: the analyst proposes one hypothesis (rationale, quantitative prediction,
   falsification criterion) plus a strategy spec in a small, causal expression language
   (`research/dsl.py`), for example `close > sma(close, slow) and market(close) > market(sma(close, 200))`.
-  Saying "nothing worth testing" is a recorded decision. When the language can't express an idea,
-  the model may write Python. That code runs in a **sandbox**, described below.
+  Saying "nothing worth testing" is a recorded decision. When the language can't express an idea
+  and a Python sandbox is configured (it is off by default), the model may write Python. That code
+  runs in a **sandbox**, described below.
   Before an experiment is created, proposals must support the mandatory neighbor-robustness check:
   at least one meaningful rule parameter is required (a single candidate at its original value is
   enough). Empty or unused DSL parameters and grids with untestable candidates get one AI repair
@@ -197,11 +198,16 @@ caps and broad unleveraged ETFs, plus crypto majors; saved operator settings are
   Dividend-sized changes only refresh history; unexplained jumps are flagged and leave positions alone.
 * **Cash dividends**: every 6 hours the worker reads Alpaca's corporate actions for stocks any
   strategy held recently. On the ex-date, each strategy that held the stock before that session's
-  open is credited rate × shares (cash and realised P&L), once per symbol and ex-date. This matches
+  open is credited rate × shares (cash and realised P&L), once per dividend: an ordinary and a special
+  dividend on the same ex-date are both paid. A corrected rate credits or debits only the difference,
+  and a change that can't be matched to the original safely is flagged for review instead. This matches
   the dividend-adjusted bars the backtests use, and the integrity rebuild replays the credits.
 * **Stale data stops dependent actions**: missing or old bars mean no signal evaluation for that
   strategy, and stale quotes mean no fill. Both are journaled once per transition.
-* **Sandbox for model-written code**: AST allowlist, a separate process with a cleared environment,
+* **Sandbox for model-written code**: off by default (`QD_SANDBOX_MODE=disabled`); set `spool` with
+  the Compose sandbox container, or `local` on Linux, to allow Python strategies. A Python strategy
+  on a desk that can't run it is retired on its next bar and its holdings are sold, so its exits and
+  stop-losses are never left unmanaged. When enabled: AST allowlist, a separate process with a cleared environment,
   and CPU, memory, file-size and process limits. Local execution requires both a private Linux
   network namespace and a drop to `nobody`. Its **sampled causality check** reruns at three truncated
   histories and rejects code whose past signals change there. This is a heuristic, not proof that arbitrary Python is
@@ -286,7 +292,8 @@ A sustained, timestamped forward-paper record is still required.
   for stocks held within the dividend check's look-back; queue position and intraday auctions are not modeled. Splits are
   *inferred* from re-adjusted price history rather than read from a corporate-actions feed, and only
   standard ratios are applied automatically (anything else is flagged for you).
-* **Cost parameters are assumptions.** Verify the SEC Section 31 rate (it changes) and your fee tier.
+* **Cost parameters are assumptions.** Verify the SEC Section 31 rate (it changes; the default is
+  $20.60 per million on sells, the rate from 2026-04-04) and your fee tier.
 * **Backtest/paper execution differences.** A backtest fills a signal at the first bar open at or
   after the moment the signal bar was usable: its close for crypto, its close + 16 minutes (the
   free-plan SIP delay) for stocks. A stock bar closing at 10:15 ET is usable at 10:31, so its signal
@@ -294,7 +301,13 @@ A sustained, timestamped forward-paper record is still required.
   trading day's 9:30 open, while paper acts at the open + 5 min. The same rule drives research
   experiments, the daily review's shadow backtest and the live replay. Both sides cap each order, entries and exits, at the
   operator's `max_participation` × ADV. Paper cancels a capped exit's remainder and the next
-  decision cycle re-issues it, while the backtest carries it to the next bar's open.
+  decision cycle re-issues it, while the backtest carries it to the next bar's open. When the ADV
+  window shows zero traded volume, both sides skip entries and hold exits (journaled, retried) until
+  volume returns; when volume is unknown, fills pay an extra `unknown_liquidity_bps` of slippage.
+* **Rule semantics before 2026-12-12.** `rank()` used to count the venue benchmark (QQQ or BTC-USD)
+  even when the strategy didn't trade it; it now ranks only traded symbols. A strategy approved
+  before the change keeps the old ranking, the one its sealed test used, until an idea is re-run
+  (`dsl_version` 1 in its stored spec; newer strategies record version 2).
 * **Fill timing before 2026-11-23.** Earlier experiments filled stock signals at the open two bars
   after the signal bar: a 10:00 bar's signal filled at 10:30, a minute before that bar was published,
   and a session's last-bar signal filled at the next session's second bar. Their stored results are
@@ -432,14 +445,16 @@ git pull && docker compose up -d --build
 
 Without Docker, the systemd units in `deploy/` run the desk as an unprivileged user and research
 strategies in the DSL. Use the dedicated Compose sandbox for model-written Python.
+`python -m quantdesk.run_all` binds 127.0.0.1 unless `QD_BIND_HOST` is set; the Docker image sets
+0.0.0.0 so a container platform can reach it.
 
 ### 3b. Railway (no server to manage)
 
 The repo includes `railway.json`, which builds the Dockerfile and starts `python -m quantdesk.run_all`:
 web UI and worker in **one** container, with the worker restarted automatically if it crashes. It uses
 about 200 MB of memory, so the 1 GB trial or Hobby plan is plenty. The single-container image
-defaults to DSL strategies because it lacks a dedicated sandbox. Existing Python strategies need a
-dedicated sandbox to continue evaluating signals.
+defaults to DSL strategies because it lacks a dedicated sandbox. Existing Python strategies there
+are retired on their next bar and their holdings are sold.
 
 1. **New Project → Deploy from GitHub repo**, authorize GitHub, pick `zenriea/quant-desk` (`main`).
 2. Open the service → **Variables** and add:
@@ -486,7 +501,7 @@ The historical verification notes below describe the original build, not a CI ru
 |---|---|
 | Server | ~$5–25/month (any small VPS) |
 | Market data | $0 (Coinbase public; Alpaca free plan). Alpaca's paid plan gives full SIP quotes |
-| AI analyst | About **2 model calls per research cycle** (hypothesis and decision; ~15–20k input and ~5–10k output tokens), plus daily reviews and your questions. Cost depends entirely on the provider, model and schedule; $0 for a local Ollama model or a free tier within its limits. Both venues default to a 2-hour research interval, with up to 12 experiments per venue per day when new data is available. Pre-call **estimated budget checks** use `$40/month` and `$4/day` defaults (changeable in Limits), using the prices you configure. See the spending limitations above; enforce a provider-side cap as well. |
+| AI analyst | About **2 model calls per research cycle** (hypothesis and decision; ~15–20k input and ~5–10k output tokens), plus daily reviews and your questions. Cost depends entirely on the provider, model and schedule; $0 for a local Ollama model or a free tier within its limits. Both venues default to a 2-hour research interval, with up to 12 experiments per venue per day when new data is available. Pre-call **estimated budget checks** use `$5/month` and `$1/day` defaults (changeable in Limits), using the prices you configure. See the spending limitations above; enforce a provider-side cap as well. |
 | Cheaper | A smaller model; research less often (Limits: e.g. every 8 h instead of the default 2 h); or demo mode ($0) |
 
 These AI cost figures are estimates from prompt sizes. No live AI call was made while building

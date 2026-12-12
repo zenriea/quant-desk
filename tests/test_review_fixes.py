@@ -263,3 +263,225 @@ def test_backtest_zero_volume_entry_is_skipped_and_says_why():
     ev = _bt(0.0, start_adv=0.0)
     assert not [e for e in ev if e["kind"] == "fill"]
     assert ev and ev[0]["reason"] == "no traded volume"
+
+
+# --- phase 1b: frozen strategies keep the rank() semantics they were tested with -------------------------------
+
+def _rank_desk():
+    """AAPL 300, MSFT 100 traded; QQQ 500 is the untraded benchmark. Without QQQ, AAPL ranks 1; with it, 0.5."""
+    from quantdesk import clock
+    from quantdesk.marketdata import freshness
+    from conftest import put_bars, put_quote
+    exp = freshness.expected_last_bar("NASDAQ", clock.now())
+    for sym, px in (("AAPL", 300.0), ("MSFT", 100.0), ("QQQ", 500.0)):
+        put_bars(sym, [px] * 40, start=exp - 39 * 900)
+        put_quote(sym, px, px * 1.0002)
+
+
+def _held_rank_exit(dsl_version):
+    from quantdesk import db
+    from quantdesk.trading import live
+    from conftest import make_strategy
+    _rank_desk()
+    spec = {"name": "rk", "venue": "NASDAQ", "universe": ["AAPL", "MSFT"], "kind": "dsl", "entry": "close < 0",
+            "exit": "rank(close) > 0.75", "sizing": {"method": "fixed", "weight": 0.2}, "params": {},
+            "fixed_params": {}}
+    if dsl_version is not None:
+        spec["dsl_version"] = dsl_version
+    sid = make_strategy(spec, allocation=50000.0)
+    db.ex("INSERT INTO positions(strategy_id,symbol,venue,qty,avg_cost) VALUES(?,'AAPL','NASDAQ',10,290)", (sid,))
+    db.ex("INSERT INTO strategy_state(strategy_id,symbol,in_position,entry_price,bars_held) VALUES(?,'AAPL',1,290,3)",
+          (sid,))
+    db.ex("UPDATE strategies SET last_signal_bar=0 WHERE id=?", (sid,))
+    res = live.evaluate_strategy(dict(db.q1("SELECT * FROM strategies WHERE id=?", (sid,))))
+    return res, [dict(db.q1("SELECT * FROM orders WHERE id=?", (i,))) for i in res["orders"]]
+
+
+@pytest.mark.parametrize("version", [None, 2])
+def test_sell_order_explanation_matches_the_exit_that_fired(env, version):
+    res, orders = _held_rank_exit(version)
+    assert res["exits"] == ["AAPL"] and [(o["symbol"], o["side"]) for o in orders] == [("AAPL", "sell")]
+    values = db_loads(orders[0]["signal_snapshot"])["rule_values"]
+    assert values == ["rank(close) = 1 > 0.75 = 0.75 -> true"], values
+    assert "rank(close) = 1 > 0.75" in orders[0]["rationale"]
+
+
+def test_legacy_strategy_keeps_ranking_with_the_benchmark(env):
+    res, orders = _held_rank_exit(1)  # approved before rank() left the benchmark out: AAPL ranks 0.5, no exit
+    assert res["exits"] == [] and orders == []
+
+
+def db_loads(s):
+    from quantdesk import db
+    return db.loads(s)
+
+
+def test_old_database_marks_existing_strategies_as_legacy_dsl(tmp_path):
+    import sqlite3
+    from quantdesk import db
+    path = tmp_path / "old.db"
+    c = sqlite3.connect(path)
+    c.executescript(db.SCHEMA)
+    row = ("INSERT INTO strategies(hypothesis_id, experiment_id, name, version, venue, spec, spec_hash, status, "
+           "approved_allocation, allocation, thesis, exit_plan, expectations, invalidation, created_at) "
+           "VALUES(1,1,'old',1,'NASDAQ',?,'h','active',1,1,'t','e','{}','{}',0)")
+    c.execute(row, ('{"entry": "rank(close) > 0.5", "sizing": {"weight": 0.2}}',))
+    c.execute("INSERT INTO experiments(hypothesis_id, created_at, venue, kind, spec, spec_hash, status) "
+              "VALUES(1,0,'NASDAQ','dsl','{\"entry\": \"rank(close) > 0.5\"}','h','passed')")
+    c.commit()
+    c.close()
+    db.close_thread_connection()
+    db.init(path)
+    db.ex(row, ('{"entry": "rank(close) > 0.5"}',))  # approved by this version: current semantics
+    db.close_thread_connection()
+    db.init(path)  # the marking runs once, not on every start
+    specs = [db.loads(r["spec"]) for r in db.q("SELECT spec FROM strategies ORDER BY id")]
+    assert specs == [{"entry": "rank(close) > 0.5", "sizing": {"weight": 0.2}, "dsl_version": 1},
+                     {"entry": "rank(close) > 0.5"}]
+    assert db.loads(db.q1("SELECT spec FROM experiments")["spec"]) == {"entry": "rank(close) > 0.5", "dsl_version": 1}
+    db.close_thread_connection()
+
+
+@pytest.mark.parametrize("tested, stored", [(None, 2), (2, 2), (1, 1)])
+def test_strategy_records_the_dsl_version_its_test_ran_under(env, tested, stored):
+    from quantdesk import db
+    from quantdesk.agent.research_loop import create_strategy
+    spec = {"name": "p", "venue": "CRYPTO", "universe": ["BTC-USD"], "kind": "dsl", "entry": "close > 0",
+            "exit": "close < 0", "sizing": {"method": "fixed", "weight": 0.5}, "params": {}}
+    if tested is not None:
+        spec["dsl_version"] = tested  # 1: a probe of an experiment that ran before the rank() change
+    res = {"test": {"sharpe": 1.0}, "validation": {}, "windows": {}, "chosen_params": {}}
+    dec = {"allocation_pct": 0.1, "thesis": "t", "exit_plan": "e", "invalidation": {}}
+    sid = create_strategy(1, 1, {"rationale": "r"}, spec, res, dec, "rules", None, probe=True)
+    assert db.loads(db.q1("SELECT spec FROM strategies WHERE id=?", (sid,))["spec"])["dsl_version"] == stored
+
+
+def test_experiments_run_under_the_current_dsl_whatever_the_analyst_says(env, monkeypatch):
+    from quantdesk import db
+    from quantdesk.agent.analyst import RulesAnalyst
+    from quantdesk.agent.research_loop import research_cycle
+    from test_agent import _seed_nasdaq
+    real = RulesAnalyst.propose
+
+    def propose(self, ctx):
+        prop, call_id = real(self, ctx)
+        prop["spec"] = dict(prop["spec"], dsl_version=1)
+        return prop, call_id
+    monkeypatch.setattr(RulesAnalyst, "propose", propose)
+    _seed_nasdaq()
+    research_cycle("NASDAQ", analyst=RulesAnalyst())
+    specs = [db.loads(r["spec"]) for r in db.q("SELECT spec FROM experiments UNION ALL SELECT spec FROM strategies")]
+    assert specs and all(sp["dsl_version"] == 2 for sp in specs)
+
+
+# --- phase 1b: Python strategies with the sandbox disabled are wound down, never abandoned ----------------------
+
+CODE_SPEC = {"kind": "code", "entry": None, "exit": None,
+             "code": "def signals(o, h, l, c, v, params):\n    return [x > 0 for x in c], [x < 0 for x in c]\n"}
+
+
+def _held_code_strategy():
+    from quantdesk import clock, db
+    from quantdesk.marketdata import freshness
+    from conftest import make_strategy, put_bars, put_quote
+    exp = freshness.expected_last_bar("NASDAQ", clock.now())
+    put_bars("AAPL", [100.0] * 40, start=exp - 39 * 900)
+    put_quote("AAPL", 100.0, 100.02)
+    sid = make_strategy(CODE_SPEC, allocation=20000.0)
+    db.ex("INSERT INTO positions(strategy_id,symbol,venue,qty,avg_cost) VALUES(?,'AAPL','NASDAQ',10,95)", (sid,))
+    db.ex("INSERT INTO strategy_state(strategy_id,symbol,in_position,entry_price,bars_held) VALUES(?,'AAPL',1,95,3)",
+          (sid,))
+    db.ex("UPDATE strategies SET last_signal_bar=0 WHERE id=?", (sid,))
+    return sid
+
+
+def test_python_strategy_is_retired_and_sold_when_the_sandbox_is_disabled(env):
+    from quantdesk import db
+    from quantdesk.trading import live
+    sid = _held_code_strategy()
+    res = live.evaluate_strategy(dict(db.q1("SELECT * FROM strategies WHERE id=?", (sid,))))
+    assert res["status"] == "retired"
+    s = db.q1("SELECT * FROM strategies WHERE id=?", (sid,))
+    assert s["status"] == "retired" and "sandbox" in s["retire_reason"].lower()
+    sells = db.q("SELECT * FROM orders WHERE strategy_id=? AND side='sell'", (sid,))
+    assert [(o["symbol"], o["qty"]) for o in sells] == [("AAPL", 10)]   # the holding is sold, not left unmanaged
+    assert db.get_meta(f"flatten_pending:{sid}")                          # and retried until flat
+    j = db.q1("SELECT * FROM journal WHERE title LIKE '%Python%'")
+    assert j and "QD_SANDBOX_MODE" in j["body"]
+
+
+def test_python_strategy_keeps_running_when_the_sandbox_is_enabled(env, monkeypatch):
+    from quantdesk import db
+    from quantdesk.research.sandbox import SandboxError
+    from quantdesk.trading import live
+    sid = _held_code_strategy()
+    monkeypatch.setenv("QD_SANDBOX_MODE", "spool")
+    from quantdesk.config import load_config
+    load_config(reload=True)
+
+    def down(*a, **k):
+        raise SandboxError("sandbox service did not answer in time")
+    monkeypatch.setattr(live, "compute_signals", down)
+    with pytest.raises(SandboxError):  # a sandbox outage is retried, not a reason to retire
+        live.evaluate_strategy(dict(db.q1("SELECT * FROM strategies WHERE id=?", (sid,))))
+    assert db.q1("SELECT status FROM strategies WHERE id=?", (sid,))["status"] == "active"
+
+
+# --- phase 1b: a review cut that leaves no executable order retires the strategy -------------------------------
+
+def test_reduce_below_the_minimum_order_retires(env):
+    from quantdesk import db
+    from quantdesk.trading import ledger
+    eq = ledger.equity_breakdown()["equity"]
+    out, alloc = _review_with("reduce", 40 / eq)   # weight 0.5 x $40 = $20 < the $25 minimum order
+    assert out["action"] == "retire"
+    s = db.q1("SELECT * FROM strategies ORDER BY id DESC LIMIT 1")
+    assert s["status"] == "retired" and "minimum order" in s["retire_reason"]
+    j = db.q1("SELECT body FROM journal WHERE kind='review' ORDER BY id DESC LIMIT 1")
+    assert "Retired instead of reduce" in j["body"] and "$25 minimum order" in j["body"]
+
+
+def test_reduce_that_can_still_trade_stays_active(env):
+    from quantdesk.trading import ledger
+    eq = ledger.equity_breakdown()["equity"]
+    out, alloc = _review_with("reduce", 50 / eq)   # 0.5 x $50 = $25: exactly one minimum order
+    assert out["action"] == "reduce" and alloc == pytest.approx(50)
+
+
+# --- phase 1b: the rules-only fallback when the AI is unavailable -----------------------------------------------
+
+def _failing_analyst(exc):
+    from types import SimpleNamespace
+
+    def review(ctx):
+        raise exc
+    return SimpleNamespace(author="llm", review=review)
+
+
+@pytest.mark.parametrize("exc", ["budget", "llm"])
+def test_review_falls_back_to_rules_and_keeps_allocation(env, exc):
+    from quantdesk import db
+    from quantdesk.agent.llm import BudgetExceeded, LLMError
+    from quantdesk.agent.review import review_strategy
+    from conftest import make_strategy
+    sid = make_strategy(allocation=2500.0)
+    err = BudgetExceeded("spent") if exc == "budget" else LLMError("down")
+    out = review_strategy(dict(db.q1("SELECT * FROM strategies WHERE id=?", (sid,))), _failing_analyst(err))
+    assert out["action"] == "continue"
+    assert db.q1("SELECT allocation FROM strategies WHERE id=?", (sid,))["allocation"] == pytest.approx(2500)
+    assert db.q1("SELECT author FROM decisions ORDER BY id DESC LIMIT 1")["author"] == "rules"
+
+
+def test_rules_fallback_halves_a_strategy_below_its_expectation_band(env, monkeypatch):
+    from quantdesk import db
+    from quantdesk.agent import review
+    from quantdesk.agent.llm import LLMError
+    from conftest import make_strategy
+    sid = make_strategy(allocation=2500.0)
+    real = review.live_stats
+    monkeypatch.setattr(review, "live_stats", lambda s: {**real(s), "return": -0.2, "closed_trades": 10})
+    monkeypatch.setattr(review, "expected_band", lambda s, d: {"low_2_5sd": -0.05})
+    out = review.review_strategy(dict(db.q1("SELECT * FROM strategies WHERE id=?", (sid,))),
+                                 _failing_analyst(LLMError("down")))
+    assert out["action"] == "reduce" and out["flags"]
+    assert db.q1("SELECT allocation FROM strategies WHERE id=?", (sid,))["allocation"] == pytest.approx(1250)

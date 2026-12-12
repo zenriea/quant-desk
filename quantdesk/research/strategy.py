@@ -31,6 +31,9 @@ from ..venues import VENUES
 from . import dsl
 
 MAX_UNIVERSE = 20
+# Bump when a rule can evaluate differently; a stored strategy keeps the version it was tested with.
+# 1: rank() counts the benchmark column. 2: rank() leaves out a benchmark the strategy doesn't trade.
+DSL_VERSION = 2
 
 
 class SpecError(ValueError):
@@ -175,6 +178,8 @@ def dsl_columns(spec: dict, panel: dict) -> tuple[int | None, int | None]:
     market_col = syms.index(bench) if bench and bench in syms else None
     # the benchmark column is only there for market(); rank() must not count it unless it's traded
     rank_ex = market_col if market_col is not None and bench not in (spec.get("universe") or syms) else None
+    if spec.get("dsl_version", DSL_VERSION) < 2:
+        rank_ex = None  # approved before v2: trade the ranking its sealed test used
     return market_col, rank_ex
 
 

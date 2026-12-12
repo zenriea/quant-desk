@@ -13,6 +13,7 @@ from ..marketdata import freshness
 from ..research import dsl
 from ..research.backtest import StepView
 from ..research.experiment import build_panel
+from ..research.sandbox import python_strategies_allowed
 from ..research.strategy import PosState, compute_signals, dsl_columns, entry_weight, step
 from ..venues import VENUES, qty_decimals
 from . import ledger, oms
@@ -74,6 +75,17 @@ def evaluate_strategy(strat: dict) -> dict:
     if not current or current["status"] != "active" or db.get_meta(f"flatten_pending:{sid}"):
         return {"status": "inactive"}
     spec = db.loads(strat["spec"])
+    if spec.get("kind") == "code" and not python_strategies_allowed():
+        # Its rules (exits and stops included) can't run here: sell its holdings instead of leaving them unmanaged.
+        retire_strategy(strat, "Python strategies are disabled on this desk (QD_SANDBOX_MODE), so its rules, "
+                               "exits and stop-losses can no longer be evaluated. Selling its holdings.", "system")
+        journal.write("system", f"Retired Python strategy {strat['name']} v{strat['version']}",
+                      "Its rules are Python code, and the Python sandbox is disabled (QD_SANDBOX_MODE=disabled, the "
+                      "default, or 'local' on a machine that can't isolate it). Without it no exit or stop-loss "
+                      "could fire, so the strategy is retired and its holdings are sold. To keep Python strategies, "
+                      "run the sandbox container and set QD_SANDBOX_MODE=spool before starting the worker.",
+                      refs={"strategy_id": sid}, author="rules")
+        return {"status": "retired"}
     params = spec.get("fixed_params") or {}
     venue = strat["venue"]
     v = VENUES[venue]
