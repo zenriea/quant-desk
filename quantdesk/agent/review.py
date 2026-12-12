@@ -129,12 +129,13 @@ def review_strategy(strat: dict, analyst=None) -> dict:
     retire_reason = "; ".join(flags) if flags else "analyst review concluded the thesis no longer holds."
     if action == "reduce":
         new_alloc = min(strat["allocation"] * 0.5, req * eq) if req else strat["allocation"] * 0.5
-        biggest = entry_weight(db.loads(strat["spec"]), 1e-9) * new_alloc  # tiny vol -> its largest weight
+        sleeve = ledger.sleeve_equity(strat["id"], new_alloc)["equity"]  # entries are sized on this, P&L included
+        biggest = entry_weight(db.loads(strat["spec"]), 1e-9) * sleeve  # tiny vol -> its largest weight
         min_order = settings.get("risk")["min_order_usd"]
         if biggest < min_order:  # it could never open a position again: stop it cleanly instead
             action = "retire"
             retire_reason = (f"the review cut its allocation to ${new_alloc:,.2f}, so its largest entry "
-                             f"(${biggest:,.2f}) is below the ${min_order:,.0f} minimum order.")
+                             f"(${biggest:,.2f}) is below the ${min_order:,.0f} minimum order; its holdings are sold.")
     elif action == "increase":
         req = req or strat["approved_allocation"] / eq
         new_alloc = min(req * eq, strat["approved_allocation"], settings.get("risk")["max_strategy_pct"] * eq,

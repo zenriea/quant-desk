@@ -395,9 +395,13 @@ def _held_code_strategy():
     return sid
 
 
-def test_python_strategy_is_retired_and_sold_when_the_sandbox_is_disabled(env):
+@pytest.mark.parametrize("mode", ["disabled", " Disabled ", "off"])
+def test_python_strategy_is_retired_and_sold_when_the_sandbox_is_disabled(env, monkeypatch, mode):
     from quantdesk import db
+    from quantdesk.config import load_config
     from quantdesk.trading import live
+    monkeypatch.setenv("QD_SANDBOX_MODE", mode)
+    load_config(reload=True)
     sid = _held_code_strategy()
     res = live.evaluate_strategy(dict(db.q1("SELECT * FROM strategies WHERE id=?", (sid,))))
     assert res["status"] == "retired"
@@ -410,12 +414,13 @@ def test_python_strategy_is_retired_and_sold_when_the_sandbox_is_disabled(env):
     assert j and "QD_SANDBOX_MODE" in j["body"]
 
 
-def test_python_strategy_keeps_running_when_the_sandbox_is_enabled(env, monkeypatch):
+@pytest.mark.parametrize("mode", ["spool", "SPOOL", "local"])  # local on this machine fails its probe: retried
+def test_python_strategy_keeps_running_when_the_sandbox_is_enabled(env, monkeypatch, mode):
     from quantdesk import db
     from quantdesk.research.sandbox import SandboxError
     from quantdesk.trading import live
     sid = _held_code_strategy()
-    monkeypatch.setenv("QD_SANDBOX_MODE", "spool")
+    monkeypatch.setenv("QD_SANDBOX_MODE", mode)
     from quantdesk.config import load_config
     load_config(reload=True)
 
@@ -446,6 +451,21 @@ def test_reduce_that_can_still_trade_stays_active(env):
     eq = ledger.equity_breakdown()["equity"]
     out, alloc = _review_with("reduce", 50 / eq)   # 0.5 x $50 = $25: exactly one minimum order
     assert out["action"] == "reduce" and alloc == pytest.approx(50)
+
+
+def test_minimum_order_check_counts_the_sleeve_profit(env):
+    from types import SimpleNamespace
+    from conftest import make_strategy
+    from quantdesk import db
+    from quantdesk.agent.review import review_strategy
+    from quantdesk.trading import ledger
+    sid = make_strategy(allocation=80.0)   # halved to $40; weight 0.5 x $40 = $20 alone would be too small
+    db.ex("INSERT INTO positions(strategy_id,symbol,venue,qty,avg_cost,realized_pnl) VALUES(?,'AAPL','NASDAQ',0,0,30)",
+          (sid,))
+    assert ledger.sleeve_equity(sid, 40.0)["equity"] == pytest.approx(70)   # but entries size on $70 -> $35
+    out = review_strategy(dict(db.q1("SELECT * FROM strategies WHERE id=?", (sid,))),
+                          SimpleNamespace(author="rules", review=lambda ctx: ({"action": "reduce", "journal": "t"}, None)))
+    assert out["action"] == "reduce"
 
 
 # --- phase 1b: the rules-only fallback when the AI is unavailable -----------------------------------------------

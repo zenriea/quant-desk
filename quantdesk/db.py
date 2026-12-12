@@ -190,7 +190,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         for table in ("experiments", "strategies"):
             conn.execute(f"UPDATE {table} SET spec=json_set(spec, '$.dsl_version', 1) "
                          "WHERE json_extract(spec, '$.dsl_version') IS NULL")
-        conn.execute("INSERT INTO meta(key, value) VALUES('dsl_versioned', '1')")
+        # OR IGNORE: the API and worker processes of run_all can both get here on the same first start
+        conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES('dsl_versioned', '1')")
 
 
 def connect() -> sqlite3.Connection:
