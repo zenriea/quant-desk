@@ -15,7 +15,7 @@ from .. import clock, db, settings
 from ..marketdata.freshness import signal_usable_after
 from ..research import backtest as B
 from ..research.experiment import build_panel
-from ..research.strategy import compute_signals
+from ..research.strategy import compute_signals, entry_weight
 from ..trading import ledger, live
 from ..units import normalize_invalidation
 from ..venues import VENUES
@@ -126,8 +126,16 @@ def review_strategy(strat: dict, analyst=None) -> dict:
         req = None
         if action == "increase":
             action = "continue"
+    retire_reason = "; ".join(flags) if flags else "analyst review concluded the thesis no longer holds."
     if action == "reduce":
         new_alloc = min(strat["allocation"] * 0.5, req * eq) if req else strat["allocation"] * 0.5
+        sleeve = ledger.sleeve_equity(strat["id"], new_alloc)["equity"]  # entries are sized on this, P&L included
+        biggest = entry_weight(db.loads(strat["spec"]), 1e-9) * sleeve  # tiny vol -> its largest weight
+        min_order = settings.get("risk")["min_order_usd"]
+        if biggest < min_order:  # it could never open a position again: stop it cleanly instead
+            action = "retire"
+            retire_reason = (f"the review cut its allocation to ${new_alloc:,.2f}, so its largest entry "
+                             f"(${biggest:,.2f}) is below the ${min_order:,.0f} minimum order; its holdings are sold.")
     elif action == "increase":
         req = req or strat["approved_allocation"] / eq
         new_alloc = min(req * eq, strat["approved_allocation"], settings.get("risk")["max_strategy_pct"] * eq,
@@ -139,8 +147,7 @@ def review_strategy(strat: dict, analyst=None) -> dict:
                                                       "lessons": rev.get("lessons", []), "new_allocation": new_alloc}),
                                             author, call_id))
     if action == "retire":
-        live.retire_strategy(strat, f"Retiring {strat['name']} v{strat['version']}: " + (
-            "; ".join(flags) if flags else "analyst review concluded the thesis no longer holds."))
+        live.retire_strategy(strat, f"Retiring {strat['name']} v{strat['version']}: {retire_reason}")
         db.ex("UPDATE strategies SET last_review_at=? WHERE id=?", (clock.now(), strat["id"]))
         title = f"Retired {strat['name']} v{strat['version']}"
     else:
@@ -153,6 +160,8 @@ def review_strategy(strat: dict, analyst=None) -> dict:
     body = rev["journal"]
     if bad_req:
         body += f"\nIgnored an invalid allocation request ({rev.get('new_allocation_pct')!r})."
+    if action == "retire" and rev["action"] != "retire":
+        body += f"\nRetired instead of {rev['action']}: {retire_reason}"
     if action in ("reduce", "increase"):
         body += f"\nAllocation ${strat['allocation']:,.0f} -> ${new_alloc:,.0f} (applies to new entries)."
     journal.write("review", title, body, refs={"strategy_id": strat["id"], "decision_id": did}, author=author,

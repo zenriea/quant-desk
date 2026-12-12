@@ -18,7 +18,7 @@ from ..research import gates as G
 from ..research.experiment import ExperimentError, run_experiment, validate_research_spec
 from ..research.observe import observe
 from ..research.sandbox import python_strategies_allowed
-from ..research.strategy import SpecError, describe_rules, spec_hash
+from ..research.strategy import DSL_VERSION, SpecError, describe_rules, spec_hash
 from ..trading import ledger
 from ..units import default_drawdown_limit, describe_drawdown_limit, normalize_invalidation
 from . import journal
@@ -257,6 +257,7 @@ def research_cycle(venue: str, analyst=None) -> dict:
                           f"The proposed rules could not be validated: {err}. Nothing was tested.", author="rules",
                           llm_call_id=call_id)
             return {"status": "invalid_spec", "error": err}
+    spec = dict(spec, dsl_version=DSL_VERSION)  # rules run (and later trade) under today's DSL; not the analyst's pick
     now = clock.now()
     hid = db.ex("INSERT INTO hypotheses(created_at, venue, title, rationale, prediction, falsification, status, parent_id, "
                 "observation_id, author, llm_call_id, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -660,7 +661,8 @@ def create_strategy(hid, eid, prop, spec, res, dec, author, call_id, probe: bool
         start_alloc = 0.0  # waits as 'incubating' until room frees up (live.activate_waiting)
     t = res["test"]
     v = 1 + db.q1("SELECT COUNT(*) n FROM strategies WHERE name=?", (spec["name"],))["n"]
-    fixed = dict(spec, fixed_params=res["chosen_params"])
+    # a probe of an older experiment keeps the DSL version its sealed test ran under
+    fixed = dict(spec, fixed_params=res["chosen_params"], dsl_version=spec.get("dsl_version", DSL_VERSION))
     expectations = {"test": t, "validation": res["validation"], "windows": res["windows"],
                     "bars_per_year": None, "chosen_params": res["chosen_params"]}
     inval = normalize_invalidation(dec.get("invalidation"))  # the review compares a fraction: store one

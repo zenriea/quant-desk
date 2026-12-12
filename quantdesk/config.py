@@ -246,7 +246,7 @@ def load_config(reload: bool = False, **overrides) -> Config:
         cookie_secure=_env_bool("QD_COOKIE_SECURE", False),
         trusted_proxies=_trusted_proxies(),
         public_origin=_public_origin(),
-        sandbox_mode=_env("QD_SANDBOX_MODE", "disabled"),  # DSL-only unless opted in
+        sandbox_mode=_env("QD_SANDBOX_MODE", "disabled").strip().lower(),  # DSL-only unless opted in
         sandbox_spool_dir=Path(_env("QD_SANDBOX_SPOOL", str(data_dir / "sandbox-spool"))),
         initial_capital=_env_float("QD_INITIAL_CAPITAL", 100_000.0),
     )
