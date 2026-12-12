@@ -13,7 +13,7 @@ from ..marketdata import freshness
 from ..research import dsl
 from ..research.backtest import StepView
 from ..research.experiment import build_panel
-from ..research.strategy import PosState, compute_signals, entry_weight, step
+from ..research.strategy import PosState, compute_signals, dsl_columns, entry_weight, step
 from ..venues import VENUES, qty_decimals
 from . import ledger, oms
 
@@ -23,8 +23,9 @@ def _bar_label(venue: str, ts: int) -> str:
     return d.strftime("%Y-%m-%d %H:%M UTC") + " 15-minute bar"
 
 
-def explain(expr: str, panel: dict, params: dict, t: int, j: int, ppy: float, market_col) -> list[str]:
+def explain(expr: str, panel: dict, params: dict, t: int, j: int, ppy: float, spec: dict) -> list[str]:
     """Values of each comparison inside an expression at bar t for symbol column j."""
+    market_col, rank_ex = dsl_columns(spec, panel)  # same columns as compute_signals
     out = []
     try:
         tree = ast.parse(expr, mode="eval")
@@ -34,8 +35,8 @@ def explain(expr: str, panel: dict, params: dict, t: int, j: int, ppy: float, ma
         if isinstance(node, ast.Compare) and len(node.ops) == 1:
             left, right = ast.unparse(node.left), ast.unparse(node.comparators[0])
             try:
-                lv = dsl.evaluate(left, panel, params, ppy, market_col)
-                rv = dsl.evaluate(right, panel, params, ppy, market_col)
+                lv = dsl.evaluate(left, panel, params, ppy, market_col, rank_exclude=rank_ex)
+                rv = dsl.evaluate(right, panel, params, ppy, market_col, rank_exclude=rank_ex)
                 lval = lv[t, j] if isinstance(lv, np.ndarray) else lv
                 rval = rv[t, j] if isinstance(rv, np.ndarray) else rv
                 op = {ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">", ast.GtE: ">="}[type(node.ops[0])]
@@ -120,7 +121,6 @@ def evaluate_strategy(strat: dict) -> dict:
     # leave the strategy marked long with no order (the retry would then see nothing to do).
     with db.tx():
         _save_states(sid, states, expected)
-        market_col = syms.index(bench) if bench in syms else None
         sleeve = ledger.sleeve_equity(sid, strat["allocation"])
         created = []
         exited_syms: set[str] = set()
@@ -130,7 +130,7 @@ def evaluate_strategy(strat: dict) -> dict:
             qty = ledger.sleeve_qty(sid, s)
             if qty <= 0:
                 continue
-            ev = explain(spec.get("exit") or "", panel, params, t, cols[k], v.periods_per_year, market_col) \
+            ev = explain(spec.get("exit") or "", panel, params, t, cols[k], v.periods_per_year, spec) \
                 if reason == "exit rule" else []
             pos = db.q1("SELECT avg_cost FROM positions WHERE strategy_id=? AND symbol=?", (sid, s))
             pnl = (close_row[k] / pos["avg_cost"] - 1) if pos and pos["avg_cost"] else None
@@ -159,7 +159,7 @@ def evaluate_strategy(strat: dict) -> dict:
                               f"Target weight {w:.1%} of ${sleeve['equity']:,.0f} sleeve is below one share/unit at {px:.6g}.",
                               refs={"strategy_id": sid}, author="rules", dedupe_key=f"small:{sid}:{s}:{expected}")
                 continue
-            ev = explain(spec.get("entry") or "", panel, params, t, col, v.periods_per_year, market_col)
+            ev = explain(spec.get("entry") or "", panel, params, t, col, v.periods_per_year, spec)
             exits = []
             if spec.get("exit"):
                 exits.append(f"exit rule `{spec['exit']}` with {params}")

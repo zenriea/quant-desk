@@ -38,7 +38,7 @@ def _check_data_dir() -> None:
 def main() -> None:
     logging.basicConfig(level=os.environ.get("QD_LOG_LEVEL", "INFO"),
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    os.environ.setdefault("QD_BIND_HOST", "0.0.0.0")
+    os.environ.setdefault("QD_BIND_HOST", "127.0.0.1")  # Docker sets 0.0.0.0 in its image
     if os.environ.get("PORT"):
         os.environ["QD_PORT"] = os.environ["PORT"]
     from .config import load_config

@@ -86,7 +86,8 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
                 if notional <= 1.0:
                     states[col].in_position = False
                     if events is not None:
-                        events.append({"t": t, "kind": "skip", "side": "buy", "col": col, "reason": "order too small"})
+                        events.append({"t": t, "kind": "skip", "side": "buy", "col": col,
+                                       "reason": "no traded volume" if adv[t, col] == 0 else "order too small"})
                     continue
                 bps = half_spread + C.impact_bps(notional, adv[t, col], sigma[t, col], costs_cfg)
                 px = C.apply_slippage("buy", px_ref, bps)

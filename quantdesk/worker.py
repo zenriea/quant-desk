@@ -338,6 +338,7 @@ def idle_detail(now: float) -> str:
 RESEARCH_VENUES = ("CRYPTO", "NASDAQ")
 NOT_RUN = ("no_data", "budget", "llm_error")  # cycles that could not run keep their slot
 LLM_RETRY_SEC = 600
+BUDGET_RETRY_SEC = 3600
 
 
 def research_job(venue: str) -> str:
@@ -398,6 +399,8 @@ def run_research(venue: str) -> dict | None:
         db.ex("UPDATE jobs SET last_started_at=? WHERE name=?", (prev["last_started_at"] if prev else None, job))
         if status == "llm_error":
             db.set_meta(f"research_retry_after:{venue}", str(clock.now() + LLM_RETRY_SEC))
+        elif status == "budget":  # out of AI budget: don't re-pick this venue every tick
+            db.set_meta(f"research_retry_after:{venue}", str(clock.now() + BUDGET_RETRY_SEC))
     else:
         db.set_meta(f"research_bar:{venue}", str(bar))
     return res

@@ -118,11 +118,18 @@ def review_strategy(strat: dict, analyst=None) -> dict:
         action = "continue"
     eq = ledger.equity_breakdown()["equity"]
     new_alloc = strat["allocation"]
+    # missing -> default sizing; present but unusable (negative, zero, NaN, inf, text) -> never grows exposure
+    req = rev.get("new_allocation_pct")
+    bad_req = req is not None and not (isinstance(req, (int, float)) and not isinstance(req, bool)
+                                       and math.isfinite(req) and req > 0)
+    if bad_req:
+        req = None
+        if action == "increase":
+            action = "continue"
     if action == "reduce":
-        req = rev.get("new_allocation_pct")
         new_alloc = min(strat["allocation"] * 0.5, req * eq) if req else strat["allocation"] * 0.5
     elif action == "increase":
-        req = rev.get("new_allocation_pct") or strat["approved_allocation"] / eq
+        req = req or strat["approved_allocation"] / eq
         new_alloc = min(req * eq, strat["approved_allocation"], settings.get("risk")["max_strategy_pct"] * eq,
                         strat["allocation"] + live.allocation_room(eq))  # never beyond the total-allocation limit
         new_alloc = max(new_alloc, strat["allocation"])
@@ -144,6 +151,8 @@ def review_strategy(strat: dict, analyst=None) -> dict:
                  "reduce": f"Reduced exposure: {strat['name']} v{strat['version']}",
                  "increase": f"Increased allocation: {strat['name']} v{strat['version']}"}[action]
     body = rev["journal"]
+    if bad_req:
+        body += f"\nIgnored an invalid allocation request ({rev.get('new_allocation_pct')!r})."
     if action in ("reduce", "increase"):
         body += f"\nAllocation ${strat['allocation']:,.0f} -> ${new_alloc:,.0f} (applies to new entries)."
     journal.write("review", title, body, refs={"strategy_id": strat["id"], "decision_id": did}, author=author,
@@ -156,7 +165,8 @@ def review_strategy(strat: dict, analyst=None) -> dict:
 def review_all(analyst=None) -> list[dict]:
     """Review every live strategy; one failing review never blocks the others or fails silently."""
     out = []
-    for s in db.q("SELECT * FROM strategies WHERE status IN ('active','incubating')"):
+    # 'incubating' strategies are funded-but-waiting (allocation 0) and haven't traded: nothing to review yet
+    for s in db.q("SELECT * FROM strategies WHERE status='active'"):
         s = dict(s)
         try:
             out.append(review_strategy(s, analyst))

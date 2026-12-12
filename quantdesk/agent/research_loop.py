@@ -649,6 +649,8 @@ def create_strategy(hid, eid, prop, spec, res, dec, author, call_id, probe: bool
     rs = settings.get("research")
     eq = ledger.equity_breakdown()["equity"]
     req_pct = max(0.0, float(dec.get("allocation_pct") or 0))
+    if not probe:  # an admitted strategy gets at least the gate-pass floor, or it could never trade
+        req_pct = max(req_pct, min(GATE_PASS_MIN_PCT, lim["max_strategy_pct"]))
     approved_pct = min(req_pct, lim["max_strategy_pct"])
     approved = approved_pct * eq
     from ..trading.live import allocation_room

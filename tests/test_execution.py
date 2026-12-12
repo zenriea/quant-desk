@@ -123,7 +123,7 @@ def test_costs_model():
     c = DEFAULT_SETTINGS["costs"]["NASDAQ"]
     assert costs.fees("NASDAQ", "buy", 100, 100, c) == 0.0
     sell = costs.fees("NASDAQ", "sell", 100, 100, c)
-    assert sell == pytest.approx(10000 * 27.8 / 1e6 + 100 * 0.000166)
+    assert sell == pytest.approx(10000 * 20.6 / 1e6 + 100 * 0.000166)
     assert costs.fees("NASDAQ", "sell", 1e6, 1, c) >= 8.30  # TAF capped, SEC fee not
     k = DEFAULT_SETTINGS["costs"]["CRYPTO"]
     assert costs.fees("CRYPTO", "buy", 1, 10000, k) == pytest.approx(25.0)
@@ -298,3 +298,17 @@ def test_fractional_shares_allows_small_probe_to_buy_high_priced_stock(env):
     put_quote("COST", 900.0, 900.10)
     fills = execution.process_orders()
     assert len(fills) == 1 and fills[0]["qty"] == pytest.approx(0.833333, rel=1e-5)
+
+
+def test_zero_volume_blocks_entries_instead_of_skipping_the_cap(env):
+    from quantdesk import clock, db
+    from quantdesk.trading import execution, oms
+    put_bars("AAPL", [100.0] * 40, volume=0)   # known zero ADV (not unknown)
+    sid = make_strategy(allocation=50000)
+    put_quote("AAPL", 100.0, 100.02)
+    o = oms.create_order(symbol="AAPL", side="buy", qty=50, reason="entry", rationale="why", idem_key="zadv", strategy_id=sid)
+    clock.advance(3)
+    put_quote("AAPL", 100.0, 100.02)
+    execution.process_orders()
+    o = dict(db.q1("SELECT * FROM orders WHERE id=?", (o["id"],)))
+    assert o["filled_qty"] == 0 and o["status"] == "cancelled"

@@ -23,7 +23,7 @@ def fees(venue: str, side: str, qty: float, price: float, c: dict) -> float:
 def impact_bps(notional: float, adv_usd: float | None, sigma_daily: float | None, c: dict) -> float:
     base = c["base_slippage_bps"]
     if not adv_usd or adv_usd <= 0 or not sigma_daily or not math.isfinite(sigma_daily):
-        return base + 10.0  # unknown liquidity: be conservative
+        return base + c.get("unknown_liquidity_bps", 10.0)  # unknown liquidity: be conservative
     return base + c["impact_coef"] * sigma_daily * math.sqrt(max(notional, 0.0) / adv_usd) * 1e4
 
 
@@ -34,7 +34,7 @@ def apply_slippage(side: str, ref_price: float, bps: float) -> float:
 def scaled(c: dict, mult: float) -> dict:
     """Cost-stress variant: all cost components multiplied."""
     out = dict(c)
-    for k in ("taker_fee_bps", "base_slippage_bps", "impact_coef", "backtest_half_spread_bps",
+    for k in ("taker_fee_bps", "base_slippage_bps", "unknown_liquidity_bps", "impact_coef", "backtest_half_spread_bps",
               "sec_fee_per_million", "finra_taf_per_share", "commission_per_share"):
         if k in out:
             out[k] = out[k] * mult
