@@ -93,9 +93,11 @@ def apply_dividend(div: CashDividend) -> dict | None:
     """Credit a cash dividend to every sleeve that held the symbol before its ex-date open.
 
     Credited on the ex-date (not the payable date) because the dividend-adjusted bars the
-    backtest uses add the dividend back on that date. Applied at most once per (symbol, ex-date);
-    the integrity rebuild replays the credits from the corporate_actions row. An ordinary and a
-    special dividend on the same ex-date are separate credits."""
+    backtest uses add the dividend back on that date. Each dividend event is paid once; a later
+    revision of its rate books only the difference (up or down) as a new corporate_actions row
+    linked by ``revision_of``, and the integrity rebuild replays every row's credits. An ordinary
+    and a special dividend on the same ex-date are separate events. A changed rate that can't be
+    tied to exactly one event is flagged in the journal, not paid."""
     if not (math.isfinite(div.rate) and div.rate > 0):
         return None
     cutoff = venues.session_open_on_or_after(div.ex_date)
@@ -104,14 +106,22 @@ def apply_dividend(div: CashDividend) -> dict | None:
         return None  # not ex yet, or before this paper account existed
     from . import ledger
     with db.tx():
-        for a in db.q("SELECT detail FROM corporate_actions WHERE kind='dividend' AND symbol=?", (div.symbol,)):
-            d = db.loads(a["detail"], {}) or {}
-            if div.action_id and d.get("action_id"):
-                same = d["action_id"] == div.action_id
-            else:  # rows stored before ids were kept
-                same = (d.get("ex_date"), d.get("rate"), bool(d.get("special"))) == (div.ex_date, div.rate, div.special)
-            if same:
-                return None
+        ev, verdict = _match_dividend(div, _dividend_events(div.symbol))
+        if verdict == "same":
+            if div.action_id and not ev["action_id"]:  # remember the provider id on a row stored without one
+                d = db.loads(db.q1("SELECT detail FROM corporate_actions WHERE id=?", (ev["id"],))["detail"], {}) or {}
+                db.ex("UPDATE corporate_actions SET detail=? WHERE id=?", (db.dumps({**d, "action_id": div.action_id}), ev["id"]))
+            return None
+        if verdict == "ambiguous":
+            journal.write("risk", f"{div.symbol}: dividend needs review",
+                          f"The provider reports a {'special ' if div.special else ''}dividend of ${div.rate:g}/share "
+                          f"(ex {div.ex_date}{', id ' + div.action_id if div.action_id else ''}) that differs from what "
+                          "was already credited and can't be matched to exactly one recorded dividend. Nothing was "
+                          "credited or reversed; please check it.", refs={"symbol": div.symbol}, author="system",
+                          dedupe_key=f"dividend-ambiguous:{div.symbol}:{div.ex_date}:{div.special}:{div.rate}:{div.action_id}")
+            return None
+        if verdict == "revision":
+            return _revise_dividend(ev, div)
         held = ledger.holdings_at(cutoff, div.symbol)
         credits = {}
         for sid, qty in sorted(held.items()):
@@ -120,11 +130,11 @@ def apply_dividend(div: CashDividend) -> dict | None:
                                    f"{'special ' if div.special else ''}dividend {div.rate:g}/share x {qty:g} "
                                    f"{div.symbol} (ex {div.ex_date})")
             credits[str(sid)] = amount
-        db.ex("INSERT INTO corporate_actions(ts, symbol, kind, ratio, detail) VALUES(?,?,?,?,?)",
-              (clock.now(), div.symbol, "dividend", div.rate,
-               db.dumps({"ex_date": div.ex_date, "rate": div.rate, "payable_date": div.payable_date,
-                         "action_id": div.action_id,
-                         "special": div.special, "holders_as_of": cutoff, "credits": credits})))
+        row = db.ex("INSERT INTO corporate_actions(ts, symbol, kind, ratio, detail) VALUES(?,?,?,?,?)",
+                    (clock.now(), div.symbol, "dividend", div.rate,
+                     db.dumps({"ex_date": div.ex_date, "rate": div.rate, "payable_date": div.payable_date,
+                               "action_id": div.action_id,
+                               "special": div.special, "holders_as_of": cutoff, "credits": credits})))
     total = sum(credits.values())
     if credits:
         journal.write("data", f"{div.symbol}: dividend ${total:,.2f} credited",
@@ -132,5 +142,67 @@ def apply_dividend(div: CashDividend) -> dict | None:
                       f"${div.rate:g} per share, payable {div.payable_date or 'date not given'}). I credited ${total:,.2f} "
                       f"to {len(credits)} strateg{'y' if len(credits) == 1 else 'ies'} that held it before that "
                       "session's open, matching the dividend-adjusted prices the backtests use.",
-                      refs={"symbol": div.symbol}, author="system", dedupe_key=f"dividend:{div.symbol}:{div.ex_date}")
+                      refs={"symbol": div.symbol}, author="system", dedupe_key=f"dividend:{div.symbol}:{row}")
     return {"symbol": div.symbol, "ex_date": div.ex_date, "rate": div.rate, "credits": credits, "total": total}
+
+
+def _dividend_events(symbol: str) -> list[dict]:
+    """Recorded dividend events for a symbol: each original row folded with its revisions."""
+    out: dict[int, dict] = {}
+    for a in db.q("SELECT id, detail FROM corporate_actions WHERE kind='dividend' AND symbol=? ORDER BY id", (symbol,)):
+        d = db.loads(a["detail"], {}) or {}
+        e = out.setdefault(d.get("revision_of") or a["id"], {
+            "id": a["id"], "ex_date": d.get("ex_date"), "special": bool(d.get("special")), "action_id": None,
+            "first_rate": d.get("rate"), "first_credits": d.get("credits") or {}, "paid": {}})
+        e["rate"] = d.get("rate")  # latest
+        e["action_id"] = d.get("action_id") or e["action_id"]
+        for sid, v in (d.get("credits") or {}).items():
+            e["paid"][sid] = e["paid"].get(sid, 0.0) + float(v)
+    return list(out.values())
+
+
+def _match_dividend(div: CashDividend, events: list[dict]) -> tuple[dict | None, str]:
+    """-> (event, 'new' | 'same' | 'revision' | 'ambiguous'). Provider ids decide when both sides have one;
+    rows stored without an id (and id-less reports) are matched on (ex-date, ordinary/special)."""
+    key = (div.ex_date, div.special)
+    if div.action_id:
+        hit = [e for e in events if e["action_id"] == div.action_id] or \
+              [e for e in events if not e["action_id"] and (e["ex_date"], e["special"]) == key]
+    else:
+        hit = [e for e in events if (e["ex_date"], e["special"]) == key]
+    if not hit:
+        return None, "new"
+    same = [e for e in hit if math.isclose(e["rate"] or 0, div.rate, rel_tol=1e-9)]
+    if same:
+        return same[0], "same"
+    if len(hit) == 1 and (hit[0]["ex_date"], hit[0]["special"]) == key and hit[0]["first_rate"]:
+        return hit[0], "revision"
+    return None, "ambiguous"  # several candidates, or the provider moved the ex-date / type of a known id
+
+
+def _revise_dividend(ev: dict, div: CashDividend) -> dict:
+    """Book the difference between the revised and already-paid amounts for each original holder."""
+    from . import ledger
+    deltas = {}
+    for sid, first in sorted(ev["first_credits"].items()):
+        qty = float(first) / ev["first_rate"]  # holders are fixed at the ex-date open
+        delta = qty * div.rate - ev["paid"].get(sid, 0.0)
+        if abs(delta) > 1e-9:
+            ledger.credit_dividend(int(sid), div.symbol, delta,
+                                   f"{'special ' if div.special else ''}dividend revised {ev['rate']:g} -> {div.rate:g}"
+                                   f"/share x {qty:g} {div.symbol} (ex {div.ex_date})")
+            deltas[sid] = delta
+    row = db.ex("INSERT INTO corporate_actions(ts, symbol, kind, ratio, detail) VALUES(?,?,?,?,?)",
+                (clock.now(), div.symbol, "dividend", div.rate,
+                 db.dumps({"ex_date": div.ex_date, "rate": div.rate, "previous_rate": ev["rate"],
+                           "payable_date": div.payable_date, "action_id": div.action_id or ev["action_id"],
+                           "special": div.special, "revision_of": ev["id"], "credits": deltas})))
+    total = sum(deltas.values())
+    if deltas:
+        journal.write("data", f"{div.symbol}: dividend revised, ${total:+,.2f}",
+                      f"The provider revised {div.symbol}'s {'special ' if div.special else ''}dividend (ex {div.ex_date}) "
+                      f"from ${ev['rate']:g} to ${div.rate:g} per share. I booked only the difference, ${total:+,.2f}, "
+                      "for the same holders.", refs={"symbol": div.symbol}, author="system",
+                      dedupe_key=f"dividend:{div.symbol}:{row}")
+    return {"symbol": div.symbol, "ex_date": div.ex_date, "rate": div.rate, "credits": deltas, "total": total,
+            "revision_of": ev["id"]}

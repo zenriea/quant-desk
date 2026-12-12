@@ -150,3 +150,100 @@ def test_ordinary_and_special_dividend_on_one_ex_date_are_both_paid(env):
     assert corporate.apply_dividend(_div(ex, 1.0, special=True)) is None
     assert ledger.cash() == pytest.approx(cash0 + 13.0)
     assert ledger.integrity_check()["ok"]
+
+
+# --- revisions and re-ingestion: each dividend event is paid exactly once, at its latest rate ---------------------
+
+def _held_100():
+    from quantdesk import clock
+    from quantdesk.trading import ledger
+    sid = make_strategy()
+    clock.advance(600)
+    _trade(sid, "buy", 100, 200.0)
+    ex, ex_open = _session_after(clock.now())
+    clock.set_fixed(ex_open + 3600)
+    return sid, ex, ledger.cash()
+
+
+def _iddiv(ex, rate, action_id, special=False):
+    from quantdesk.marketdata.base import CashDividend
+    return CashDividend("AAPL", ex, rate, None, special, action_id)
+
+
+def _paid(sid):
+    from quantdesk import db
+    return db.q1("SELECT realized_pnl FROM positions WHERE strategy_id=? AND symbol='AAPL'", (sid,))["realized_pnl"]
+
+
+def _consistent(sid, cash0, total):
+    from quantdesk.trading import ledger
+    assert ledger.cash() == pytest.approx(cash0 + total)
+    assert _paid(sid) == pytest.approx(total)
+    assert ledger.integrity_check()["ok"]
+
+
+def test_legacy_dividend_revised_without_id_pays_only_the_difference(env):
+    from quantdesk.trading import corporate
+    sid, ex, cash0 = _held_100()
+    corporate.apply_dividend(_div(ex, 0.50))
+    r = corporate.apply_dividend(_div(ex, 0.55))
+    assert r["credits"] == {str(sid): pytest.approx(5.0)}
+    _consistent(sid, cash0, 55.0)
+    assert corporate.apply_dividend(_div(ex, 0.55)) is None
+    _consistent(sid, cash0, 55.0)
+
+
+def test_same_action_id_revised_up_then_down(env):
+    from quantdesk import db
+    from quantdesk.trading import corporate
+    sid, ex, cash0 = _held_100()
+    corporate.apply_dividend(_iddiv(ex, 0.50, "ca-1"))
+    corporate.apply_dividend(_iddiv(ex, 0.55, "ca-1"))
+    _consistent(sid, cash0, 55.0)
+    db.close_thread_connection()  # worker restart between ingestions
+    assert corporate.apply_dividend(_iddiv(ex, 0.55, "ca-1")) is None
+    corporate.apply_dividend(_iddiv(ex, 0.45, "ca-1"))       # downward correction
+    _consistent(sid, cash0, 45.0)
+    assert db.q1("SELECT COUNT(*) n FROM journal WHERE title LIKE 'AAPL: dividend%'")["n"] == 3
+
+
+def test_legacy_row_is_matched_when_the_provider_id_appears(env):
+    from quantdesk.trading import corporate
+    sid, ex, cash0 = _held_100()
+    corporate.apply_dividend(_div(ex, 0.50))                  # stored before ids were kept
+    assert corporate.apply_dividend(_iddiv(ex, 0.50, "ca-1")) is None
+    corporate.apply_dividend(_iddiv(ex, 0.55, "ca-1"))
+    _consistent(sid, cash0, 55.0)
+    assert corporate.apply_dividend(_div(ex, 0.55)) is None   # id-less copy of the same revision
+
+
+def test_revision_of_ordinary_leaves_the_special_alone(env):
+    from quantdesk import db
+    from quantdesk.trading import corporate
+    sid, ex, cash0 = _held_100()
+    corporate.apply_dividend(_div(ex, 0.50))
+    corporate.apply_dividend(_div(ex, 2.00, special=True))
+    corporate.apply_dividend(_div(ex, 0.60))
+    _consistent(sid, cash0, 260.0)
+    assert db.q1("SELECT COUNT(*) n FROM journal WHERE title LIKE 'AAPL: dividend%'")["n"] == 3  # one per event
+
+
+def test_distinct_ids_on_one_ex_date_are_separate_dividends(env):
+    from quantdesk.trading import corporate
+    sid, ex, cash0 = _held_100()
+    corporate.apply_dividend(_iddiv(ex, 0.50, "ca-1"))
+    corporate.apply_dividend(_iddiv(ex, 0.30, "ca-2"))
+    assert corporate.apply_dividend(_iddiv(ex, 0.30, "ca-2")) is None
+    _consistent(sid, cash0, 80.0)
+
+
+def test_ambiguous_revision_is_flagged_not_guessed(env):
+    from quantdesk import db
+    from quantdesk.trading import corporate
+    sid, ex, cash0 = _held_100()
+    corporate.apply_dividend(_iddiv(ex, 0.50, "ca-1"))
+    corporate.apply_dividend(_iddiv(ex, 0.30, "ca-2"))
+    assert corporate.apply_dividend(_div(ex, 0.40)) is None   # no id: which of the two changed?
+    assert corporate.apply_dividend(_div(ex, 0.40)) is None
+    _consistent(sid, cash0, 80.0)
+    assert db.q1("SELECT COUNT(*) n FROM journal WHERE title LIKE 'AAPL: dividend needs review%'")["n"] == 1

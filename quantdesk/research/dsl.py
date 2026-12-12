@@ -105,15 +105,15 @@ def validate(expr: str, params: dict | None = None) -> set[str]:
     return used
 
 
-def is_boolean(expr: str) -> bool:
-    """True when the expression's result is a condition (comparison, and/or/not, crossover)."""
-    node = parse(expr).body
-    if isinstance(node, (ast.Compare, ast.BoolOp)):
-        return True
-    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
-        return True
-    return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
-        and node.func.id in ("crossover", "crossunder")
+def check_numeric(expr: str) -> None:
+    """Raise DSLError unless the expression is a number all the way down: a true/false condition
+    (comparison, and/or/not, crossover) may not be the result or feed arithmetic or a function.
+    The DSL has no if/where, so a condition anywhere inside a score ends up used as a number."""
+    for node in ast.walk(parse(expr)):
+        if isinstance(node, (ast.Compare, ast.BoolOp)) or (isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not)) \
+                or (isinstance(node, ast.Call) and getattr(node.func, "id", None) in ("crossover", "crossunder")):
+            raise DSLError(f"`{ast.unparse(node)}` is a true/false condition; rank_by needs a numeric score "
+                           "(e.g. ret(close, 20) or -rvol(20))")
 
 
 # ---------------------------------------------------------------------------- kernels

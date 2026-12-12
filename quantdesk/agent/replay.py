@@ -179,7 +179,6 @@ def replay(strat: dict, until: float | None = None) -> dict:
     # Rule values on today's stored data for the bars where the two disagree: a different reading than
     # live saw means the stored bar changed (late or revised data), not the rules.
     idx = {int(b): i for i, b in enumerate(ts)}
-    market_col = syms.index(bench) if bench in syms else None
     from ..trading.live import explain
     explained = 0
     for row in rows:
@@ -189,7 +188,7 @@ def replay(strat: dict, until: float | None = None) -> dict:
         expr = spec.get("entry") if row["side"] == "buy" else spec.get("exit")
         if t is None or not expr or row["symbol"] not in syms:
             continue
-        row["rule_values_now"] = explain(expr, panel, params, t, syms.index(row["symbol"]), v.periods_per_year, market_col)
+        row["rule_values_now"] = explain(expr, panel, params, t, syms.index(row["symbol"]), v.periods_per_year, spec)
         explained += 1
     notes = _notes(sid, act, until)
     first = next((i for i, x in enumerate(rows) if x["match"] in DIVERGED), None)

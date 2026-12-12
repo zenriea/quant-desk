@@ -139,9 +139,20 @@ def _process_order(o: dict, now: float, agent: dict, lim: dict, costs_all: dict)
     remaining = o["qty"] - o["filled_qty"]
     adv, sigma = liquidity(o["symbol"], venue)
     cap_note = None
-    if adv is not None and adv <= 0 and o["side"] == "buy":
-        # zero volume is known-illiquid (the backtester blocks these entries too); unknown ADV is None
-        oms.close_order(o, "cancelled", "No traded volume recently (ADV is zero): entry blocked.")
+    if adv is not None and adv <= 0:
+        # Known zero volume (unknown ADV is None): same policy as the backtester. Entries are blocked;
+        # exits stay open and retry each cycle (then via reconcile after the TTL) until volume returns.
+        if o["side"] == "buy":
+            oms.close_order(o, "cancelled", "No traded volume recently (ADV is zero): entry blocked.")
+            return None
+        note = "Waiting: no traded volume recently (ADV is zero); the exit retries until volume returns."
+        if o["status_note"] != note:
+            db.ex("UPDATE orders SET status_note=? WHERE id=?", (note, o["id"]))
+            journal.write("order", f"Exit waiting for volume: {o['symbol']}",
+                          f"{o['client_order_id']} can't be filled realistically: {o['symbol']} has had no traded volume "
+                          "in the liquidity window. The sell stays open and is retried; it is not dropped.",
+                          refs={"order_id": o["id"], "strategy_id": o["strategy_id"]}, author="rules",
+                          dedupe_key=f"noliq:{o['id']}")
         return None
     if adv:
         max_notional = lim["max_participation"] * adv

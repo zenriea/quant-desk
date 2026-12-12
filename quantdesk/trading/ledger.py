@@ -220,9 +220,10 @@ def holdings_at(ts: float, symbol: str) -> dict[int, float]:
 
 def credit_dividend(strategy_id: int, symbol: str, amount: float, note: str) -> None:
     """Book a cash dividend to a sleeve: cash in, and counted as that sleeve's realised P&L.
+    A negative amount is a downward revision of an earlier credit.
     Callers hold a transaction and record the matching corporate_actions row in it."""
-    if not math.isfinite(amount) or amount <= 0:
-        raise ValueError("dividend credit must be positive and finite")
+    if not math.isfinite(amount) or amount == 0:
+        raise ValueError("dividend credit must be non-zero and finite")
     if db.q1("SELECT 1 FROM positions WHERE strategy_id=? AND symbol=?", (strategy_id, symbol)) is None:
         raise ValueError(f"no sleeve position row for {strategy_id}:{symbol}")
     ts = clock.now()

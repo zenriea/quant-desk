@@ -118,8 +118,14 @@ def review_strategy(strat: dict, analyst=None) -> dict:
         action = "continue"
     eq = ledger.equity_breakdown()["equity"]
     new_alloc = strat["allocation"]
+    # missing -> default sizing; present but unusable (negative, zero, NaN, inf, text) -> never grows exposure
     req = rev.get("new_allocation_pct")
-    req = req if isinstance(req, (int, float)) and not isinstance(req, bool) and req > 0 else None  # no negatives
+    bad_req = req is not None and not (isinstance(req, (int, float)) and not isinstance(req, bool)
+                                       and math.isfinite(req) and req > 0)
+    if bad_req:
+        req = None
+        if action == "increase":
+            action = "continue"
     if action == "reduce":
         new_alloc = min(strat["allocation"] * 0.5, req * eq) if req else strat["allocation"] * 0.5
     elif action == "increase":
@@ -145,6 +151,8 @@ def review_strategy(strat: dict, analyst=None) -> dict:
                  "reduce": f"Reduced exposure: {strat['name']} v{strat['version']}",
                  "increase": f"Increased allocation: {strat['name']} v{strat['version']}"}[action]
     body = rev["journal"]
+    if bad_req:
+        body += f"\nIgnored an invalid allocation request ({rev.get('new_allocation_pct')!r})."
     if action in ("reduce", "increase"):
         body += f"\nAllocation ${strat['allocation']:,.0f} -> ${new_alloc:,.0f} (applies to new entries)."
     journal.write("review", title, body, refs={"strategy_id": strat["id"], "decision_id": did}, author=author,

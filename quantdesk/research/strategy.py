@@ -88,8 +88,10 @@ def validate_spec(spec: dict, allowed_symbols: dict[str, list[str]], max_combos:
             raise SpecError(f"code rejected by sandbox policy: {e}") from None
     if spec.get("rank_by"):
         _check_expr(spec["rank_by"], grid)
-        if dsl.is_boolean(spec["rank_by"]):
-            raise SpecError("rank_by must be a numeric score, not a true/false condition")
+        try:
+            dsl.check_numeric(spec["rank_by"])
+        except dsl.DSLError as e:
+            raise SpecError(f"{e} (in rank_by `{spec['rank_by']}`)") from None
         tk = spec.get("top_k")
         if isinstance(tk, bool) or not isinstance(tk, int) or not (1 <= tk <= len(uni)):
             raise SpecError("top_k must be an integer between 1 and len(universe)")
@@ -166,15 +168,19 @@ class Signals:
     vol: np.ndarray          # (T, N) annualised realised vol (for inverse-vol sizing)
 
 
-def compute_signals(spec: dict, params: dict, panel: dict, sandbox_runner=None) -> Signals:
-    venue = VENUES[spec["venue"]]
+def dsl_columns(spec: dict, panel: dict) -> tuple[int | None, int | None]:
+    """(market_col, rank_exclude) for DSL evaluation; signals, explanations and replay must all use this."""
     syms = panel["symbols"]
-    market_col = None
     bench = panel.get("benchmark")
-    if bench and bench in syms:
-        market_col = syms.index(bench)
+    market_col = syms.index(bench) if bench and bench in syms else None
     # the benchmark column is only there for market(); rank() must not count it unless it's traded
     rank_ex = market_col if market_col is not None and bench not in (spec.get("universe") or syms) else None
+    return market_col, rank_ex
+
+
+def compute_signals(spec: dict, params: dict, panel: dict, sandbox_runner=None) -> Signals:
+    venue = VENUES[spec["venue"]]
+    market_col, rank_ex = dsl_columns(spec, panel)
     if spec.get("kind", "dsl") == "dsl":
         entry = dsl.evaluate(spec["entry"], panel, params, venue.periods_per_year, market_col, True, rank_ex)
         exit_ = dsl.evaluate(spec["exit"], panel, params, venue.periods_per_year, market_col, True, rank_ex)
@@ -185,6 +191,8 @@ def compute_signals(spec: dict, params: dict, panel: dict, sandbox_runner=None) 
     if spec.get("rank_by"):
         score = dsl.evaluate(spec["rank_by"], panel, params, venue.periods_per_year, market_col,
                              rank_exclude=rank_ex)
+        if np.asarray(score).dtype == bool:  # stored specs predate the validation check
+            raise SpecError(f"rank_by `{spec['rank_by']}` gives true/false values; it needs a numeric score")
     lb = int((spec.get("sizing") or {}).get("vol_lookback", 20))
     with np.errstate(divide="ignore", invalid="ignore"):
         lr = np.log(panel["close"] / dsl.lag(panel["close"], 1))
