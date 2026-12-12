@@ -139,6 +139,10 @@ def _process_order(o: dict, now: float, agent: dict, lim: dict, costs_all: dict)
     remaining = o["qty"] - o["filled_qty"]
     adv, sigma = liquidity(o["symbol"], venue)
     cap_note = None
+    if adv is not None and adv <= 0 and o["side"] == "buy":
+        # zero volume is known-illiquid (the backtester blocks these entries too); unknown ADV is None
+        oms.close_order(o, "cancelled", "No traded volume recently (ADV is zero): entry blocked.")
+        return None
     if adv:
         max_notional = lim["max_participation"] * adv
         if remaining * ref_px > max_notional:

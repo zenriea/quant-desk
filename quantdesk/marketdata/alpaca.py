@@ -110,7 +110,8 @@ class AlpacaProvider(Provider):
             for r in actions.get("cash_dividends") or []:
                 try:
                     out.append(CashDividend(str(r["symbol"]), str(r["ex_date"]), float(r["rate"]),
-                                            r.get("payable_date"), bool(r.get("special"))))
+                                            r.get("payable_date"), bool(r.get("special")),
+                                            str(r["id"]) if r.get("id") else None))
                 except (KeyError, TypeError, ValueError) as e:
                     raise DataError(f"bad cash dividend record {str(r)[:200]}: {e}")
             page = d.get("next_page_token")

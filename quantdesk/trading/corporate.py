@@ -94,7 +94,8 @@ def apply_dividend(div: CashDividend) -> dict | None:
 
     Credited on the ex-date (not the payable date) because the dividend-adjusted bars the
     backtest uses add the dividend back on that date. Applied at most once per (symbol, ex-date);
-    the integrity rebuild replays the credits from the corporate_actions row."""
+    the integrity rebuild replays the credits from the corporate_actions row. An ordinary and a
+    special dividend on the same ex-date are separate credits."""
     if not (math.isfinite(div.rate) and div.rate > 0):
         return None
     cutoff = venues.session_open_on_or_after(div.ex_date)
@@ -104,7 +105,12 @@ def apply_dividend(div: CashDividend) -> dict | None:
     from . import ledger
     with db.tx():
         for a in db.q("SELECT detail FROM corporate_actions WHERE kind='dividend' AND symbol=?", (div.symbol,)):
-            if (db.loads(a["detail"], {}) or {}).get("ex_date") == div.ex_date:
+            d = db.loads(a["detail"], {}) or {}
+            if div.action_id and d.get("action_id"):
+                same = d["action_id"] == div.action_id
+            else:  # rows stored before ids were kept
+                same = (d.get("ex_date"), d.get("rate"), bool(d.get("special"))) == (div.ex_date, div.rate, div.special)
+            if same:
                 return None
         held = ledger.holdings_at(cutoff, div.symbol)
         credits = {}
@@ -117,6 +123,7 @@ def apply_dividend(div: CashDividend) -> dict | None:
         db.ex("INSERT INTO corporate_actions(ts, symbol, kind, ratio, detail) VALUES(?,?,?,?,?)",
               (clock.now(), div.symbol, "dividend", div.rate,
                db.dumps({"ex_date": div.ex_date, "rate": div.rate, "payable_date": div.payable_date,
+                         "action_id": div.action_id,
                          "special": div.special, "holders_as_of": cutoff, "credits": credits})))
     total = sum(credits.values())
     if credits:

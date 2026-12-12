@@ -134,3 +134,19 @@ def test_alpaca_parses_cash_dividends(monkeypatch):
     assert [(d.symbol, d.rate, d.special) for d in out] == [("AAPL", 0.26, False), ("PEP", 1.42, True)]
     assert seen[0][0].endswith("/v1/corporate-actions") and seen[0][1]["types"] == "cash_dividend"
     assert seen[1][1]["page_token"] == "p2"
+
+
+def test_ordinary_and_special_dividend_on_one_ex_date_are_both_paid(env):
+    from quantdesk import clock
+    from quantdesk.trading import corporate, ledger
+    a = make_strategy()
+    clock.advance(600)
+    _trade(a, "buy", 10, 200.0)
+    ex, ex_open = _session_after(clock.now())
+    clock.set_fixed(ex_open + 3600)
+    cash0 = ledger.cash()
+    assert corporate.apply_dividend(_div(ex, 0.30))
+    assert corporate.apply_dividend(_div(ex, 1.0, special=True))  # used to be dropped as a duplicate
+    assert corporate.apply_dividend(_div(ex, 1.0, special=True)) is None
+    assert ledger.cash() == pytest.approx(cash0 + 13.0)
+    assert ledger.integrity_check()["ok"]

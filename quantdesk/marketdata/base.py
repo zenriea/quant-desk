@@ -33,6 +33,7 @@ class CashDividend:
     rate: float             # cash per share
     payable_date: str | None = None
     special: bool = False
+    action_id: str | None = None  # provider's id: two dividends can share an ex-date
 
 
 class DataError(RuntimeError):

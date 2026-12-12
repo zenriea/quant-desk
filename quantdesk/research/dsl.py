@@ -105,6 +105,17 @@ def validate(expr: str, params: dict | None = None) -> set[str]:
     return used
 
 
+def is_boolean(expr: str) -> bool:
+    """True when the expression's result is a condition (comparison, and/or/not, crossover)."""
+    node = parse(expr).body
+    if isinstance(node, (ast.Compare, ast.BoolOp)):
+        return True
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        return True
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
+        and node.func.id in ("crossover", "crossunder")
+
+
 # ---------------------------------------------------------------------------- kernels
 def _roll_sum(x: np.ndarray, n: int) -> np.ndarray:
     out = np.full_like(x, np.nan)
@@ -211,12 +222,15 @@ def zscore(x, n):
         return (x - sma(x, n)) / std(x, n)
 
 
-def rank(x):
-    """Cross-sectional percentile rank in [0,1] at each bar (NaN stays NaN)."""
+def rank(x, exclude: int | None = None):
+    """Cross-sectional percentile rank in [0,1] at each bar (NaN stays NaN).
+    `exclude` is a column left out of the ranking (the benchmark when it isn't traded)."""
     out = np.full_like(x, np.nan)
     for t in range(x.shape[0]):
         row = x[t]
         ok = ~np.isnan(row)
+        if exclude is not None:
+            ok[exclude] = False
         k = int(ok.sum())
         if k == 0:
             continue
@@ -227,11 +241,13 @@ def rank(x):
 
 # ---------------------------------------------------------------------------- evaluation
 class Context:
-    def __init__(self, panel: dict, params: dict, periods_per_year: float, market_col: int | None):
+    def __init__(self, panel: dict, params: dict, periods_per_year: float, market_col: int | None,
+                 rank_exclude: int | None = None):
         self.panel = panel
         self.params = params
         self.ppy = periods_per_year
         self.market_col = market_col
+        self.rank_exclude = rank_exclude
 
 
 def _int_arg(node, ctx: Context, fname: str) -> int:
@@ -263,7 +279,8 @@ def _ev(node, ctx: Context):
             return -v
         if isinstance(node.op, ast.UAdd):
             return v
-        return ~_bool(v)
+        b = _bool(v)
+        return ~b if isinstance(b, np.ndarray) else (not b)
     if isinstance(node, ast.BinOp):
         a, b = _ev(node.left, ctx), _ev(node.right, ctx)
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -333,7 +350,7 @@ def _ev(node, ctx: Context):
             a, b = _ev(args[0], ctx), _ev(args[1], ctx)
             return np.fmin(a, b) if name == "min" else np.fmax(a, b)
         if name == "rank":
-            return rank(_arr(_ev(args[0], ctx), p))
+            return rank(_arr(_ev(args[0], ctx), p), ctx.rank_exclude)
         if name == "market":
             if ctx.market_col is None:
                 raise DSLError("market() needs the venue benchmark in the data panel")
@@ -359,9 +376,10 @@ def _bool(v):
 
 
 def evaluate(expr: str, panel: dict, params: dict, periods_per_year: float,
-             market_col: int | None = None, as_bool: bool = False) -> np.ndarray:
+             market_col: int | None = None, as_bool: bool = False,
+             rank_exclude: int | None = None) -> np.ndarray:
     validate(expr, params)
-    ctx = Context(panel, params, periods_per_year, market_col)
+    ctx = Context(panel, params, periods_per_year, market_col, rank_exclude)
     v = _ev(parse(expr), ctx)
     v = _arr(v, panel) if not (isinstance(v, np.ndarray) and v.dtype == bool) else v
     if as_bool:

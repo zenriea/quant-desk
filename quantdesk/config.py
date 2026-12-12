@@ -246,7 +246,7 @@ def load_config(reload: bool = False, **overrides) -> Config:
         cookie_secure=_env_bool("QD_COOKIE_SECURE", False),
         trusted_proxies=_trusted_proxies(),
         public_origin=_public_origin(),
-        sandbox_mode=_env("QD_SANDBOX_MODE", "local"),
+        sandbox_mode=_env("QD_SANDBOX_MODE", "disabled"),  # DSL-only unless opted in
         sandbox_spool_dir=Path(_env("QD_SANDBOX_SPOOL", str(data_dir / "sandbox-spool"))),
         initial_capital=_env_float("QD_INITIAL_CAPITAL", 100_000.0),
     )
@@ -312,16 +312,18 @@ DEFAULT_SETTINGS: dict = {
     "costs": {
         "NASDAQ": {
             "commission_per_share": 0.0,
-            "sec_fee_per_million": 27.80,   # on sells; SEC Section 31 rate changes - verify
+            "sec_fee_per_million": 20.60,   # on sells; SEC Section 31 rate from 2026-04-04 - verify yearly
             "finra_taf_per_share": 0.000166,  # on sells
             "finra_taf_max": 8.30,
             "base_slippage_bps": 1.0,
+            "unknown_liquidity_bps": 10.0,  # extra slippage when ADV/vol is unknown
             "impact_coef": 0.6,             # square-root impact coefficient
             "backtest_half_spread_bps": 2.0,
         },
         "CRYPTO": {
             "taker_fee_bps": 25.0,
             "base_slippage_bps": 2.0,
+            "unknown_liquidity_bps": 10.0,
             "impact_coef": 0.8,
             "backtest_half_spread_bps": 1.5,
         },
@@ -343,8 +345,8 @@ DEFAULT_SETTINGS: dict = {
         "max_research_per_day": 12,     # per venue
     },
     "budget": {
-        "monthly_usd": 40.0,
-        "daily_usd": 4.0,
+        "monthly_usd": 5.0,
+        "daily_usd": 1.0,
     },
     "research": {
         "train_frac": 0.60,

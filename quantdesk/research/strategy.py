@@ -88,6 +88,8 @@ def validate_spec(spec: dict, allowed_symbols: dict[str, list[str]], max_combos:
             raise SpecError(f"code rejected by sandbox policy: {e}") from None
     if spec.get("rank_by"):
         _check_expr(spec["rank_by"], grid)
+        if dsl.is_boolean(spec["rank_by"]):
+            raise SpecError("rank_by must be a numeric score, not a true/false condition")
         tk = spec.get("top_k")
         if isinstance(tk, bool) or not isinstance(tk, int) or not (1 <= tk <= len(uni)):
             raise SpecError("top_k must be an integer between 1 and len(universe)")
@@ -171,15 +173,18 @@ def compute_signals(spec: dict, params: dict, panel: dict, sandbox_runner=None) 
     bench = panel.get("benchmark")
     if bench and bench in syms:
         market_col = syms.index(bench)
+    # the benchmark column is only there for market(); rank() must not count it unless it's traded
+    rank_ex = market_col if market_col is not None and bench not in (spec.get("universe") or syms) else None
     if spec.get("kind", "dsl") == "dsl":
-        entry = dsl.evaluate(spec["entry"], panel, params, venue.periods_per_year, market_col, as_bool=True)
-        exit_ = dsl.evaluate(spec["exit"], panel, params, venue.periods_per_year, market_col, as_bool=True)
+        entry = dsl.evaluate(spec["entry"], panel, params, venue.periods_per_year, market_col, True, rank_ex)
+        exit_ = dsl.evaluate(spec["exit"], panel, params, venue.periods_per_year, market_col, True, rank_ex)
     else:
         from .sandbox import run_code_signals
         entry, exit_ = run_code_signals(spec["code"], panel, params, runner=sandbox_runner)
     score = None
     if spec.get("rank_by"):
-        score = dsl.evaluate(spec["rank_by"], panel, params, venue.periods_per_year, market_col)
+        score = dsl.evaluate(spec["rank_by"], panel, params, venue.periods_per_year, market_col,
+                             rank_exclude=rank_ex)
     lb = int((spec.get("sizing") or {}).get("vol_lookback", 20))
     with np.errstate(divide="ignore", invalid="ignore"):
         lr = np.log(panel["close"] / dsl.lag(panel["close"], 1))

@@ -118,11 +118,12 @@ def review_strategy(strat: dict, analyst=None) -> dict:
         action = "continue"
     eq = ledger.equity_breakdown()["equity"]
     new_alloc = strat["allocation"]
+    req = rev.get("new_allocation_pct")
+    req = req if isinstance(req, (int, float)) and not isinstance(req, bool) and req > 0 else None  # no negatives
     if action == "reduce":
-        req = rev.get("new_allocation_pct")
         new_alloc = min(strat["allocation"] * 0.5, req * eq) if req else strat["allocation"] * 0.5
     elif action == "increase":
-        req = rev.get("new_allocation_pct") or strat["approved_allocation"] / eq
+        req = req or strat["approved_allocation"] / eq
         new_alloc = min(req * eq, strat["approved_allocation"], settings.get("risk")["max_strategy_pct"] * eq,
                         strat["allocation"] + live.allocation_room(eq))  # never beyond the total-allocation limit
         new_alloc = max(new_alloc, strat["allocation"])
@@ -156,7 +157,8 @@ def review_strategy(strat: dict, analyst=None) -> dict:
 def review_all(analyst=None) -> list[dict]:
     """Review every live strategy; one failing review never blocks the others or fails silently."""
     out = []
-    for s in db.q("SELECT * FROM strategies WHERE status IN ('active','incubating')"):
+    # 'incubating' strategies are funded-but-waiting (allocation 0) and haven't traded: nothing to review yet
+    for s in db.q("SELECT * FROM strategies WHERE status='active'"):
         s = dict(s)
         try:
             out.append(review_strategy(s, analyst))
