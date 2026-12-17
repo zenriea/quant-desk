@@ -55,7 +55,7 @@ def _load_states(sid: int, universe: list[str]) -> dict[str, PosState]:
     out = {}
     for s in universe:
         r = rows.get(s)
-        out[s] = PosState(bool(r["in_position"]), r["entry_price"], r["entry_bar"], r["bars_held"]) if r else PosState()
+        out[s] = PosState(bool(r["in_position"]), r["entry_price"], r["entry_bar"], r["bars_held"], r["pending_side"]) if r else PosState()
     for o in oms.open_orders():
         if o["strategy_id"] == sid and o["symbol"] in out:
             out[o["symbol"]].pending = o["side"]
@@ -65,11 +65,11 @@ def _load_states(sid: int, universe: list[str]) -> dict[str, PosState]:
 def _save_states(sid: int, states: dict[str, PosState], bar: int) -> None:
     with db.tx():
         for s, st in states.items():
-            db.ex("INSERT INTO strategy_state(strategy_id, symbol, in_position, entry_price, entry_bar, bars_held, updated_bar) "
-                  "VALUES(?,?,?,?,?,?,?) ON CONFLICT(strategy_id, symbol) DO UPDATE SET in_position=excluded.in_position, "
+            db.ex("INSERT INTO strategy_state(strategy_id, symbol, in_position, entry_price, entry_bar, bars_held, updated_bar, pending_side) "
+                  "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(strategy_id, symbol) DO UPDATE SET in_position=excluded.in_position, "
                   "entry_price=excluded.entry_price, entry_bar=excluded.entry_bar, bars_held=excluded.bars_held, "
-                  "updated_bar=excluded.updated_bar",
-                  (sid, s, int(st.in_position), st.entry_price, st.entry_bar, st.bars_held, bar))
+                  "updated_bar=excluded.updated_bar, pending_side=excluded.pending_side",
+                  (sid, s, int(st.in_position), st.entry_price, st.entry_bar, st.bars_held, bar, st.pending))
 
 
 def evaluate_strategy(strat: dict) -> dict:
@@ -132,6 +132,11 @@ def evaluate_strategy(strat: dict) -> dict:
     # One transaction: a crash between saving position state and creating its order must not
     # leave the strategy marked long with no order (the retry would then see nothing to do).
     with db.tx():
+        invalidated = {spec["universe"][k] for k in res.cancel}
+        invalidated.update(spec["universe"][k] for k, _ in res.exit)
+        for order in oms.open_orders():
+            if order["strategy_id"] == sid and order["symbol"] in invalidated and order["side"] == "buy":
+                oms.close_order(order, "cancelled", "Entry invalidated before completion.")
         _save_states(sid, states, expected)
         sleeve = ledger.sleeve_equity(sid, strat["allocation"])
         created = []
@@ -165,7 +170,7 @@ def evaluate_strategy(strat: dict) -> dict:
             dec = qty_decimals(venue, bool(settings.get("execution").get("fractional_shares")))
             qty = math.floor(qty) if dec == 0 else math.floor(qty * 10 ** dec) / 10 ** dec
             if qty <= 0 or notional < 1:
-                states[s].in_position = False
+                states[s].flat()
                 _save_states(sid, {s: states[s]}, expected)
                 journal.write("decision", f"{strat['name']}: entry signal in {s} too small to trade",
                               f"Target weight {w:.1%} of ${sleeve['equity']:,.0f} sleeve is below one share/unit at {px:.6g}.",
@@ -232,7 +237,7 @@ def reconcile_sleeve(strat: dict, bar: int, skip_symbols: set[str] | tuple[str, 
         if p["symbol"] in skip_symbols:
             continue
         st = states.get(p["symbol"])
-        if (st is None or not st["in_position"]) and (p["symbol"], "sell") not in open_syms:
+        if (st is None or not st["in_position"] or st["pending_side"] == "sell") and (p["symbol"], "sell") not in open_syms:
             oms.create_order(symbol=p["symbol"], side="sell", qty=p["qty"], reason="reconcile",
                              rationale=f"The strategy's rules are flat in {p['symbol']} but {p['qty']:g} is still held "
                                        "(an earlier exit did not complete). Closing it.",
@@ -247,7 +252,7 @@ def flatten_strategy(strat: dict, reason: str, origin: str = "agent") -> list[in
                         "AND status IN ('intent','submitted','partially_filled')", (sid,)):
             oms.close_order(dict(row), "cancelled", "Superseded by flatten request: " + reason)
         db.set_meta(f"flatten_pending:{sid}", db.dumps({"reason": reason, "origin": origin}))
-        db.ex("UPDATE strategy_state SET in_position=0, entry_price=NULL, entry_bar=NULL, bars_held=0 WHERE strategy_id=?", (sid,))
+        db.ex("UPDATE strategy_state SET pending_side=CASE WHEN in_position THEN 'sell' END WHERE strategy_id=?", (sid,))
         return _submit_flatten(sid, reason, origin)
 
 

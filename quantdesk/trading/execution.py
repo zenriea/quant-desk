@@ -125,6 +125,12 @@ def _process_order(o: dict, now: float, agent: dict, lim: dict, costs_all: dict)
                 or db.get_meta(f"flatten_pending:{o['strategy_id']}")):
             oms.close_order(o, "cancelled", "Strategy is no longer active or is being flattened.")
             return None
+        snapshot = db.loads(o["signal_snapshot"], {})
+        if "bar" in snapshot and not db.q1(
+                "SELECT 1 FROM strategy_state WHERE strategy_id=? AND symbol=? AND pending_side='buy'",
+                (o["strategy_id"], o["symbol"])):
+            oms.close_order(o, "cancelled", "Entry intent no longer active.")
+            return None
         day_flag = db.get_meta(f"daily_loss_flag:{int(now // 86400)}") == "1"
         if (agent.get("paused") or db.get_meta("drawdown_halt") == "1" or day_flag
                 or db.get_meta("system_halt") == "1"):

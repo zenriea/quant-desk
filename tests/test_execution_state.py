@@ -30,3 +30,24 @@ def test_opposite_signals_before_next_session_cancel_entry():
     r, events = simulate(stamps, closes, exit="close < 101")
     assert not r.trades and not r.open_positions
     assert not any(e["kind"] == "fill" for e in events)
+
+
+def test_overnight_reversal_cancels_live_buy(env):
+    from conftest import make_strategy, put_bars, put_quote
+    from quantdesk import clock, db
+    from quantdesk.trading import live, execution, oms, ledger
+
+    sid = make_strategy({"entry": "close > 105", "exit": "close < 101"})
+    for i, price in [(24, 110), (25, 100)]:
+        start = WED_OPEN + i * 900
+        clock.set_fixed(start + 900 + 960)
+        put_bars("AAPL", [price], start=start)
+        put_quote("AAPL", price - .01, price + .01)
+        live.evaluate_strategy(dict(db.q1("SELECT * FROM strategies WHERE id=?", (sid,))))
+        if i == 24:
+            assert len(oms.open_orders()) == 1
+    assert not oms.open_orders()
+    clock.set_fixed(WED_OPEN + 86400 + 903)
+    put_quote("AAPL", 99.99, 100.01)
+    assert not execution.process_orders()
+    assert ledger.sleeve_qty(sid, "AAPL") == 0

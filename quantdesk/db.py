@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -168,13 +168,45 @@ def init(db_path: Path) -> None:
     _db_path = Path(db_path)
     _db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = connect()
-    conn.executescript(SCHEMA)
-    _migrate(conn)
-    cur = conn.execute("SELECT value FROM meta WHERE key='schema_version'")
-    row = cur.fetchone()
-    if row is None:
-        conn.execute("INSERT INTO meta(key, value) VALUES('schema_version', ?)", (str(SCHEMA_VERSION),))
-    conn.commit()
+    # executescript commits any open transaction. Start the writer transaction
+    # inside the script so schema creation and version upgrades roll back together.
+    try:
+        conn.executescript("BEGIN IMMEDIATE;\n" + SCHEMA)
+        version = int(get_meta("schema_version") or 1)
+        if version > SCHEMA_VERSION:
+            raise RuntimeError("Database is newer than this application")
+        _migrate(conn)
+        for target, upgrade in MIGRATIONS.items():
+            if version < target:
+                upgrade(conn)
+        set_meta("schema_version", str(SCHEMA_VERSION))
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def _order_state(conn):
+    conn.execute("ALTER TABLE strategy_state ADD COLUMN pending_side TEXT")
+    conn.execute("""
+        INSERT OR IGNORE INTO strategy_state(strategy_id,symbol,in_position)
+        SELECT strategy_id,symbol,0 FROM positions WHERE qty>1e-12 AND strategy_id>0
+        UNION SELECT strategy_id,symbol,0 FROM orders WHERE strategy_id>0
+          AND status IN ('submitted','partially_filled')""")
+    conn.execute("""
+        UPDATE strategy_state AS s SET
+          pending_side=(SELECT side FROM orders WHERE strategy_id=s.strategy_id AND symbol=s.symbol
+            AND status IN ('submitted','partially_filled') ORDER BY id DESC LIMIT 1),
+          in_position=EXISTS(SELECT 1 FROM positions WHERE strategy_id=s.strategy_id
+            AND symbol=s.symbol AND qty>1e-12),
+          entry_price=(SELECT avg_cost FROM positions WHERE strategy_id=s.strategy_id
+            AND symbol=s.symbol AND qty>1e-12),
+          entry_bar=(SELECT opened_at FROM positions WHERE strategy_id=s.strategy_id
+            AND symbol=s.symbol AND qty>1e-12)""")
+    conn.execute("UPDATE strategy_state SET bars_held=0 WHERE in_position=0")
+
+
+MIGRATIONS = {2: _order_state}
 
 
 def _migrate(conn: sqlite3.Connection) -> None:

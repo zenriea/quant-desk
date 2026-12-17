@@ -173,8 +173,9 @@ def apply_fill(order: dict, qty: float, price: float, fee: float, ref: dict) -> 
             if q1 > EPS:
                 state.filled(c1, int(opened or ts))
             db.ex("UPDATE strategy_state SET in_position=?, entry_price=?, entry_bar=?, "
-                  "bars_held=CASE WHEN ? THEN 0 ELSE bars_held END WHERE strategy_id=? AND symbol=?",
+                  "bars_held=CASE WHEN ? THEN 0 ELSE bars_held END, pending_side=? WHERE strategy_id=? AND symbol=?",
                   (int(state.in_position), state.entry_price, state.entry_bar, q0 <= EPS or q1 <= EPS,
+                   side if status == "partially_filled" or (side == "sell" and q1 > EPS) else None,
                    sid, order["symbol"]))
     return fid
 

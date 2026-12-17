@@ -105,6 +105,8 @@ def _reset_state_if_entry(strategy_id, symbol, side):
     if strategy_id is None or side != "buy":
         return
     from . import ledger
+    db.ex("UPDATE strategy_state SET pending_side=NULL WHERE strategy_id=? AND symbol=? AND pending_side='buy'",
+          (strategy_id, symbol))
     if ledger.sleeve_qty(strategy_id, symbol) <= 0:
         db.ex("UPDATE strategy_state SET in_position=0, entry_price=NULL, entry_bar=NULL, bars_held=0 "
               "WHERE strategy_id=? AND symbol=?", (strategy_id, symbol))
@@ -113,7 +115,7 @@ def _reset_state_if_entry(strategy_id, symbol, side):
 def close_order(order: dict, status: str, note: str) -> None:
     db.ex("UPDATE orders SET status=?, closed_at=?, status_note=? WHERE id=? AND status IN ('intent','submitted','partially_filled')",
           (status, clock.now(), note, order["id"]))
-    if order["filled_qty"] <= 0:
+    if order["side"] == "buy":
         _reset_state_if_entry(order["strategy_id"], order["symbol"], order["side"])
     verb = {"expired": "expired", "cancelled": "was cancelled"}.get(status, status)
     filled = f" after filling {_fmt_qty(order['filled_qty'])} of {_fmt_qty(order['qty'])}" if order["filled_qty"] else " unfilled"

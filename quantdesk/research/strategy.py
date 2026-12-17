@@ -251,8 +251,11 @@ def step(spec: dict, states: list[PosState], t: int, sig: Signals, close_row: np
         st = states[j]
         if st.pending == "buy" and bool(sig.exit[t, j]):
             res.cancel.append(j)
-            st.flat()
-        if not st.in_position or st.pending:
+            st.pending = None
+            if st.in_position:
+                res.exit.append((j, "exit rule"))
+            continue
+        if not st.in_position or st.pending == "sell":
             continue
         if bar_end is not None and st.entry_bar is not None and bar_end <= st.entry_bar:
             continue  # delayed close from before the fill
@@ -287,7 +290,9 @@ def step(spec: dict, states: list[PosState], t: int, sig: Signals, close_row: np
         for j in held:
             if j not in keep and states[j].pending == "buy":
                 res.cancel.append(j)
-                states[j].flat()
+                states[j].pending = None
+                if states[j].in_position:
+                    res.exit.append((j, f"rotated out of top {k}"))
             elif j not in keep:
                 res.exit.append((j, f"rotated out of top {k}"))
                 exiting.add(j)
