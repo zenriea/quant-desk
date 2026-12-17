@@ -19,6 +19,7 @@ Weights are fractions of the strategy's own capital (its sleeve), long-only.
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import itertools
 import json
@@ -198,6 +199,25 @@ def compute_signals(spec: dict, params: dict, panel: dict, sandbox_runner=None) 
                              rank_exclude=rank_ex)
         if np.asarray(score).dtype == bool:  # stored specs predate the validation check
             raise SpecError(f"rank_by `{spec['rank_by']}` gives true/false values; it needs a numeric score")
+    # Cross-sectional rules require the entire traded universe. Market-dependent
+    # rules also require a current benchmark. Independent rules stay usable.
+    if spec.get("kind", "dsl") == "dsl":
+        traded = [panel["symbols"].index(s) for s in spec.get("universe") or panel["symbols"]]
+        complete = np.isfinite(panel["close"][:, traded]).all(axis=1)
+
+        def available(expr):
+            names = {n.id for n in ast.walk(dsl.parse(expr)) if isinstance(n, ast.Name)}
+            valid = np.ones(len(complete), dtype=bool)
+            if "rank" in names:
+                valid &= complete
+            if "market" in names:
+                valid &= np.isfinite(panel["close"][:, market_col])
+            return valid[:, None]
+
+        entry = entry & available(spec["entry"])
+        exit_ = exit_ & available(spec["exit"])
+        if score is not None:
+            score = np.where(available(spec["rank_by"]), score, np.nan)
     lb = int((spec.get("sizing") or {}).get("vol_lookback", 20))
     with np.errstate(divide="ignore", invalid="ignore"):
         lr = np.log(panel["close"] / dsl.lag(panel["close"], 1))
@@ -249,6 +269,8 @@ def step(spec: dict, states: list[PosState], t: int, sig: Signals, close_row: np
     # 1) exits for held positions
     for j in range(n):
         st = states[j]
+        if not np.isfinite(close_row[j]):
+            continue
         if st.pending == "buy" and bool(sig.exit[t, j]):
             res.cancel.append(j)
             st.pending = None
@@ -262,8 +284,6 @@ def step(spec: dict, states: list[PosState], t: int, sig: Signals, close_row: np
         st.bars_held += 1
         px = close_row[j]
         reason = None
-        if not np.isfinite(px):
-            continue  # no data for this bar: hold, can't evaluate
         if bool(sig.exit[t, j]):
             reason = "exit rule"
         elif sl and st.entry_price and px <= st.entry_price * (1 - sl):
@@ -280,6 +300,10 @@ def step(spec: dict, states: list[PosState], t: int, sig: Signals, close_row: np
                   and j not in res.cancel and bool(sig.entry[t, j])
                   and np.isfinite(close_row[j])]
     if spec.get("rank_by") and spec.get("top_k"):
+        if not np.isfinite(close_row).all() or not np.isfinite(sig.score[t]).all():
+            for j, _ in res.exit:
+                states[j].pending = "sell"
+            return res
         k = int(spec["top_k"])
         held = [j for j in range(n) if (states[j].in_position or states[j].pending == "buy")
                 and states[j].pending != "sell" and j not in exiting]

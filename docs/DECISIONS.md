@@ -46,3 +46,9 @@ Full synthetic suite — 466 passed, 2 skipped, 5 warnings in 64.81s (0:01:04)
 Version 3 uses the first bar boundary reachable after publication, session opening buffer and order latency. Model prices use the open of the eligible bar as a proxy because historical intrabar quotes are unavailable. Live quotes must still arrive after eligibility and submission. Preserve unscheduled manual and risk exits. Record model open, eligibility and actual fills separately. Existing experiments retain their timing. Reproduced intraday early orders, missing overnight clock evidence and retroactive cancellation before fixing them.
 
 Full synthetic suite — 470 passed, 2 skipped, 5 warnings in 61.98s (0:01:01)
+
+## M3 — Keep independent exits available through market data gaps
+
+Skip symbols without a close, suspend cross-sectional decisions on incomplete ranks and mask rules that depend on an absent benchmark. Available symbols can still exit on their own rules. All three regressions failed originally, including a spurious rank rotation.
+
+Full synthetic suite — 473 passed, 2 skipped, 5 warnings in 63.78s (0:01:03)

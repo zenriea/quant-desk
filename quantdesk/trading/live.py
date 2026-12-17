@@ -111,10 +111,11 @@ def evaluate_strategy(strat: dict) -> dict:
     missing = [s for s in spec["universe"] if not np.isfinite(panel["close"][t, syms.index(s)])]
     if missing:
         journal.write("data", f"{strat['name']}: incomplete data for {_bar_label(venue, expected)}",
-                      f"No closing price for {', '.join(missing)}. Decisions for this bar are skipped for the whole "
-                      "strategy rather than acting on partial data.", refs={"strategy_id": sid}, author="rules",
+                      f"No closing price for {', '.join(missing)}. Skipping unavailable symbols and "
+                      "incomplete rankings. Independent signals remain eligible.", refs={"strategy_id": sid}, author="rules",
                       dedupe_key=f"partial:{sid}:{expected}")
-        return {"status": "data_partial", "missing": missing}
+        if len(missing) == len(spec["universe"]):
+            return {"status": "data_partial", "missing": missing}
     if last_done:
         missed = int(((panel["ts"] > last_done) & (panel["ts"] < expected)).sum())
         if missed > 0:
