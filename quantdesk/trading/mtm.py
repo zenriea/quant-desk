@@ -4,7 +4,7 @@ from __future__ import annotations
 from .. import clock, db, settings
 from ..config import load_config
 from ..marketdata import store
-from . import ledger, risk
+from . import ledger, risk, forward
 
 
 def _bench_equity(symbol: str) -> float | None:
@@ -36,5 +36,6 @@ def snapshot() -> dict:
           (ts, eb["equity"], eb["cash"], eb["gross"], eb["crypto_gross"], _bench_equity(b["account"]),
            _bench_equity(b["CRYPTO"]), peak, db.dumps(detail)))
     for sleeve in db.q("SELECT id, allocation FROM strategies WHERE status IN ('active','incubating')"):
+        forward.sample(sleeve["id"], sleeve["allocation"])
         ledger.mark_sleeve_peak(sleeve["id"], sleeve["allocation"])
     return eb

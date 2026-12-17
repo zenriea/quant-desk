@@ -219,6 +219,8 @@ def activate_waiting() -> list[int]:
         now = clock.now()
         db.ex("UPDATE strategies SET status='active', allocation=?, activated_at=?, last_signal_bar=? WHERE id=?",
               (start, now, freshness.expected_last_bar(s["venue"], now), s["id"]))
+        from . import forward
+        forward.start(s["id"])
         journal.write("decision", f"Activated {s['name']} v{s['version']}",
                       f"Capital freed up under the total-allocation limit, so this approved strategy now trades with "
                       f"${start:,.0f} (approved ${s['approved_allocation']:,.0f}), starting on the next bar close.",

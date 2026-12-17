@@ -310,7 +310,7 @@ def _leak_notes(venue, llm_authored, before_cutoff, reuse) -> list[str]:
                      "results as optimistic; live paper results are the clean evidence.")
     if reuse:
         notes.append(f"This test window overlaps {reuse} earlier experiment(s); significance is deflated for "
-                     f"{reuse + 1} trials, and the agent saw earlier test outcomes when forming this idea.")
+                     f"{reuse + 1} trials, and repeated testing can still bias selection.")
     if venue == "NASDAQ":
         notes.append("Universe is today's liquid US large caps and broad ETFs (survivorship/selection bias: backtests overstate). "
                      "Bars are split/dividend-adjusted; historical spreads are modelled, not observed.")

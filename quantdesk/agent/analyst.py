@@ -237,21 +237,14 @@ def mechanism_tags(spec: dict) -> set[str]:
 
 
 def memory(venue: str, limit: int = 15) -> list[dict]:
-    """Compact research memory: prior experiments, outcomes and recorded lessons."""
+    """Compact research memory: prior designs and pre-test evidence only."""
     out = []
     for e in db.q("SELECT e.*, h.title, h.status AS hstatus FROM experiments e JOIN hypotheses h ON h.id=e.hypothesis_id "
                   "WHERE e.venue=? ORDER BY e.id DESC LIMIT ?", (venue, limit)):
         spec = db.loads(e["spec"], {})
-        test = db.loads(e["test"], {}) or {}
-        gates = db.loads(e["gates"], {}) or {}
-        dec = db.q1("SELECT kind, details FROM decisions WHERE subject_type='experiment' AND subject_id=? "
-                    "ORDER BY id DESC LIMIT 1", (e["id"],))
-        lessons = (db.loads(dec["details"], {}) or {}).get("lessons", []) if dec else []
-        out.append({"experiment_id": e["id"], "title": e["title"], "status": e["status"], "template": spec.get("template"),
+        out.append({"experiment_id": e["id"], "title": e["title"], "template": spec.get("template"),
                     "entry": spec.get("entry"), "exit": spec.get("exit"), "rank_by": spec.get("rank_by"),
                     "mechanism": sorted(mechanism_tags(spec)), "bar_seconds": e["bar_seconds"],
                     "universe": spec.get("universe"), "chosen_params": db.loads(e["chosen_params"]),
-                    "test_sharpe": test.get("sharpe"), "test_return": test.get("total_return"),
-                    "test_trades": test.get("n_trades"), "failed_gates": gates.get("failed"),
-                    "decision": dec["kind"] if dec else None, "lessons": lessons, "error": e["error"]})
+                    "train": db.loads(e["train"], {}), "validation": db.loads(e["validation"], {})})
     return out

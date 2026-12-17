@@ -22,3 +22,9 @@ Full synthetic suite — 449 passed, 2 skipped, 5 warnings in 58.63s
 Use session quotes, fresh trades, published bars and cached trusted prices in that order. A stale bar remains a degraded mark. Unpriced holdings block new exposure as a last resort. Omit incomplete and degraded snapshots from peak updates. An operator can start a new risk peak after a confirmed error while preserving the historical peak and separate halt. Invalid quotes inflated equity in the original off-hours tests.
 
 Full synthetic suite — 456 passed, 2 skipped, 5 warnings in 61.76s (0:01:01)
+
+## H5 — Separate historical screening from forward evidence
+
+The regression exposed holdout decisions leaking into proposal memory and missing prospective evidence. Only training and validation summaries enter proposal memory. Freeze strategy terms, costs and opening PnL for forward sampling at activation, or first observation for an existing strategy. Keep historical evidence separate.
+
+Full synthetic suite — 458 passed, 2 skipped, 5 warnings in 57.21s

@@ -214,7 +214,6 @@ def research_cycle(venue: str, analyst=None) -> dict:
                          else "Unblinded current statistics (operator disabled blinding)."),
         "bar_clock": bar_clock(venue),
         "research_memory": memory(venue),
-        "active_strategies": portfolio_summary()["active_strategies"],
         "limits": {"max_param_combos": rs["max_param_combos"]},
         "python_strategies_allowed": python_strategies_allowed(),
         "now": clock.now(),
@@ -683,6 +682,8 @@ def create_strategy(hid, eid, prop, spec, res, dec, author, call_id, probe: bool
                  dec.get("exit_plan") or "", db.dumps(expectations), db.dumps(inval), now, now, int(probe)))
     from ..marketdata import freshness
     db.ex("UPDATE strategies SET last_signal_bar=? WHERE id=?", (freshness.expected_last_bar(spec["venue"], now), sid))
+    from ..trading import forward
+    forward.start(sid)
     note = ""
     if approved < req_pct * eq - 1:
         note = f" Requested {req_pct:.1%} of equity; operator limits capped approval at ${approved:,.0f}."
