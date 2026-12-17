@@ -16,3 +16,9 @@ Full synthetic suite — 448 passed, 2 skipped, 5 warnings in 58.24s
 ADV and volatility end at the latest published bar for each symbol. At the tenth stock bar open only eight observations are available. The parity test now explicitly expects unknown liquidity there. The unpublished-volume mutation changed fills before the fix.
 
 Full synthetic suite — 449 passed, 2 skipped, 5 warnings in 58.63s
+
+## H4 — Protect account valuations and drawdown peaks
+
+Use session quotes, fresh trades, published bars and cached trusted prices in that order. A stale bar remains a degraded mark. Unpriced holdings block new exposure as a last resort. Omit incomplete and degraded snapshots from peak updates. An operator can start a new risk peak after a confirmed error while preserving the historical peak and separate halt. Invalid quotes inflated equity in the original off-hours tests.
+
+Full synthetic suite — 456 passed, 2 skipped, 5 warnings in 61.76s (0:01:01)

@@ -73,7 +73,8 @@ def equity_breakdown() -> dict:
     gross = sum(v["value"] for v in values.values())
     crypto = sum(v["value"] for s, v in values.items() if venue_of(s) == "CRYPTO")
     return {"cash": c, "positions": values, "gross": gross, "crypto_gross": crypto,
-            "equity": c + gross, "unpriced": stale}
+            "equity": c + gross, "unpriced": stale,
+            "degraded": [s for s, v in values.items() if v["basis"].startswith("degraded")]}
 
 
 def sleeve_equity(strategy_id: int, allocation: float) -> dict:

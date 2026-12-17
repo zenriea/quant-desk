@@ -4,7 +4,7 @@ from __future__ import annotations
 from .. import clock, db, settings
 from ..config import load_config
 from ..marketdata import store
-from . import ledger
+from . import ledger, risk
 
 
 def _bench_equity(symbol: str) -> float | None:
@@ -24,8 +24,9 @@ def snapshot() -> dict:
     ts = now - (now % 60)
     eb = ledger.equity_breakdown()
     b = settings.get("benchmarks")
-    prev = db.q1("SELECT MAX(peak_equity) p FROM equity_snapshots")
-    peak = max(eb["equity"], prev["p"] or 0) if prev else eb["equity"]
+    if eb["unpriced"] or eb["degraded"]:
+        return eb
+    peak, _ = risk.peak_and_day_start(now, eb["equity"])
     detail = {s: {"qty": v["qty"], "mark": v["mark"], "basis": v["basis"]} for s, v in eb["positions"].items()}
     db.ex("INSERT INTO equity_snapshots(ts, equity, cash, gross, crypto_gross, benchmark_equity, crypto_benchmark_equity, "
           "peak_equity, detail) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(ts) DO UPDATE SET equity=excluded.equity, "

@@ -34,7 +34,7 @@ from ..agent.llm import budget_status, llm_status
 from ..config import DEFAULT_SETTINGS, GATE_PRESETS, SETTING_BOUNDS, load_config
 from ..marketdata import store
 from ..research.sandbox import isolation_report
-from ..trading import ledger, live, oms
+from ..trading import ledger, live, oms, risk
 
 log = logging.getLogger(__name__)
 
@@ -206,7 +206,7 @@ def _state() -> dict:
     init = float(db.get_meta("initial_capital") or cfg.initial_capital)
     snap = db.q1("SELECT * FROM equity_snapshots ORDER BY ts DESC LIMIT 1")
     first = db.q1("SELECT * FROM equity_snapshots ORDER BY ts ASC LIMIT 1")
-    peak = max(eb["equity"], (db.q1("SELECT MAX(peak_equity) p FROM equity_snapshots")["p"] or 0))
+    peak, _ = risk.peak_and_day_start(now, eb["equity"])
     fees = db.q1("SELECT COALESCE(SUM(fee),0) f FROM fills")["f"]
     pos_rows = []
     for p in ledger.sleeve_positions():
@@ -272,7 +272,7 @@ def _state() -> dict:
                     "benchmark_symbol": settings.get("benchmarks")["account"],
                     "benchmark_equity": bench,
                     "benchmark_return": (bench / init - 1) if bench else None,
-                    "tracking_since": first["ts"] if first else None, "unpriced": eb["unpriced"]},
+                    "tracking_since": first["ts"] if first else None, "unpriced": eb["unpriced"], "degraded": eb["degraded"]},
         "positions": sorted(pos_rows, key=lambda r: -r["value"]),
         "agent": agent_status,
         "sessions": venues.describe_session(now),
@@ -675,6 +675,17 @@ async def control(action: str):
             journal.write("risk", "Operator: flatten all positions", f"{len(ids)} sell order(s) created; they fill at the "
                            "next usable quotes (NASDAQ orders wait for the session). The agent is paused to prevent "
                            "new entries; exits retry until flat.", author="operator")
+        elif action == "correct_invalid_peak":
+            with db.tx():
+                eb = ledger.equity_breakdown()
+                if eb["unpriced"] or eb["degraded"] or db.get_meta("drawdown_halt") != "1":
+                    raise HTTPException(409, "A halted account with reliable valuations is required.")
+                old, _ = risk.peak_and_day_start(clock.now(), eb["equity"])
+                db.set_meta("risk_peak_since", str(int(clock.now() // 60 + 1) * 60))
+                db.set_meta("risk_peak_base", str(eb["equity"]))
+                journal.write("risk", "Operator corrected invalid peak",
+                              f"Risk peak changed from {old:.2f} to {eb['equity']:.2f}. Halt remains until reset.",
+                              author="operator")
         elif action == "reset_drawdown_halt":
             db.set_meta("drawdown_halt", "0")
             journal.write("system", "Drawdown halt reset by operator", "New positions are allowed again within limits.",

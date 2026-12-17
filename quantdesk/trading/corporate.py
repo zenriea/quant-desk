@@ -54,6 +54,7 @@ def apply_split(symbol: str, ratio: Fraction, note: str = "") -> int:
               (ts, symbol, "split", r, db.dumps({"ratio": str(ratio), "note": note, "positions_adjusted": n,
                                                  "after_fill_id": after})))
         # Cached quotes may still be on the old price basis. Wait for a new observation.
+        db.ex("DELETE FROM meta WHERE key=?", (f"trusted_mark:{symbol}",))
         db.ex("DELETE FROM quotes WHERE symbol=?", (symbol,))
         for row in db.q("SELECT * FROM orders WHERE symbol=? AND status IN ('intent','submitted','partially_filled')", (symbol,)):
             oms.close_order(dict(row), "cancelled", f"Cancelled: {symbol} split {ratio} changed the share basis; "

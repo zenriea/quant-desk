@@ -905,7 +905,7 @@ async function renderSystem(body, version) {
         <button class="btn" data-ctl="research_nasdaq">Run NASDAQ research now</button><button class="btn" data-ctl="research_crypto">Run crypto research now</button></div></div>
       <div><p class="muted control-label">Positions and halts</p><div class="button-row">
         <button class="btn danger" data-ctl="flatten_all">Flatten all positions…</button>
-        ${state.s.controls.drawdown_halt ? `<button class="btn" data-ctl="reset_drawdown_halt">Reset drawdown halt…</button>` : ""}
+        ${state.s.controls.drawdown_halt ? `<button class="btn" data-ctl="reset_drawdown_halt">Reset drawdown halt…</button><button class="btn" data-ctl="correct_invalid_peak">Correct invalid peak…</button>` : ""}
         ${state.s.controls.system_halt ? `<button class="btn" data-ctl="clear_system_halt">Clear ledger halt…</button>` : ""}</div></div></div></div>
     <div class="section"><h3>Integrity & isolation</h3><div class="secondary small-text">
       Ledger rebuilt from fills: <b class="${sys.integrity.ok ? "passed-text" : "err"}">${sys.integrity.ok ? "matches" : "MISMATCH"}</b> (cash ${money(sys.integrity.cash, 2)}).
@@ -1057,6 +1057,7 @@ async function saveLimits(form) {
 const CONTROL_CONFIRM = {
   flatten_all: () => ({ title: "Close every position?", tone: "danger", confirm: "Flatten all",
     body: `<ul class="confirm-list"><li>Pauses new entries and cancels pending orders.</li><li>Sells ${state.s?.positions.length ?? 0} position${state.s?.positions.length === 1 ? "" : "s"} at the next usable quotes (NASDAQ orders wait for the session).</li><li>Exits keep retrying until flat.</li></ul>` }),
+  correct_invalid_peak: () => ({ title: "Replace an invalid peak?", confirm: "Use current equity", body: "<p>Only for a confirmed pricing error. This starts a new risk peak at current equity and preserves the historical record. The halt stays active.</p>" }),
   reset_drawdown_halt: () => ({ title: "Reset the drawdown halt?", confirm: "Reset halt", body: "<p>New positions are allowed again within the current limits.</p>" }),
   clear_system_halt: () => ({ title: "Clear the ledger halt?", confirm: "Clear halt", body: "<p>Only clears if the ledger now passes its integrity check.</p>" }),
 };
