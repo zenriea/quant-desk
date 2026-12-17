@@ -84,7 +84,7 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
                 if np.isfinite(adv[t, col]):
                     notional = min(notional, max_participation * adv[t, col])  # same cap as the live simulator
                 if notional <= 1.0:
-                    states[col].in_position = False
+                    states[col].flat()
                     if events is not None:
                         events.append({"t": t, "kind": "skip", "side": "buy", "col": col,
                                        "reason": "no traded volume" if adv[t, col] == 0 else "order too small"})
@@ -95,20 +95,20 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
                 if whole:
                     q = math.floor(q)
                 if q <= 0:
-                    states[col].in_position = False
+                    states[col].flat()
                     continue
                 fee = C.fees(venue, "buy", q, px, costs_cfg)
                 if q * px + fee > cash:
                     q = math.floor((cash - fee) / px) if whole else (cash - fee) / px
                     if q <= 0:
-                        states[col].in_position = False
+                        states[col].flat()
                         continue
                 cash -= q * px + fee
                 qty[col] = q
                 cost_basis[col] = q * px + fee
                 fees_paid += fee
                 slip_paid += q * (px - px_ref)
-                states[col].entry_price = px
+                states[col].filled(px, t)
                 entry_info[col] = {"symbol": syms[col], "entry_ts": int(panel["ts"][t]), "entry_px": px,
                                    "qty": q, "entry_bar": t}
                 if events is not None:
@@ -146,6 +146,7 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
                 trades.append({**info, "exit_ts": int(panel["ts"][t]), "exit_px": px, "reason": reason,
                                "pnl": float(pnl), "return": float(pnl / basis) if basis else 0.0,
                                "bars": t - info.get("entry_bar", t)})
+                states[col].flat()
                 qty[col] = 0
                 cost_basis[col] = 0
         # 2) mark to market at the close
@@ -161,6 +162,12 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
             break
         sub_states = [states[c] for c in cols]
         res = step(spec, sub_states, t, sub, cls[t, cols])
+        for k in res.cancel:
+            col = cols[k]
+            for key in pending:
+                pending[key] = [order for order in pending[key] if order[0] != col]
+            if events is not None:
+                events.append({"t": t, "kind": "skip", "side": "buy", "col": col, "reason": "entry invalidated"})
         due = int(eligible[t]) + delay
         if events is not None:
             for k, reason in res.exit:
@@ -178,7 +185,7 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
             col = cols[k]
             w = entry_weight(spec, sig.vol[t, col])
             if w <= 0:
-                states[col].in_position = False
+                states[col].flat()
                 if events is not None:
                     events.append({"t": t, "kind": "skip", "side": "buy", "col": col, "reason": "zero target weight"})
                 continue

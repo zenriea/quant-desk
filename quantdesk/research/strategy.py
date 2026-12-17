@@ -211,15 +211,30 @@ class PosState:
     entry_price: float | None = None
     entry_bar: int | None = None
     bars_held: int = 0
+    pending: str | None = None
+
+    def filled(self, price: float, bar: int):
+        self.pending = None
+        self.in_position = True
+        self.entry_price = price
+        self.entry_bar = bar
+        self.bars_held = 0
+
+    def flat(self):
+        self.pending = None
+        self.in_position = False
+        self.entry_price = self.entry_bar = None
+        self.bars_held = 0
 
 
 @dataclass
 class StepResult:
+    cancel: list[int] = field(default_factory=list)
     enter: list[int] = field(default_factory=list)   # column indices to buy
     exit: list[tuple[int, str]] = field(default_factory=list)  # (col, reason)
 
 
-def step(spec: dict, states: list[PosState], t: int, sig: Signals, close_row: np.ndarray) -> StepResult:
+def step(spec: dict, states: list[PosState], t: int, sig: Signals, close_row: np.ndarray, bar_end: int | None = None) -> StepResult:
     """Advance all symbols' state machines using information available at the close of bar t.
 
     Must be called once per bar in order. Mutates ``states`` and returns intended actions;
@@ -234,8 +249,13 @@ def step(spec: dict, states: list[PosState], t: int, sig: Signals, close_row: np
     # 1) exits for held positions
     for j in range(n):
         st = states[j]
-        if not st.in_position:
+        if st.pending == "buy" and bool(sig.exit[t, j]):
+            res.cancel.append(j)
+            st.flat()
+        if not st.in_position or st.pending:
             continue
+        if bar_end is not None and st.entry_bar is not None and bar_end <= st.entry_bar:
+            continue  # delayed close from before the fill
         st.bars_held += 1
         px = close_row[j]
         reason = None
@@ -253,30 +273,29 @@ def step(spec: dict, states: list[PosState], t: int, sig: Signals, close_row: np
             res.exit.append((j, reason))
     exiting = {j for j, _ in res.exit}
     # 2) entries (and optional top-k rotation)
-    candidates = [j for j in range(n) if not states[j].in_position and bool(sig.entry[t, j])
+    candidates = [j for j in range(n) if not states[j].in_position and not states[j].pending
+                  and j not in res.cancel and bool(sig.entry[t, j])
                   and np.isfinite(close_row[j])]
     if spec.get("rank_by") and spec.get("top_k"):
         k = int(spec["top_k"])
-        held = [j for j in range(n) if states[j].in_position and j not in exiting]
+        held = [j for j in range(n) if (states[j].in_position or states[j].pending == "buy")
+                and states[j].pending != "sell" and j not in exiting]
         pool = held + candidates
         scores = {j: sig.score[t, j] for j in pool}
         ranked = sorted([j for j in pool if np.isfinite(scores[j])], key=lambda j: -scores[j])
         keep = set(ranked[:k])
         for j in held:
-            if j not in keep:
+            if j not in keep and states[j].pending == "buy":
+                res.cancel.append(j)
+                states[j].flat()
+            elif j not in keep:
                 res.exit.append((j, f"rotated out of top {k}"))
                 exiting.add(j)
         candidates = [j for j in candidates if j in keep]
     for j, _ in res.exit:
-        states[j].in_position = False
-        states[j].entry_price = None
-        states[j].entry_bar = None
-        states[j].bars_held = 0
+        states[j].pending = "sell"
     for j in candidates:
-        states[j].in_position = True
-        states[j].entry_price = float(close_row[j])  # provisional; replaced by fill price
-        states[j].entry_bar = t
-        states[j].bars_held = 0
+        states[j].pending = "buy"
         res.enter.append(j)
     return res
 

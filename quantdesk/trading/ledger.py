@@ -167,9 +167,15 @@ def apply_fill(order: dict, qty: float, price: float, fee: float, ref: dict) -> 
         status = "filled" if filled >= order["qty"] - 1e-9 else "partially_filled"
         db.ex("UPDATE orders SET filled_qty=?, avg_price=?, fees=fees+?, status=?, closed_at=? WHERE id=?",
               (filled, avg, fee, status, ts if status == "filled" else None, order["id"]))
-        if side == "buy" and order["strategy_id"] is not None:
-            db.ex("UPDATE strategy_state SET entry_price=? WHERE strategy_id=? AND symbol=? AND in_position=1",
-                  (avg, order["strategy_id"], order["symbol"]))
+        if order["strategy_id"] is not None:
+            from ..research.strategy import PosState
+            state = PosState()
+            if q1 > EPS:
+                state.filled(c1, int(opened or ts))
+            db.ex("UPDATE strategy_state SET in_position=?, entry_price=?, entry_bar=?, "
+                  "bars_held=CASE WHEN ? THEN 0 ELSE bars_held END WHERE strategy_id=? AND symbol=?",
+                  (int(state.in_position), state.entry_price, state.entry_bar, q0 <= EPS or q1 <= EPS,
+                   sid, order["symbol"]))
     return fid
 
 

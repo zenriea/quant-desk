@@ -56,6 +56,9 @@ def _load_states(sid: int, universe: list[str]) -> dict[str, PosState]:
     for s in universe:
         r = rows.get(s)
         out[s] = PosState(bool(r["in_position"]), r["entry_price"], r["entry_bar"], r["bars_held"]) if r else PosState()
+    for o in oms.open_orders():
+        if o["strategy_id"] == sid and o["symbol"] in out:
+            out[o["symbol"]].pending = o["side"]
     return out
 
 
@@ -125,10 +128,7 @@ def evaluate_strategy(strat: dict) -> dict:
     states = _load_states(sid, spec["universe"])
     st_list = [states[s] for s in spec["universe"]]
     close_row = panel["close"][t, cols]
-    res = step(spec, st_list, t, StepView(sig, cols), close_row)
-    for k, s in enumerate(spec["universe"]):
-        if st_list[k].in_position and st_list[k].entry_bar == t:
-            st_list[k].entry_bar = expected  # store bar timestamp, not panel index
+    res = step(spec, st_list, t, StepView(sig, cols), close_row, expected + v.bar_seconds)
     # One transaction: a crash between saving position state and creating its order must not
     # leave the strategy marked long with no order (the retry would then see nothing to do).
     with db.tx():
