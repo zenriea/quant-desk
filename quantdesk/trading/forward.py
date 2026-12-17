@@ -9,7 +9,7 @@ def start(sid):
     if not s:
         return
     v = s["venue"]
-    frozen = {"spec": db.loads(s["spec"]), "execution": EXECUTION_TIMING,
+    frozen = {"spec": db.loads(s["spec"]), "execution": EXECUTION_TIMING, "order_settings": settings.get("execution"),
               "benchmark": settings.get("benchmarks")[v], "costs": settings.get("costs")[v],
               "symbols": settings.get("universe")[v], "probe": bool(s["probe"])}
     se = ledger.sleeve_equity(sid, s["allocation"])

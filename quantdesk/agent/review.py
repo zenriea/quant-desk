@@ -61,7 +61,7 @@ def shadow_backtest(strat: dict) -> dict | None:
     sig = compute_signals(spec, spec.get("fixed_params") or {}, panel)
     r = B.run(spec, panel, sig, settings.get("costs")[venue], start, len(ts), capital=strat["allocation"] or 1.0,
               policy=sizing.policy(venue, ledger.equity_breakdown()["equity"]),
-              usable_after=signal_usable_after(venue), max_participation=settings.get("risk")["max_participation"])
+              execution=settings.get("execution"), usable_after=signal_usable_after(venue), max_participation=settings.get("risk")["max_participation"])
     return {"bars": len(ts) - start, "total_return": r.metrics["total_return"], "n_trades": r.metrics["n_trades"],
             "max_drawdown": r.metrics["max_drawdown"]}
 

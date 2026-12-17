@@ -40,3 +40,9 @@ Full synthetic suite — 461 passed, 2 skipped, 5 warnings in 65.29s (0:01:05)
 Automatic probes need five closed test trades and positive returns at both research and deployment size. Retain operator overrides and quotas. Retry the last seven days of unallocated failures after research, ranking by deployment return. Probes collect evidence with no automatic promotion. Validated admission requires positive net return. Top-five concentration divides by net closed profit and can exceed one. Keep it required by default and let the operator switch it off independently. Pipeline counts show overlapping failures separately from single blockers. The original five-trade, concentration, reconsideration and diagnostics regressions all failed.
 
 Full synthetic suite — 466 passed, 2 skipped, 5 warnings in 64.81s (0:01:04)
+
+## M2 — Schedule paper and historical signals on the same execution clock
+
+Version 3 uses the first bar boundary reachable after publication, session opening buffer and order latency. Model prices use the open of the eligible bar as a proxy because historical intrabar quotes are unavailable. Live quotes must still arrive after eligibility and submission. Preserve unscheduled manual and risk exits. Record model open, eligibility and actual fills separately. Existing experiments retain their timing. Reproduced intraday early orders, missing overnight clock evidence and retroactive cancellation before fixing them.
+
+Full synthetic suite — 470 passed, 2 skipped, 5 warnings in 61.98s (0:01:01)

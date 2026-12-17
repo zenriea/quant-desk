@@ -122,7 +122,7 @@ def replay(strat: dict, until: float | None = None) -> dict:
     events: list[dict] = []
     r = B.run(spec, panel, sig, settings.get("costs")[venue], start, stop, capital=strat["allocation"] or 1.0,
               policy=sizing.policy(venue, account_ledger.equity_breakdown()["equity"]),
-              usable_after=signal_usable_after(venue), max_participation=settings.get("risk")["max_participation"],
+              execution=settings.get("execution"), usable_after=signal_usable_after(venue), max_participation=settings.get("risk")["max_participation"],
               events=events)
     # Shadow decisions keyed by (signal bar, symbol, side); fills follow their signal in order.
     shadow: dict[tuple, dict] = {}
@@ -133,7 +133,7 @@ def replay(strat: dict, until: float | None = None) -> dict:
         sym, bar = syms[e["col"]], int(ts[e["t"]])
         if e["kind"] == "signal":
             key = (bar, sym, e["side"])
-            shadow[key] = {"t": e["t"], "reason": e["reason"], "executes": e["executes"], "fill": None, "skip": None}
+            shadow[key] = {"t": e["t"], "eligible_at": e["eligible_at"], "reason": e["reason"], "executes": e["executes"], "fill": None, "skip": None}
             open_signal[(sym, e["side"])] = key
         else:
             key = open_signal.pop((sym, e["side"]), None)

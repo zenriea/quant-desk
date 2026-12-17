@@ -21,7 +21,7 @@ from ..marketdata import store
 from ..marketdata.freshness import published_cutoff
 from ..venues import VENUES, qty_decimals
 from . import costs as C
-from . import ledger, oms, risk
+from . import ledger, oms, risk, sizing
 from .liquidity import estimates, lookback_bars
 
 log = logging.getLogger(__name__)
@@ -164,9 +164,8 @@ def _process_order(o: dict, now: float, agent: dict, lim: dict, costs_all: dict)
     if adv:
         max_notional = lim["max_participation"] * adv
         if remaining * ref_px > max_notional:
-            capped = max_notional / ref_px
             dec = qty_decimals(venue, frac)
-            capped = math.floor(capped * 10 ** dec) / 10 ** dec
+            capped = sizing.units(max_notional, ref_px, dec)
             cap_note = (f"Liquidity cap: order {remaining:g} > {lim['max_participation']:.2%} of ADV "
                         f"(${adv:,.0f}); filled {capped:g}, remainder cancelled.")
             remaining = capped

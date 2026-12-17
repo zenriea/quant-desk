@@ -11,7 +11,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..marketdata.freshness import published_cutoff
-from ..trading import costs as C, sizing
+from ..trading import costs as C, sizing, timing
+from ..config import DEFAULT_SETTINGS
 from ..trading.liquidity import estimates
 from ..venues import VENUES
 from . import metrics
@@ -49,7 +50,7 @@ def liquidity_arrays(panel: dict, venue: str, lookback: int | None = None):
 
 def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end: int,
         capital: float = 100_000.0, delay: int = 0, liquidity=None,
-        max_participation: float = 0.01, events: list | None = None, usable_after: int = 0, policy=None) -> BTResult:
+        max_participation: float = 0.01, events: list | None = None, usable_after: int = 0, policy=None, execution=None) -> BTResult:
     """A signal on bar t is usable ``usable_after`` seconds after the bar closes (the venue's data delay;
     see ``freshness.signal_usable_after``) and fills at the first bar OPEN at or after that moment, which
     crosses session and weekend gaps. ``delay`` adds whole bars on top (the +1-bar stress test).
@@ -80,7 +81,8 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
     sub = StepView(sig, cols)  # built once: slicing per bar made long histories quadratic
     ts_all = np.asarray(panel["ts"], dtype=np.int64)
     # First bar whose open is at or after bar t's close + data delay: the earliest open a signal can reach.
-    eligible = np.searchsorted(ts_all, ts_all + v.bar_seconds + int(usable_after), side="left")
+    eligible, due_times = timing.schedule(ts_all, venue, int(usable_after), execution or DEFAULT_SETTINGS["execution"])
+    pending_time = {}
 
     for t in range(start, end):
         # 1) execute orders due at this bar's open
@@ -106,8 +108,9 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
                 bps = half_spread + C.impact_bps(q * px_ref, adv[t, col], sigma[t, col], costs_cfg)
                 px = C.apply_slippage("buy", px_ref, bps)
                 fee = C.fees(venue, "buy", q, px, costs_cfg)
-                if q * px + fee > cash:
-                    q = sizing.units(cash - fee, px, decimals)
+                cap = min(cash * .995, room, policy["order"])
+                if q * px + fee > cap:
+                    q = sizing.units(cap, px + fee / q, decimals)
                     if q <= 0 or q * px < policy["minimum"]:
                         states[col].flat()
                         if events is not None:
@@ -175,6 +178,10 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
         res = step(spec, sub_states, t, sub, cls[t, cols])
         for k in res.cancel:
             col = cols[k]
+            # A later close published after the scheduled fill cannot undo it.
+            if pending_time.get(col, float("inf")) < ts_all[t] + v.bar_seconds + usable_after:
+                states[col].pending = "buy"
+                continue
             for key in pending:
                 pending[key] = [order for order in pending[key] if order[0] != col]
             if events is not None:
@@ -183,10 +190,10 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
         if events is not None:
             for k, reason in res.exit:
                 events.append({"t": t, "kind": "signal", "side": "sell", "col": cols[k], "reason": reason,
-                               "executes": due < end})
+                               "executes": due < end, "eligible_at": float(due_times[t])})
             for k in res.enter:
                 events.append({"t": t, "kind": "signal", "side": "buy", "col": cols[k], "reason": "entry",
-                               "executes": due < end})
+                               "executes": due < end, "eligible_at": float(due_times[t])})
         if due >= end:
             continue
         for k, reason in res.exit:
@@ -200,6 +207,7 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
                 if events is not None:
                     events.append({"t": t, "kind": "skip", "side": "buy", "col": col, "reason": "zero target weight"})
                 continue
+            pending_time[col] = due_times[t] if not delay else ts_all[due]
             requested = sizing.units(w * eq, cls[t, col], decimals)
             pending.setdefault(due, []).append((col, "buy", "entry", requested))
 

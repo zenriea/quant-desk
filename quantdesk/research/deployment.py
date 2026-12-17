@@ -20,7 +20,7 @@ def evaluate(spec, expectations, capital, account):
         return dict(report, reason="legacy window unavailable")
     previous = expectations.get("deployment") or {}
     inputs = dict(costs=settings.get("costs")[venue], participation=settings.get("risk")["max_participation"],
-                  benchmark=settings.get("benchmarks")[venue], timing=experiment.EXECUTION_TIMING)
+                  benchmark=settings.get("benchmarks")[venue], execution=settings.get("execution"), timing=experiment.EXECUTION_TIMING)
     report.update(inputs)
     if all(previous.get(k) == v for k, v in report.items()) and "entries" in previous:
         return previous
@@ -32,7 +32,7 @@ def evaluate(spec, expectations, capital, account):
     sig = strategy.compute_signals(spec, spec["fixed_params"], panel)
     events = []
     result = backtest.run(spec, panel, sig, inputs["costs"], start, len(ts), capital=capital,
-                          usable_after=signal_usable_after(venue), events=events, policy=policy,
+                          execution=settings.get("execution"), usable_after=signal_usable_after(venue), events=events, policy=policy,
                           max_participation=inputs["participation"])
     entries = sum(e["kind"] == "fill" and e["side"] == "buy" for e in events)
     skips = Counter(e["reason"] for e in events if e["kind"] == "skip")

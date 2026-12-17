@@ -11,6 +11,7 @@ import math
 from dataclasses import dataclass, field
 
 from .. import clock, db, settings, venues
+from . import sizing
 from ..marketdata import store
 from ..venues import qty_decimals, venue_of
 from . import ledger
@@ -160,8 +161,7 @@ def evaluate(req: OrderRequest, s: Snapshot, lim: dict, *, check_order_rate: boo
     if allowed < lim["min_order_usd"]:
         binding = min(caps, key=caps.get)
         return reject(f"no room under {binding} (room ${max(caps[binding], 0):,.2f})")
-    new_qty = allowed / px
-    new_qty = math.floor(new_qty * 10 ** decimals) / 10 ** decimals
+    new_qty = sizing.units(allowed, px, decimals)
     if new_qty <= 0 or new_qty * px < lim["min_order_usd"]:
         return reject("resized order below minimum size")
     resized = new_qty < qty - 1e-12
