@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from ..marketdata.freshness import published_cutoff
 from ..trading import costs as C
 from ..trading.liquidity import estimates
 from ..venues import VENUES
@@ -33,8 +34,18 @@ class BTResult:
 
 def liquidity_arrays(panel: dict, venue: str, lookback: int | None = None):
     """Same 20-day estimator as paper execution, using bars strictly BEFORE t."""
-    adv, sig = estimates(panel["close"], panel["volume"], VENUES[venue].bars_per_day, lookback)
-    return adv[:-1], sig[:-1]
+    ts = np.asarray(panel["ts"])
+    cutoff = published_cutoff(venue, ts)
+    close, volume = panel["close"], panel["volume"]
+    adv = np.empty_like(close, dtype=float)
+    sigma = np.empty_like(adv)
+    # Paper execution reads each symbol's actual history, without panel gaps.
+    for j in range(close.shape[1]):
+        valid = np.isfinite(close[:, j]) & np.isfinite(volume[:, j])
+        end = np.searchsorted(ts[valid], cutoff, side="right")
+        a, s = estimates(close[valid, j], volume[valid, j], VENUES[venue].bars_per_day, lookback)
+        adv[:, j], sigma[:, j] = a[end], s[end]
+    return adv, sigma
 
 
 def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end: int,

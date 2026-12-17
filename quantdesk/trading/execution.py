@@ -18,6 +18,7 @@ import math
 from .. import clock, db, settings, venues
 from ..agent import journal
 from ..marketdata import store
+from ..marketdata.freshness import published_cutoff
 from ..venues import VENUES, qty_decimals
 from . import costs as C
 from . import ledger, oms, risk
@@ -30,7 +31,7 @@ def liquidity(symbol: str, venue: str) -> tuple[float | None, float | None]:
     """(ADV in USD, daily sigma) from the last 20 days of stored bars."""
     v = VENUES[venue]
     # Only completed bars available at this fill can contribute.
-    b = store.load_bars(symbol, v.timeframe, end=int(clock.now() - v.bar_seconds),
+    b = store.load_bars(symbol, v.timeframe, end=int(published_cutoff(venue, clock.now())),
                         limit=lookback_bars(v.bars_per_day) + 1)
     adv, sigma = estimates(b["close"], b["volume"], v.bars_per_day)
     a, s = float(adv[-1]), float(sigma[-1])

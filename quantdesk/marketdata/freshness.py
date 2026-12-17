@@ -18,11 +18,15 @@ def signal_usable_after(venue: str) -> int:
     return SIP_DELAY if venue == "NASDAQ" else 0
 
 
+def published_cutoff(venue: str, now):
+    """Latest admissible bar start, scalar or vector of observation times."""
+    return now - VENUES[venue].bar_seconds - signal_usable_after(venue)
+
+
 def bar_closed(venue: str, ts: int, now: float) -> bool:
     """Bar has ended (and, for NASDAQ, passed the free-plan SIP delay). Session membership of
     NASDAQ bars is enforced at ingest (venues.in_regular_session)."""
-    end = ts + VENUES[venue].bar_seconds
-    return end + (SIP_DELAY if venue == "NASDAQ" else 0) <= now
+    return ts <= published_cutoff(venue, now)
 
 
 def expected_last_bar(venue: str, now: float) -> int:

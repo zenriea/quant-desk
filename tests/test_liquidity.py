@@ -20,7 +20,10 @@ def test_backtest_and_execution_share_causal_liquidity(env, venue, symbol):
     for cut in (10, 40, 600, 2000):
         clock.set_fixed(float(panel["ts"][cut]))  # bar cut has just opened, so must not be used
         a, s = liquidity(symbol, venue)
-        assert a == pytest.approx(adv[cut, 0], rel=1e-10)
+        if not np.isfinite(adv[cut, 0]):
+            assert venue == "NASDAQ" and cut == 10 and a is None  # only eight SIP bars published
+        else:
+            assert a == pytest.approx(adv[cut, 0], rel=1e-10)
         if np.isfinite(sigma[cut, 0]):
             assert s == pytest.approx(sigma[cut, 0], rel=1e-10)
         else:
@@ -71,3 +74,29 @@ def test_backtest_exit_is_capped_by_participation():
               Signals(entry, exit_, None, p), costs, 0, 6, liquidity=(adv, np.ones_like(p)))
     assert len(res.trades) == 1 and res.trades[0]["exit_ts"] == 4 * 900  # remainder sold on the next liquid bar
     assert abs(res.trades[0]["pnl"]) < 1e-6
+
+
+def test_unpublished_sip_bars_cannot_change_fill(env):
+    from quantdesk import clock
+    from quantdesk.config import DEFAULT_SETTINGS
+    from quantdesk.research import backtest as B
+    from quantdesk.research.strategy import compute_signals
+    from quantdesk.trading.execution import liquidity
+    from test_execution_delay import _panel, _session, WED_OPEN
+
+    stamps = _session(WED_OPEN)
+    spec = dict(venue="NASDAQ", universe=["AAPL"], entry="close > 0", exit="close < 0")
+    outcomes = []
+    for volume in (1, 1e6):
+        panel = _panel(stamps, [100.] * 26)
+        panel["volume"][:] = 1
+        panel["volume"][11:13] = volume
+        put_bars("AAPL", [100.] * 11, start=stamps[0], volume=1)
+        put_bars("AAPL", [100.] * 2, start=stamps[11], volume=volume)
+        clock.set_fixed(stamps[13])
+        events = []
+        B.run(spec, panel, compute_signals(spec, {}, panel), DEFAULT_SETTINGS["costs"]["NASDAQ"],
+              10, 14, usable_after=960, events=events)
+        outcomes.append((liquidity("AAPL", "NASDAQ"), B.liquidity_arrays(panel, "NASDAQ")[0][13, 0],
+                         [e for e in events if e["kind"] == "fill"]))
+    assert outcomes[0] == outcomes[1] == ((2600, 0), 2600, [])
