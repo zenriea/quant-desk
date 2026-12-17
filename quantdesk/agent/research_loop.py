@@ -386,7 +386,7 @@ def _decide(venue, eid, hid, prop, spec, res, gres, obs, bench, rs, analyst) -> 
     if decision == "allocate":
         out["strategy_id"] = create_strategy(hid, eid, prop, spec, res, dec, dauthor, dcall)
     else:
-        sid = auto_probe(venue, eid)
+        sid = reconsider(venue, only=eid)
         if sid:
             out["probe_strategy_id"] = sid
     return out
@@ -441,9 +441,9 @@ def probe_blocker(e: dict, operator: bool = False) -> str | None:
     if not p["enabled"]:
         return "probes are switched off"
     t = db.loads(e["test"], {}) or {}
-    if t.get("total_return") is None or t["total_return"] <= p["min_test_return"]:
-        return f"sealed-test return {t.get('total_return') or 0:+.2%} is not above {p['min_test_return']:+.2%}"
-    if (t.get("n_trades") or 0) < settings.get("gates")["min_test_trades"]:
+    if t.get("total_return") is None or t["total_return"] <= max(0., p["min_test_return"]):
+        return f"sealed-test return {t.get('total_return') or 0:+.2%} is not above {max(0., p['min_test_return']):+.2%}"
+    if (t.get("n_trades") or 0) < p["min_test_trades"]:
         return "too few test trades"
     active = db.q1("SELECT COUNT(*) n FROM strategies WHERE probe=1 AND status IN ('active','incubating')")["n"]
     if active >= p["max_active"]:
@@ -474,7 +474,18 @@ def ranked_candidates(since: float) -> list[dict]:
         g = db.loads(e["gates"], {}) or {}
         live = db.q1("SELECT 1 FROM strategies WHERE experiment_id=? AND probe=0 AND status IN ('active','incubating')", (e["id"],))
         leakage = db.loads(e["leakage"], {}) or {}
-        out.append({"id": e["id"], "title": e["title"], "venue": e["venue"], "status": e["status"],
+        strategy = db.q1("SELECT expectations,allocation,status FROM strategies WHERE experiment_id=? ORDER BY id DESC", (e["id"],))
+        cached = db.q1("SELECT report FROM probe_reports WHERE experiment_id=?", (e["id"],))
+        report = (db.loads(strategy["expectations"]) or {}).get("deployment") if strategy else (
+            db.loads(cached["report"]) if cached else None)
+        blocker = probe_blocker(e)
+        if not blocker and report:
+            blocker = report.get("reason") or None
+            if not blocker and (report.get("metrics") or {}).get("total_return", 0) <= 0:
+                blocker = "nonpositive return at probe size"
+        out.append({"deployment": report, "waiting": bool(strategy and strategy["status"] == "incubating"),
+                    "execution_version": (leakage.get("execution_timing") or {}).get("version", "legacy"),
+                    "id": e["id"], "title": e["title"], "venue": e["venue"], "status": e["status"],
                     "test_return": t["total_return"], "sharpe": t.get("sharpe"), "trades": t.get("n_trades"),
                     "holdout_reuse_count": leakage.get("holdout_reuse_count"),
                     "holdout_reuse_lifetime": lifetime.get(e["id"]),
@@ -482,10 +493,38 @@ def ranked_candidates(since: float) -> list[dict]:
                     "failed": g.get("failed") or [], "n_checks": len(g.get("checks") or []) or 9,
                     "passed": e["status"] == "passed", "allocated": bool(live),
                     "bar_size_mismatch": bar_size_mismatch(e),
-                    "probe_blocker": probe_blocker(e), "operator_blocker": probe_blocker(e, operator=True)})
+                    "probe_blocker": blocker, "operator_blocker": probe_blocker(e, operator=True)})
     out.sort(key=lambda c: (c["bar_size_mismatch"] is not None, not (c["passed"] and not c["allocated"]),
                             c["probe_blocker"] is not None, -c["test_return"]))
     return out
+
+
+def reconsider(venue: str, only: int | None = None) -> int | None:
+    """Review recent unallocated ideas on the research thread, one panel at a time."""
+    from ..research import deployment
+    from ..trading.live import allocation_room
+    lim = settings.get("risk")
+    equity = ledger.equity_breakdown()["equity"]
+    size = min(settings.get("probe")["allocation_pct"] * equity, lim["max_strategy_pct"] * equity,
+               allocation_room(equity))
+    if size < lim["min_order_usd"]:
+        return None
+    eligible = []
+    for row in db.q("SELECT e.*,p.report FROM experiments e LEFT JOIN probe_reports p ON e.id=p.experiment_id "
+                    "WHERE e.venue=? AND e.kind='dsl' AND e.status='failed' AND e.created_at>=?",
+                    (venue, clock.now() - 7 * 86400)):
+        e = dict(row)
+        if (only is not None and e["id"] != only) or probe_blocker(e):
+            continue
+        spec = dict(db.loads(e["spec"]), fixed_params=db.loads(e["chosen_params"]))
+        report = deployment.evaluate(spec, {"windows": db.loads(e["windows"]),
+                                             "deployment": db.loads(e["report"])}, size, equity)
+        db.ex("INSERT OR REPLACE INTO probe_reports VALUES(?,?,?)", (e["id"], clock.now(), db.dumps(report)))
+        if report["feasible"] and report["metrics"]["total_return"] > 0:
+            eligible.append((report["metrics"]["total_return"], db.loads(e["test"])["total_return"], e["id"]))
+    if eligible:
+        return auto_probe(venue, max(eligible)[2])
+    return None
 
 
 def auto_probe(venue: str, eid: int) -> int | None:

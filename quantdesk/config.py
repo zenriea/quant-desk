@@ -266,7 +266,7 @@ GATE_PRESETS = {
         "min_test_trades": 8, "min_test_sharpe": 0.0, "min_val_sharpe": -0.5,
         "min_cost_stress_return": -0.05, "min_delay_stress_sharpe": -0.5,
         "min_neighbor_positive_frac": 0.34, "min_subperiod_positive_frac": 0.34,
-        "max_top5_concentration": 1.0, "min_deflated_psr": 0.25,
+        "require_concentration": True, "max_top5_concentration": 1.0, "min_deflated_psr": 0.25,
         "require_causal_dsl": False,
         "require_universe_excess": False,  # reported in the journal, not required
     },
@@ -275,7 +275,7 @@ GATE_PRESETS = {
         "min_test_trades": 30, "min_test_sharpe": 0.5, "min_val_sharpe": 0.25,
         "min_cost_stress_return": 0.0, "min_delay_stress_sharpe": 0.0,
         "min_neighbor_positive_frac": 0.67, "min_subperiod_positive_frac": 0.75,
-        "max_top5_concentration": 0.5, "min_deflated_psr": 0.95,
+        "require_concentration": True, "max_top5_concentration": 0.5, "min_deflated_psr": 0.95,
         "require_causal_dsl": True,
         "require_universe_excess": True,
     },
@@ -367,6 +367,7 @@ DEFAULT_SETTINGS: dict = {
         "enabled": True,
         "allocation_pct": 0.03,        # of equity, per probe (no incubation haircut)
         "max_active": 3,
+        "min_test_trades": 5,
         "min_test_return": 0.0,        # sealed-test net return must be above this
         "per_venue_per_day": 1,
         "lifetime_days": 14,
@@ -409,6 +410,7 @@ SETTING_BOUNDS: dict = {
     ("research", "deflation_window_days"): (1, 3650),
     ("probe", "allocation_pct"): (0.0, "ceiling_max_strategy_pct"),
     ("probe", "max_active"): (0, 20),
+    ("probe", "min_test_trades"): (1, 10000),
     ("probe", "min_test_return"): (-1.0, 10.0),
     ("probe", "per_venue_per_day"): (0, 24),
     ("probe", "lifetime_days"): (1, 365),

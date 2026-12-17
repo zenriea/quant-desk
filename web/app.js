@@ -551,6 +551,17 @@ function renderPipeline(s) {
   renderCheckin(s, v);
   $("#pipeline-body").innerHTML = `
     <div class="funnels">${funnel(`Research · last ${p.window_days} days`, research)}${funnel("Trading · now", trading, true)}</div>
+    <details><summary>Admission and sole blockers by market · last 7 days</summary>
+      ${Object.entries(p.venues || {}).map(([venue, d]) => `<h3>${esc(venue)}</h3>
+        <p>${d.proposals} proposals · ${d.tested} tested · ${d.funded} funded · ${d.ordered} ordered · ${d.filled} filled · ${d.waiting} waiting</p>
+        <ul>${Object.entries(d.failures).map(([key,n]) => `<li>${esc(gateLabel(key))} · ${n} failures · ${d.sole_blockers[key] || 0} sole blockers</li>`).join("")}</ul>
+        <p>Probe blockers · ${Object.entries(d.probe_blockers).map(([k,n]) => esc(k)+" ("+n+")").join(" · ") || "none"}</p>`).join("")}
+      <p>Top five wins divided by net closed profit can exceed 100%. Concentration is informational for probes.</p>
+      ${p.candidates.map(c => `<p>#${c.id} · execution ${esc(String(c.execution_version || "legacy"))} · ${c.deployment ?
+        money(c.deployment.capital) + " replay · " + (c.deployment.reason ? esc(c.deployment.reason) :
+        c.deployment.entries + " entries · exposure " + pct(c.deployment.exposure) + " · net " + pct(c.deployment.metrics.total_return)) +
+        " · skips " + esc(JSON.stringify(c.deployment.skips || {})) : "size unchecked"}</p>`).join("")}
+    </details>
     <div class="pipeline-grid">
       <div><h3>Active paper probes</h3>
         ${activeProbes.length ? `<ul class="cands">${activeProbes.map((s) => `<li><div class="cand-main">
@@ -571,7 +582,7 @@ function renderPipeline(s) {
         ${p.gate_failures.length ? `<ul class="bars">${p.gate_failures.slice(0, 6).map((g) => `<li><span>${esc(gateLabel(g.gate))}</span>
           <span class="bar" aria-hidden="true"><i style="width:${(g.n / maxFail * 100).toFixed(0)}%"></i></span><span class="num">${g.n}<span class="sr-only"> experiments</span></span></li>`).join("")}</ul>`
           : `<p class="muted">No gate failures recorded.</p>`}
-        <p class="probe-rule">${probe.enabled ? `<b>Automatic probes on.</b> An idea with ${probe.min_test_return === 0 ? "a positive sealed-test return" : `a sealed-test return above ${pct(probe.min_test_return)}`} may get ${pct(probe.allocation_pct, 0, false)} of equity for up to ${probe.lifetime_days} days (max ${probe.max_active} at once, ${probe.per_venue_per_day} per market per day).`
+        <p class="probe-rule">${probe.enabled ? `<b>Automatic probes on.</b> An idea with at least ${probe.min_test_trades} closed trades and ${probe.min_test_return <= 0 ? "a positive sealed-test return" : `a sealed-test return above ${pct(probe.min_test_return)}`} may get ${pct(probe.allocation_pct, 0, false)} of equity for up to ${probe.lifetime_days} days (max ${probe.max_active} at once, ${probe.per_venue_per_day} per market per day).`
           : `<b>Automatic probes off.</b> Eligible experiments can still be started manually.`}${isOperator() ? ` <a href="#limits" data-nav="system">Change</a>` : ""}</p></div>
     </div>`;
 }

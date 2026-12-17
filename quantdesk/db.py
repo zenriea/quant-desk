@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -215,7 +215,12 @@ def _forward(conn):
         allocation REAL NOT NULL, pnl REAL NOT NULL, PRIMARY KEY(strategy_id,ts))""")
 
 
-MIGRATIONS = {2: _order_state, 3: _forward}
+def _probe_reports(conn):
+    conn.execute("""CREATE TABLE IF NOT EXISTS probe_reports(
+        experiment_id INTEGER PRIMARY KEY, ts REAL NOT NULL, report TEXT NOT NULL)""")
+
+
+MIGRATIONS = {2: _order_state, 3: _forward, 4: _probe_reports}
 
 
 def _migrate(conn: sqlite3.Connection) -> None:

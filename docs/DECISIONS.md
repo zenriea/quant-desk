@@ -34,3 +34,9 @@ Full synthetic suite — 458 passed, 2 skipped, 5 warnings in 57.21s
 The new tests initially funded both an unaffordable share and an order below the minimum. Size in units at the signal close, then apply cash, static account caps, venue precision and participation at execution. Store the replay in expectations and recheck waiting approvals as room changes. Incomplete historical windows wait for data. Existing running sleeves keep their allocation. Seed synthetic bars for older fixtures that asserted activation without historical data. The simulation uses isolated capital. Other strategies’ future pending orders and live quote changes remain unknown.
 
 Full synthetic suite — 461 passed, 2 skipped, 5 warnings in 65.29s (0:01:05)
+
+## M1 — Separate probe admission and report sole gate blockers
+
+Automatic probes need five closed test trades and positive returns at both research and deployment size. Retain operator overrides and quotas. Retry the last seven days of unallocated failures after research, ranking by deployment return. Probes collect evidence with no automatic promotion. Validated admission requires positive net return. Top-five concentration divides by net closed profit and can exceed one. Keep it required by default and let the operator switch it off independently. Pipeline counts show overlapping failures separately from single blockers. The original five-trade, concentration, reconsideration and diagnostics regressions all failed.
+
+Full synthetic suite — 466 passed, 2 skipped, 5 warnings in 64.81s (0:01:04)

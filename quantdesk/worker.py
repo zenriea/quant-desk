@@ -389,7 +389,10 @@ def run_research(venue: str) -> dict | None:
 
     def cycle():
         try:
-            return research_loop.research_cycle(venue)
+            result = research_loop.research_cycle(venue)
+            if not result.get("probe_strategy_id"):
+                research_loop.reconsider(venue)
+            return result
         except Exception as e:
             research_loop.record_unexpected_failure(venue, e)
             raise

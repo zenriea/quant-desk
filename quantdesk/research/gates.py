@@ -18,7 +18,7 @@ def _g(name, value, op, threshold, why):
 def _top5(t: dict, threshold) -> dict:
     """Sealed-test profit share of the 5 best trades. Pre-test concentration stays in the record."""
     chk = _g("top5_concentration", t.get("top5_concentration"), "<=", threshold,
-             "Sealed-test profits should not hinge on a handful of trades.")
+             "Top five winning trades divided by net closed profit. Losses can push this above 100%.")
     if chk["value"] is None and not (t.get("total_return") or 0) > 0:
         chk.update({"pass": True, "why": "No positive sealed-test profit to concentrate, so this check does not apply."})
     return chk
@@ -40,6 +40,7 @@ def universe_excess(t: dict) -> float | None:
 def evaluate(result: dict, g: dict) -> dict:
     t, v, c = result["test"], result["validation"], result["challenge"]
     checks = [
+        _g("test_return", t.get("total_return"), ">", 0., "Requires positive net historical return."),
         _g("validation_sharpe", v.get("sharpe"), ">=", g["min_val_sharpe"],
            "Confirms the train-selected parameters on data not used for selection."),
         _g("test_sharpe", t.get("sharpe"), ">=", g["min_test_sharpe"],
@@ -54,10 +55,12 @@ def evaluate(result: dict, g: dict) -> dict:
            "Nearby parameter values should also work (not a lucky point)."),
         _g("subperiod_positive_frac", c.get("subperiod_positive_frac"), ">=", g["min_subperiod_positive_frac"],
            "Pre-test performance should not come from a single period."),
-        _top5(t, g["max_top5_concentration"]),
+
         _g("deflated_psr", t.get("deflated_psr"), ">=", g["min_deflated_psr"],
            "PSR score against the expected best of N zero-skill trials, under sampling assumptions; not proof of an edge."),
     ]
+    if g.get("require_concentration", True):
+        checks.append(_top5(t, g["max_top5_concentration"]))
     if g.get("require_causal_dsl"):
         checks.append(_g("causal_dsl", result.get("strategy_kind") == "dsl", ">=", True,
                          "Strict screening excludes Python: sampled prefix checks cannot prove causality."))

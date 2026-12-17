@@ -21,7 +21,7 @@ def _experiment(ret=0.05, status="failed", venue="CRYPTO", trades=40, created_at
     if venue == "CRYPTO" and bar_seconds == 900:
         from conftest import put_bars
         for symbol in spec["universe"]:
-            put_bars(symbol, [100.] * 2001, start=w["test"]["start"])
+            put_bars(symbol, [100. + i / 100 for i in range(2001)], start=w["test"]["start"])
     return db.ex("INSERT INTO experiments(hypothesis_id, created_at, venue, kind, spec, spec_hash, status, frozen_at, windows, "
                  "chosen_params, train, validation, test, challenge, gates, leakage, completed_at) "
                  "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",

@@ -419,7 +419,31 @@ def _pipeline(now: float) -> dict:
                   probe_funded=round(db.q1("SELECT COALESCE(SUM(allocation),0) n FROM strategies "
                                            "WHERE status IN ('active','incubating') AND probe=1")["n"], 2))
     finished = [r for r in rows if r["status"] in ("passed", "failed")]
-    return {"window_days": 7, "experiments": len(rows), "finished": len(finished),
+    venues = {}
+    for venue in ("NASDAQ", "CRYPTO"):
+        counts_by_stage = dict(db.q1("""
+            SELECT COUNT(DISTINCT h.id) proposals, COUNT(DISTINCT e.id) tested,
+              COUNT(DISTINCT CASE WHEN s.allocation>0 THEN h.id END) funded,
+              COUNT(DISTINCT CASE WHEN o.id IS NOT NULL THEN h.id END) ordered,
+              COUNT(DISTINCT CASE WHEN o.filled_qty>0 THEN h.id END) filled
+            FROM hypotheses h LEFT JOIN experiments e ON e.hypothesis_id=h.id AND e.status IN ('passed','failed')
+            LEFT JOIN strategies s ON s.experiment_id=e.id LEFT JOIN orders o ON o.strategy_id=s.id
+            WHERE h.venue=? AND h.created_at>=?""", (venue, since)))
+        failures, sole, blockers = {}, {}, {}
+        subset = [c for c in cands if c["venue"] == venue]
+        for c in subset:
+            for key in c["failed"]:
+                failures[key] = failures.get(key, 0) + 1
+                if len(c["failed"]) == 1:
+                    sole[key] = sole.get(key, 0) + 1
+            why = c["probe_blocker"]
+            if why:
+                if why.startswith("sealed-test return"):
+                    why = "insufficient net return"
+                blockers[why] = blockers.get(why, 0) + 1
+        venues[venue] = dict(counts_by_stage, failures=failures, sole_blockers=sole, probe_blockers=blockers,
+                             waiting=sum(c["waiting"] for c in subset))
+    return {"venues": venues, "window_days": 7, "experiments": len(rows), "finished": len(finished),
             "passed": sum(r["status"] == "passed" for r in rows),
             "passed_unallocated": sum(1 for c in cands if c["passed"] and not c["allocated"] and not c["bar_size_mismatch"]),
             "profitable": sum(1 for c in cands if c["test_return"] > 0),
