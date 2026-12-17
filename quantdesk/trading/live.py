@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import ast
 import datetime as dt
-import math
+from . import sizing
 
 import numpy as np
 
@@ -166,9 +166,8 @@ def evaluate_strategy(strat: dict) -> dict:
             w = entry_weight(spec, sig.vol[t, col])
             notional = w * sleeve["equity"]
             px = close_row[k]
-            qty = notional / px
             dec = qty_decimals(venue, bool(settings.get("execution").get("fractional_shares")))
-            qty = math.floor(qty) if dec == 0 else math.floor(qty * 10 ** dec) / 10 ** dec
+            qty = sizing.units(notional, px, dec)
             if qty <= 0 or notional < 1:
                 states[s].flat()
                 _save_states(sid, {s: states[s]}, expected)
@@ -216,6 +215,15 @@ def activate_waiting() -> list[int]:
         start = min(s["approved_allocation"] * (1.0 if s["probe"] else frac), allocation_room())
         if start < lim["min_order_usd"]:
             continue
+        expectations = db.loads(s["expectations"]) or {}
+        if "deployment" in expectations:
+            from ..research import deployment
+            result = deployment.evaluate(db.loads(s["spec"]), expectations, start, ledger.equity_breakdown()["equity"])
+            if expectations["deployment"] != result:
+                expectations["deployment"] = result
+                db.ex("UPDATE strategies SET expectations=? WHERE id=?", (db.dumps(expectations), s["id"]))
+            if result["feasible"] is False:
+                continue
         now = clock.now()
         db.ex("UPDATE strategies SET status='active', allocation=?, activated_at=?, last_signal_bar=? WHERE id=?",
               (start, now, freshness.expected_last_bar(s["venue"], now), s["id"]))

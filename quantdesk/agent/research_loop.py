@@ -664,6 +664,11 @@ def create_strategy(hid, eid, prop, spec, res, dec, author, call_id, probe: bool
     fixed = dict(spec, fixed_params=res["chosen_params"], dsl_version=spec.get("dsl_version", DSL_VERSION))
     expectations = {"test": t, "validation": res["validation"], "windows": res["windows"],
                     "bars_per_year": None, "chosen_params": res["chosen_params"]}
+    from ..research import deployment
+    report = expectations["deployment"] = deployment.evaluate(fixed, expectations, start_alloc, eq)
+    blocked = start_alloc > 0 and report["feasible"] is False
+    if blocked:
+        start_alloc = 0.
     inval = normalize_invalidation(dec.get("invalidation"))  # the review compares a fraction: store one
     limit_note = ""
     if not inval.get("max_live_drawdown_pct"):
@@ -689,7 +694,10 @@ def create_strategy(hid, eid, prop, spec, res, dec, author, call_id, probe: bool
         note = f" Requested {req_pct:.1%} of equity; operator limits capped approval at ${approved:,.0f}."
     full = approved * frac
     kind = "probe" if probe else "strategy"
-    if start_alloc <= 0:
+    if blocked:
+        title = f"{kind.capitalize()} waiting for executable size: {spec['name']} v{v}"
+        start = f"Deployment replay at ${report['capital']:,.0f}: {report['reason']}. No capital assigned."
+    elif start_alloc <= 0:
         title = f"{kind.capitalize()} approved, waiting for room: {spec['name']} v{v}"
         start = (f"No room under the total-allocation limit ({lim['max_total_allocation_pct']:.0%} of equity), so it "
                  "starts trading automatically when other strategies free up capital.")

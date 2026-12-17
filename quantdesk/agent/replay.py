@@ -12,6 +12,7 @@ import numpy as np
 from .. import db, settings
 from ..marketdata.freshness import SIP_DELAY, signal_usable_after
 from ..research import backtest as B
+from ..trading import sizing, ledger as account_ledger
 from ..research.experiment import build_panel
 from ..research.strategy import compute_signals
 from ..venues import VENUES
@@ -120,6 +121,7 @@ def replay(strat: dict, until: float | None = None) -> dict:
     sig = compute_signals(spec, params, panel)
     events: list[dict] = []
     r = B.run(spec, panel, sig, settings.get("costs")[venue], start, stop, capital=strat["allocation"] or 1.0,
+              policy=sizing.policy(venue, account_ledger.equity_breakdown()["equity"]),
               usable_after=signal_usable_after(venue), max_participation=settings.get("risk")["max_participation"],
               events=events)
     # Shadow decisions keyed by (signal bar, symbol, side); fills follow their signal in order.

@@ -28,3 +28,9 @@ Full synthetic suite — 456 passed, 2 skipped, 5 warnings in 61.76s (0:01:01)
 The regression exposed holdout decisions leaking into proposal memory and missing prospective evidence. Only training and validation summaries enter proposal memory. Freeze strategy terms, costs and opening PnL for forward sampling at activation, or first observation for an existing strategy. Keep historical evidence separate.
 
 Full synthetic suite — 458 passed, 2 skipped, 5 warnings in 57.21s
+
+## H6 — Replay frozen strategies at their deployable allocation
+
+The new tests initially funded both an unaffordable share and an order below the minimum. Size in units at the signal close, then apply cash, static account caps, venue precision and participation at execution. Store the replay in expectations and recheck waiting approvals as room changes. Incomplete historical windows wait for data. Existing running sleeves keep their allocation. Seed synthetic bars for older fixtures that asserted activation without historical data. The simulation uses isolated capital. Other strategies’ future pending orders and live quote changes remain unknown.
+
+Full synthetic suite — 461 passed, 2 skipped, 5 warnings in 65.29s (0:01:05)

@@ -6,13 +6,12 @@ opened with information from the bar it trades on.
 """
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 
 import numpy as np
 
 from ..marketdata.freshness import published_cutoff
-from ..trading import costs as C
+from ..trading import costs as C, sizing
 from ..trading.liquidity import estimates
 from ..venues import VENUES
 from . import metrics
@@ -50,7 +49,7 @@ def liquidity_arrays(panel: dict, venue: str, lookback: int | None = None):
 
 def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end: int,
         capital: float = 100_000.0, delay: int = 0, liquidity=None,
-        max_participation: float = 0.01, events: list | None = None, usable_after: int = 0) -> BTResult:
+        max_participation: float = 0.01, events: list | None = None, usable_after: int = 0, policy=None) -> BTResult:
     """A signal on bar t is usable ``usable_after`` seconds after the bar closes (the venue's data delay;
     see ``freshness.signal_usable_after``) and fills at the first bar OPEN at or after that moment, which
     crosses session and weekend gaps. ``delay`` adds whole bars on top (the +1-bar stress test).
@@ -62,7 +61,8 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
     opn, cls = panel["open"], panel["close"]
     adv, sigma = liquidity if liquidity is not None else liquidity_arrays(panel, venue)
     half_spread = costs_cfg["backtest_half_spread_bps"]
-    whole = v.qty_decimals == 0
+    policy = policy or dict(minimum=1., order=capital, gross=capital, decimals=v.qty_decimals)
+    decimals = policy["decimals"]
     cols = [syms.index(s) for s in spec["universe"] if s in syms]
 
     states = [PosState() for _ in range(N)]
@@ -70,7 +70,7 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
     qty = np.zeros(N)
     cost_basis = np.zeros(N)       # total cash paid incl. fees, for trade PnL
     entry_info: dict[int, dict] = {}
-    pending: dict[int, list] = {}  # bar index -> [(col, action, reason, weight)]
+    pending: dict[int, list] = {}  # bar index -> [(col, action, reason, requested units)]
     trades: list[dict] = []
     equity = []
     exposure = []
@@ -90,30 +90,30 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
                 pending.setdefault(t + 1, []).append((col, action, reason, w))
                 continue
             if action == "buy" and qty[col] == 0:
-                eq_prev = equity[-1] if equity else capital
-                notional = min(w * eq_prev, cash * 0.995)
+                # Quantity was fixed on the signal close. Resize down only at execution.
+                invested = equity[-1] - cash
+                room = min(capital, policy["gross"]) - invested
+                amount = min(w * px_ref, cash * .995, room, policy["order"])
                 if np.isfinite(adv[t, col]):
-                    notional = min(notional, max_participation * adv[t, col])  # same cap as the live simulator
-                if notional <= 1.0:
+                    amount = min(amount, max_participation * adv[t, col])
+                q = min(w, sizing.units(amount, px_ref, decimals))
+                if q <= 0 or q * px_ref < policy["minimum"]:
                     states[col].flat()
                     if events is not None:
-                        events.append({"t": t, "kind": "skip", "side": "buy", "col": col,
-                                       "reason": "no traded volume" if adv[t, col] == 0 else "order too small"})
+                        why = "no traded volume" if adv[t, col] == 0 else "below minimum" if q else "below one unit"
+                        events.append({"t": t, "kind": "skip", "side": "buy", "col": col, "reason": why})
                     continue
-                bps = half_spread + C.impact_bps(notional, adv[t, col], sigma[t, col], costs_cfg)
+                bps = half_spread + C.impact_bps(q * px_ref, adv[t, col], sigma[t, col], costs_cfg)
                 px = C.apply_slippage("buy", px_ref, bps)
-                q = notional / px
-                if whole:
-                    q = math.floor(q)
-                if q <= 0:
-                    states[col].flat()
-                    continue
                 fee = C.fees(venue, "buy", q, px, costs_cfg)
                 if q * px + fee > cash:
-                    q = math.floor((cash - fee) / px) if whole else (cash - fee) / px
-                    if q <= 0:
+                    q = sizing.units(cash - fee, px, decimals)
+                    if q <= 0 or q * px < policy["minimum"]:
                         states[col].flat()
+                        if events is not None:
+                            events.append({"t": t, "kind": "skip", "side": "buy", "col": col, "reason": "cash"})
                         continue
+                    fee = C.fees(venue, "buy", q, px, costs_cfg)
                 cash -= q * px + fee
                 qty[col] = q
                 cost_basis[col] = q * px + fee
@@ -130,7 +130,7 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
                     # Same cap as the live simulator; live reconciles the remainder on the next bar.
                     pending.setdefault(t + 1, []).append((col, action, reason, w))
                     q = max_participation * adv[t, col] / px_ref
-                    q = math.floor(q) if whole else q
+                    q = sizing.units(q, 1, decimals)
                     if q <= 0:
                         continue
                 notional = q * px_ref
@@ -200,7 +200,8 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
                 if events is not None:
                     events.append({"t": t, "kind": "skip", "side": "buy", "col": col, "reason": "zero target weight"})
                 continue
-            pending.setdefault(due, []).append((col, "buy", "entry", w))
+            requested = sizing.units(w * eq, cls[t, col], decimals)
+            pending.setdefault(due, []).append((col, "buy", "entry", requested))
 
     eq_arr = np.array(equity)
     m = metrics.perf(eq_arr, v.periods_per_year)
