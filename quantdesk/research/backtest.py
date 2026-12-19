@@ -84,11 +84,10 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
     eligible, due_times = timing.schedule(ts_all, venue, int(usable_after), execution or DEFAULT_SETTINGS["execution"])
     pending_time = {}
     targets = {}
-    last_equity = capital
     if checkpoint:
         if checkpoint["symbols"] != syms or checkpoint["last"] >= ts_all[start]:
             raise ValueError("Shadow checkpoint does not precede this panel")
-        cash, last_equity = checkpoint["cash"], checkpoint["equity"]
+        cash = checkpoint["cash"]
         states = [PosState(**s) for s in checkpoint["states"]]
         qty, cost_basis, last_mark = (np.array(checkpoint[k], dtype=float) for k in ("qty","cost_basis","mark"))
         entry_info = {int(k): val for k, val in checkpoint["entries"].items()}
@@ -105,7 +104,19 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
                 continue
             if action == "buy" and qty[col] == 0:
                 # Quantity was fixed on the signal close. Resize down only at execution.
-                invested = (equity[-1] if equity else last_equity) - cash
+                # Mark existing holdings at the same open used for fills. The
+                # preceding stock close is still unpublished. For missing opens
+                # use the latest published mark, or basis if none is available.
+                marks = opn[t]
+                missing = (qty > 0) & ~np.isfinite(marks)
+                if missing.any():
+                    marks = marks.copy()
+                    end_visible = np.searchsorted(ts_all, published_cutoff(venue, ts_all[t]), side="right")
+                    for j in np.flatnonzero(missing):
+                        history = cls[:end_visible, j]
+                        valid = np.flatnonzero(np.isfinite(history))
+                        marks[j] = history[valid[-1]] if len(valid) else cost_basis[j] / qty[j]
+                invested = np.nansum(qty * marks)
                 room = min(capital, policy["gross"]) - invested
                 amount = min(w * px_ref, cash * .995, room, policy["order"])
                 if np.isfinite(adv[t, col]):
