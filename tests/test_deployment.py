@@ -53,3 +53,12 @@ def test_feasible_size(env):
     report = db.loads(s["expectations"])["deployment"]
     assert s["allocation"] == report["capital"] == 3000
     assert report["entries"] == 1 and report["exposure"] > 0
+
+
+def test_deployment_requires_the_whole_frozen_timeline(env):
+    from quantdesk.research import deployment
+    s = create(100.)
+    db.ex("DELETE FROM bars WHERE symbol='AAPL' AND ts=?", (WED_OPEN + 9000,))
+    result = deployment.evaluate(db.loads(s["spec"]), db.loads(s["expectations"]), 2900., 100000.)
+    assert not result["feasible"]
+    assert result["reason"] == "incomplete historical window"

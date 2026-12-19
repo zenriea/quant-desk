@@ -27,7 +27,8 @@ def evaluate(spec, expectations, capital, account):
     panel = experiment.build_panel(venue, spec["universe"], inputs["benchmark"], window["end"])
     ts = panel["ts"]
     start = int(np.searchsorted(ts, window["start"]))
-    if start >= len(ts) or ts[start] != window["start"] or ts[-1] != window["end"]:
+    if (start >= len(ts) or ts[start] != window["start"] or ts[-1] != window["end"]
+            or ("bars" in window and len(ts) - start != window["bars"])):
         return dict(report, reason="incomplete historical window")
     sig = strategy.compute_signals(spec, spec["fixed_params"], panel)
     events = []

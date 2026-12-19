@@ -17,7 +17,7 @@ def _experiment(ret=0.05, status="failed", venue="CRYPTO", trades=40, created_at
     test = {"total_return": ret, "sharpe": 1.1, "n_trades": trades, "max_drawdown": -0.04}
     gates = {"passed": status == "passed", "checks": [{"name": f, "pass": False} for f in failed], "failed": list(failed)}
     bar_seconds = bar_seconds or (900 if venue == "CRYPTO" else 4800)   # calendar time per 15m bar
-    w = {"test": {"start": int(now) - bar_seconds * 2000, "end": int(now), "bars": 2000}}
+    w = {"test": {"start": int(now) - bar_seconds * 2000, "end": int(now), "bars": 2001}}
     if venue == "CRYPTO" and bar_seconds == 900:
         from conftest import put_bars
         for symbol in spec["universe"]:
