@@ -79,3 +79,14 @@ def test_rclone_error_is_logged_without_secrets(monkeypatch):
     with pytest.raises(RuntimeError) as err:
         cloud.send("archive", "desk-20261219.db.gz")
     assert "Forbidden for key ***" in str(err.value) and "sekrit" not in str(err.value)
+
+
+def test_r2_remote_skips_head_after_upload(monkeypatch):
+    from quantdesk import offsite
+    for field, value in {"BUCKET": "qd-backups", "ENDPOINT": "https://example.r2.cloudflarestorage.com",
+                         "ACCESS_KEY_ID": "id", "SECRET_ACCESS_KEY": "secret",
+                         "PASSWORD": "fixture-only-password-with-long-random-text"}.items():
+        monkeypatch.setenv("QD_BACKUP_" + field, value)
+    monkeypatch.setattr(offsite.Remote, "_call", lambda self, *args, stdin=None: "obscured\n")
+    # R2 answers 501 to the versioned HEAD rclone 1.60 sends after PUT.
+    assert offsite.remote().env["RCLONE_CONFIG_STORAGE_NO_HEAD"] == "true"
