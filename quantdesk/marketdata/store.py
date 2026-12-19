@@ -155,6 +155,12 @@ def mark_price(symbol: str) -> tuple[float | None, float | None, str]:
     now = clock.now()
     venue = venue_of(symbol)
     v = VENUES[venue]
+    if venue == "NASDAQ":
+        from ..trading.corporate import SPLIT_THRESHOLD
+        refresh = db.loads(db.get_meta(f"refresh:{symbol}:{v.timeframe}"))
+        if refresh and abs(refresh["ratio"] - 1) > SPLIT_THRESHOLD:
+            # Quotes can already be post-split while quantities are pre-split.
+            return None, None, "split_refresh"
     if venues.is_open(venue, now):
         mark = _quote_mark(get_quote(symbol), now, settings.get("risk"))
         if mark:
