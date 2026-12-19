@@ -64,3 +64,18 @@ def test_daily_gate_utc(env):
     assert offsite.due(t+3*3600)
     db.set_meta("backup_success",str(t+4*3600))
     assert not offsite.due(t+5*3600)
+
+
+def test_rclone_error_is_logged_without_secrets(monkeypatch):
+    import subprocess
+    from quantdesk import offsite
+    def fake(cmd, **kw):
+        if "obscure" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, "obscured\n", "")
+        return subprocess.CompletedProcess(cmd, 1, "", "NOTICE: x\nERROR : upload: Forbidden for key sekrit-key-value\n")
+    monkeypatch.setattr(offsite.subprocess, "run", fake)
+    cloud = offsite.Remote("storage:b/quantdesk", "fixture-only-password-with-long-random-text",
+                           {"RCLONE_CONFIG_STORAGE_SECRET_ACCESS_KEY": "sekrit-key-value"})
+    with pytest.raises(RuntimeError) as err:
+        cloud.send("archive", "desk-20261219.db.gz")
+    assert "Forbidden for key ***" in str(err.value) and "sekrit" not in str(err.value)

@@ -50,7 +50,11 @@ class Remote:
                             "--transfers", "1", "--buffer-size", "1M", "--s3-upload-concurrency", "1", *args],
                            input=stdin, capture_output=True, text=True, env=self.env, timeout=1800)
         if p.returncode:
-            raise RuntimeError(f"Backup transfer failed during {args[0]} (exit {p.returncode})")
+            detail = (p.stderr.strip().splitlines() or [""])[-1]
+            for name, value in self.env.items():
+                if value and re.search("PASSWORD|SECRET|KEY", name):
+                    detail = detail.replace(value, "***")
+            raise RuntimeError(f"Backup transfer failed during {args[0]} (exit {p.returncode}): {detail[:300]}")
         return p.stdout
 
     def send(self, archive, name):
