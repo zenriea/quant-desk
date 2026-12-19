@@ -66,6 +66,7 @@ class Config:
     llm_model: str
     llm_effort: str
     llm_fallbacks: bool
+    llm_primary_only: bool
     llm_knowledge_cutoff: str  # ISO date; used for leakage disclosure
     # --- market data ---
     alpaca_key_id: str
@@ -219,7 +220,10 @@ def load_config(reload: bool = False, **overrides) -> Config:
     root = Path(__file__).resolve().parent.parent
     _load_dotenv(Path(_env("QD_ENV_FILE", str(root / ".env"))))
     data_dir = Path(_env("QD_DATA_DIR", str(root / "data")))
+    railway = bool(_env("RAILWAY_ENVIRONMENT_ID") or _env("RAILWAY_PROJECT_ID"))
+    primary_only = _env_bool("QD_LLM_PRIMARY_ONLY", railway)
     cfg = dict(
+        llm_primary_only=primary_only,
         data_dir=data_dir,
         db_path=Path(_env("QD_DB_PATH", str(data_dir / "quantdesk.db"))),
         anthropic_api_key=_env("ANTHROPIC_API_KEY"),
@@ -230,7 +234,7 @@ def load_config(reload: bool = False, **overrides) -> Config:
         llm_price_out=_env_float("QD_LLM_PRICE_OUT", 20.0),
         llm_model=_env("QD_LLM_MODEL", "claude-haiku-5-5" if _resolve_provider() == "anthropic" else ""),
         llm_effort=_env("QD_LLM_EFFORT", "medium"),
-        llm_fallbacks=_env_bool("QD_LLM_FALLBACKS", True),
+        llm_fallbacks=not primary_only and _env_bool("QD_LLM_FALLBACKS", True),
         llm_knowledge_cutoff=_env("QD_LLM_KNOWLEDGE_CUTOFF", "2026-06-01"),
         alpaca_key_id=_env("ALPACA_API_KEY_ID"),
         alpaca_secret_key=_env("ALPACA_API_SECRET_KEY"),
@@ -246,7 +250,7 @@ def load_config(reload: bool = False, **overrides) -> Config:
         cookie_secure=_env_bool("QD_COOKIE_SECURE", False),
         trusted_proxies=_trusted_proxies(),
         public_origin=_public_origin(),
-        sandbox_mode=_env("QD_SANDBOX_MODE", "disabled").strip().lower(),  # DSL-only unless opted in
+        sandbox_mode="disabled" if railway or _env_bool("QD_DSL_ONLY",False) else _env("QD_SANDBOX_MODE", "disabled").strip().lower(),  # DSL-only unless opted in
         sandbox_spool_dir=Path(_env("QD_SANDBOX_SPOOL", str(data_dir / "sandbox-spool"))),
         initial_capital=_env_float("QD_INITIAL_CAPITAL", 100_000.0),
     )

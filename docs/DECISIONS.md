@@ -100,3 +100,9 @@ Full synthetic suite — 495 passed, 2 skipped, 5 warnings in 68.15s (0:01:08)
 Increment the ownership generation at each acquisition, even if holder names coincide. Bind only the standalone worker process and all its threads. Verify ownership after taking the SQLite writer lock and before commit. A delayed job loses write access on takeover while independent operator transactions remain available. The stale-worker regressions originally lacked generation binding.
 
 Full synthetic suite — 497 passed, 2 skipped, 5 warnings in 75.35s (0:01:15)
+
+## L3 — Enforce primary-only LLM routing and reserve in-flight budgets
+
+QD_LLM_PRIMARY_ONLY=1 disables server fallback, helper construction, override chains and second opinions. Railway defaults and the Docker image use primary-only routing. Railway ignores sandbox enablement and the image defaults to DSL only. The operator should explicitly select Anthropic and Haiku. An atomic estimated spend reservation covers in-flight paid requests, replaced with recorded usage on completion. The original provider, DSL and concurrent reservation tests failed.
+
+Full synthetic suite — 500 passed, 2 skipped, 5 warnings in 75.55s (0:01:15)
