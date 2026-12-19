@@ -112,3 +112,23 @@ Full synthetic suite — 500 passed, 2 skipped, 5 warnings in 75.55s (0:01:15)
 Use rclone crypt with a dedicated S3-compatible bucket. Schedule at 03:00 UTC, retry hourly on failure, verify a full download against the integrity-checked compressed snapshot, then retain seven daily snapshots and four older weekly snapshots. Without credentials the scheduler stays disabled. Protect the independent password and allow space for temporary files. The initial backup tests failed without the new module. Local encrypted storage tests covered tampering, restore safety, retention and failures. The Limits UI test also exposed missing separate admission controls, now added. All 44 JavaScript tests passed. Local synthetic single-container entry-point smoke test returned HTTP 200 with a healthy worker and schema 8. See docs/RAILWAY.md for deployment and rollback. No Railway or remote bucket was accessed.
 
 Full synthetic suite — 505 passed, 2 skipped, 5 warnings in 64.11s (0:01:04)
+
+## Follow-up audit of c24cf48, rebased onto 7498bf6
+
+Each regression below failed before its fix. The synthetic Linux suite ran after every change. There are no schema, risk limit or admission threshold changes.
+
+| Change | Regression and decision |
+| --- | --- |
+| 56d88a4 | Changing an unpublished close erased another stock's fill. Size remaining exposure at execution opens, with published history or basis as fallback. |
+| 79e05d6 | An inferred split could multiply post-split purchases. Respect existing holds and check staged history for fills after the last changed session. Quarantine ambiguous holdings. |
+| 1a26e46 | A winning screen could fund a losing final replay. Require a feasible positive result before an automatic probe consumes a slot. Manual overrides remain available. |
+| b002818 | Compaction moved a discarded peak across an operator reset. Split each retention bucket at the correction time. |
+| 7d6b8b3 | A missing interior bar passed the endpoint checks. Compare the timeline length with the frozen count when recorded. This cannot detect same-length revisions. |
+| b6ed65d | Split refreshes could mark old quantities at new prices. Defer valuation during a large staged stock adjustment. Small dividend refreshes remain priced. |
+| 004cb9f | A review could show a fill before eligibility. Apply the as-of time to the execution clock including latency and opening buffer. |
+| b9e93c9 | Loading history duplicated SQLite rows and built large Python sets. Stream records into NumPy and align sorted timestamp arrays. |
+| 35d617a | Rolling sums retained several full-panel work arrays. Compute independent columns in chunks, preserving the time axis. |
+| 9029b46 | Repaired bars could never change a cached rejection at unchanged equity. Replay on retry and retain the hourly throttle for waiting strategies. |
+| 2c5dba0 | Slow replays could undo retirement or exceed available room. Recheck room and waiting status under the writer lock and start forward tracking in the same transaction. Replay stays outside the transaction. |
+
+An isolated synthetic Linux worker with the exchange calendar loaded ran a two-parameter crypto experiment on 20 symbols plus a benchmark, 105,120 bars each. Peak process RSS fell from 412.5 to 339.5 MiB. Both runs returned 2,625 test trades and the same rounded net return. The API, concurrent signals, backups and container overhead are excluded. This is not a Railway capacity guarantee.
