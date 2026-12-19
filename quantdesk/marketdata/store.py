@@ -78,12 +78,8 @@ def load_bars(symbol: str, timeframe: str, start: int | None = None, end: int | 
         sql = f"SELECT * FROM ({sql} ORDER BY ts DESC LIMIT {int(limit)}) ORDER BY ts"
     else:
         sql += " ORDER BY ts"
-    rows = db.q(sql, params)
-    if not rows:
-        empty = np.array([], dtype=float)
-        return {"ts": np.array([], dtype=np.int64), "open": empty, "high": empty, "low": empty,
-                "close": empty, "volume": empty}
-    arr = np.array([tuple(r) for r in rows], dtype=float)
+    rows = db.connect().execute(sql, params)
+    arr = np.fromiter((tuple(row) for row in rows), dtype=(float, 6))
     return {"ts": arr[:, 0].astype(np.int64), "open": arr[:, 1], "high": arr[:, 2],
             "low": arr[:, 3], "close": arr[:, 4], "volume": arr[:, 5]}
 
@@ -93,17 +89,16 @@ def load_panel(symbols: list[str], timeframe: str, start: int | None = None,
     """Aligned panel: common timestamp index; missing values are NaN (never forward-filled
     into the future - only carried from the past)."""
     data = {s: load_bars(s, timeframe, start, end) for s in symbols}
-    all_ts = sorted(set().union(*[set(d["ts"].tolist()) for d in data.values()])) if data else []
-    idx = np.array(all_ts, dtype=np.int64)
-    pos = {t: i for i, t in enumerate(all_ts)}
+    idx = np.empty(0, dtype=np.int64)
+    for d in data.values():
+        if not np.array_equal(idx, d["ts"]):
+            idx = np.union1d(idx, d["ts"])
+    rows = {s: np.searchsorted(idx, d["ts"]) for s, d in data.items()}
     panel = {"ts": idx, "symbols": list(symbols)}
     for field in ("open", "high", "low", "close", "volume"):
         m = np.full((len(idx), len(symbols)), np.nan)
         for j, s in enumerate(symbols):
-            d = data[s]
-            if len(d["ts"]):
-                rows = np.array([pos[t] for t in d["ts"].tolist()])
-                m[rows, j] = d[field]
+            m[rows[s], j] = data[s][field]
         panel[field] = m
     return panel
 
