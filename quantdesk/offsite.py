@@ -86,7 +86,10 @@ def remote():
     if url.scheme != "https" or not url.hostname or url.username or not re.fullmatch("[a-z0-9.-]{3,63}",bucket):
         raise ValueError("Expected an HTTPS endpoint and bucket name")
     options = {"TYPE":"s3", "PROVIDER":"Other", "ENDPOINT":endpoint, "REGION":"auto",
-               "ACCESS_KEY_ID":key, "SECRET_ACCESS_KEY":secret, "NO_CHECK_BUCKET":"true"}
+               "ACCESS_KEY_ID":key, "SECRET_ACCESS_KEY":secret, "NO_CHECK_BUCKET":"true",
+               # R2 returns a version id on PUT; rclone 1.60 then HEADs ?versionId=, which R2 rejects with 501.
+               # The download-and-compare check in run() still verifies every upload.
+               "NO_HEAD":"true"}
     return Remote(f"storage:{bucket}/quantdesk", password,
                   {"RCLONE_CONFIG_STORAGE_"+k:v for k,v in options.items()})
 
