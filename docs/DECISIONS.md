@@ -58,3 +58,9 @@ Full synthetic suite — 473 passed, 2 skipped, 5 warnings in 63.78s (0:01:03)
 The regression doubled a 5% return after an allocation cut and counted a partial sale as a completed trade. Issue or redeem units at the pre-flow value, preserve drawdown and count flat-to-flat cycles transactionally. Version 5 rebuilds past closes from fills and splits. Prior allocations without flow records use the current allocation as the starting unit count.
 
 Full synthetic suite — 477 passed, 2 skipped, 5 warnings in 63.12s (0:01:03)
+
+## M5 — Reconcile splits and value benchmarks with distributions
+
+The regressions missed a 0.1% adjustment, lost half the benchmark on a split and lacked an explicit split path. Reconcile forward and reverse announcements with history-derived splits. Hold the symbol for manual reconciliation on conflicts or late trades. Inspect corporate_actions, fills and adjusted bars before clearing basis_hold:<symbol> while stopped. Benchmarks keep distributions in cash and fold rate revisions at the ex-date. Provider tests used fixtures only.
+
+Full synthetic suite — 482 passed, 2 skipped, 5 warnings in 61.26s (0:01:01)

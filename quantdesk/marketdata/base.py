@@ -54,3 +54,12 @@ class Provider:
     def fetch_cash_dividends(self, symbols: list[str], start: str, end: str) -> list[CashDividend]:
         """Cash dividends with an ex-date in [start, end] (YYYY-MM-DD). Venues without them return []."""
         return []
+
+
+@dataclass(frozen=True)
+class Split:
+    symbol: str
+    ex_date: str
+    new_rate: float
+    old_rate: float
+    action_id: str | None = None

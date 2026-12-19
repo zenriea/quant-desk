@@ -15,8 +15,10 @@ def _bench_equity(symbol: str) -> float | None:
         return None
     if start is None:
         db.set_meta(key, str(px))
+        db.set_meta(f"bench_since:{symbol}", str(clock.now()))
         start = px
-    return load_config().initial_capital * px / float(start)
+    from .corporate import benchmark_value
+    return load_config().initial_capital * benchmark_value(symbol, float(start), px)
 
 
 def snapshot() -> dict:

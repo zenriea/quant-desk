@@ -39,19 +39,26 @@ def snap_split_ratio(r: float, tol: float = 0.01) -> Fraction | None:
     return best if abs(float(best) - r) / r <= tol else None
 
 
-def apply_split(symbol: str, ratio: Fraction, note: str = "") -> int:
+def apply_split(symbol: str, ratio: Fraction, note: str = "", *, event=None) -> int:
     """Multiply share counts by ratio, divide cost basis and entry prices by it; cancel open
     orders in the symbol (their quantities were sized on the old basis). Returns rows changed."""
     r = float(ratio)
     ts = clock.now()
     from . import oms
     with db.tx():
+        previous = db.q1("SELECT * FROM corporate_actions WHERE symbol=? AND kind='split' ORDER BY id DESC", (symbol,))
+        if previous and note.startswith("inferred") and ts - previous["ts"] < 3*86400:
+            if math.isclose(previous["ratio"], r):
+                return 0
+            quarantine(symbol, "Conflicting split ratios")
+            return 0
         n = db.connect().execute("UPDATE positions SET qty=qty*?, avg_cost=avg_cost/?, updated_at=? WHERE symbol=? AND ABS(qty)>1e-12",
                                  (r, r, ts, symbol)).rowcount
         db.ex("UPDATE strategy_state SET entry_price=entry_price/? WHERE symbol=? AND entry_price IS NOT NULL", (r, symbol))
         after = db.q1("SELECT COALESCE(MAX(id), 0) m FROM fills")["m"]  # replay order for integrity rebuilds
         db.ex("INSERT INTO corporate_actions(ts, symbol, kind, ratio, detail) VALUES(?,?,?,?,?)",
               (ts, symbol, "split", r, db.dumps({"ratio": str(ratio), "note": note, "positions_adjusted": n,
+                                                 "ex_date": event.ex_date if event else None, "action_id": event.action_id if event else None,
                                                  "after_fill_id": after})))
         # Cached quotes may still be on the old price basis. Wait for a new observation.
         db.ex("DELETE FROM meta WHERE key=?", (f"trusted_mark:{symbol}",))
@@ -81,6 +88,7 @@ def on_history_readjusted(symbol: str, venue: str, ratio: float, bars: int) -> d
                       "a recognisable split ratio. I replaced the history but did NOT change any holdings. Please review "
                       "(possible special dividend, spin-off or data error).", refs={"symbol": symbol}, author="system",
                       dedupe_key=f"unexplained:{symbol}:{int(clock.now() // 86400)}")
+        quarantine(symbol, "Unexplained price adjustment")
         ev["kind"] = "unexplained"
         return ev
     journal.write("data", f"{symbol}: price history re-adjusted ({(ratio - 1) * 100:+.2f}%)",
@@ -207,3 +215,55 @@ def _revise_dividend(ev: dict, div: CashDividend) -> dict:
                       dedupe_key=f"dividend:{div.symbol}:{row}")
     return {"symbol": div.symbol, "ex_date": div.ex_date, "rate": div.rate, "credits": deltas, "total": total,
             "revision_of": ev["id"]}
+
+
+def quarantine(symbol, reason):
+    db.set_meta(f"basis_hold:{symbol}", reason)
+    journal.write("risk", f"{symbol}: corporate action needs review", reason,
+                  refs={"symbol": symbol}, author="system", dedupe_key=f"basis:{symbol}:{reason}")
+
+
+def reconcile_split(event):
+    """Match an official action with a prior history refresh or book it once."""
+    symbol = event.symbol
+    cutoff = venues.session_open_on_or_after(event.ex_date)
+    if cutoff > clock.now() or cutoff <= float(db.get_meta("account_started_at") or 0):
+        return
+    if not all(math.isfinite(x) and x > 0 for x in (event.new_rate, event.old_rate)):
+        return quarantine(symbol, "Invalid split rates")
+    factor = Fraction(str(event.new_rate)) / Fraction(str(event.old_rate))
+    with db.tx():
+        for row in db.q("SELECT * FROM corporate_actions WHERE symbol=? AND kind='split' ORDER BY id DESC", (symbol,)):
+            details = db.loads(row["detail"], {})
+            match = details.get("ex_date") == event.ex_date or (
+                event.action_id and event.action_id == details.get("action_id"))
+            if not match and (details.get("ex_date") or abs(row["ts"] - cutoff) > 3*86400):
+                continue
+            if not math.isclose(row["ratio"], float(factor)):
+                return quarantine(symbol, "Conflicting split ratios")
+            details.update(ex_date=event.ex_date, action_id=event.action_id)
+            db.ex("UPDATE corporate_actions SET detail=? WHERE id=?", (db.dumps(details), row["id"]))
+            return
+        if db.q1("SELECT 1 FROM fills WHERE symbol=? AND ts>=?", (symbol, cutoff)):
+            return quarantine(symbol, "Late split with intervening trades. Reconcile quantities before resuming.")
+        apply_split(symbol, factor, "provider announcement", event=event)
+
+
+def benchmark_value(symbol, start, mark):
+    """One original share, holding distributions in cash. Fold revisions at ex-date."""
+    since = float(db.get_meta(f"bench_since:{symbol}") or 0)
+    actions = []
+    for row in db.q("SELECT id,ts,ratio,detail FROM corporate_actions WHERE kind='split' AND symbol=?", (symbol,)):
+        ex = db.loads(row["detail"], {}).get("ex_date")
+        actions.append((venues.session_open_on_or_after(ex) if ex else row["ts"], row["id"], 0, row["ratio"]))
+    for ev in _dividend_events(symbol):
+        actions.append((venues.session_open_on_or_after(ev["ex_date"]), ev["id"], 1, ev["rate"]))
+    units, cash = 1., 0.
+    for when, _, dividend, amount in sorted(actions):
+        if when <= since:
+            continue
+        if dividend:
+            cash += amount * units
+        else:
+            units *= amount
+    return (mark * units + cash) / start

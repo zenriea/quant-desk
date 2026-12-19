@@ -225,6 +225,9 @@ def _detect_readjustment(symbol: str, tf: str, fresh: list) -> float | None:
         return None
     ratios.sort()
     r = ratios[len(ratios) // 2]
+    # Consistent small shifts are often dividends. Ignore isolated corrections.
+    if len(ratios) >= 3 and abs(r-1) > .00005 and sum(abs(x-r) < .00005 for x in ratios) >= len(ratios)*.8:
+        return r
     return r if abs(r - 1) > ADJUST_TOLERANCE else None
 
 
@@ -292,12 +295,20 @@ def ingest_dividends(now: float | None = None) -> list[dict]:
     since = max(started, min(now - DIVIDEND_LOOKBACK_DAYS * 86400, last_ok - 2 * 86400))
     syms = [r["symbol"] for r in db.q("SELECT DISTINCT symbol FROM positions WHERE venue='NASDAQ' "
                                       "AND (ABS(qty) > 1e-12 OR updated_at >= ?) ORDER BY symbol", (since,))]
+    from .. import settings
+    benchmark = settings.get("benchmarks")["account"]
+    if db.get_meta(f"bench_start:{benchmark}") and benchmark not in syms and "-" not in benchmark:
+        syms.append(benchmark)
     if not syms:
         db.set_meta("dividends_checked_at", str(now))
         return []
     day = lambda t: dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime("%Y-%m-%d")  # noqa: E731
     try:
-        divs = get_provider("NASDAQ").fetch_cash_dividends(syms, day(since), day(now))
+        provider = get_provider("NASDAQ")
+        if hasattr(provider, "fetch_splits"):
+            for split in sorted(provider.fetch_splits(syms, day(since), day(now)), key=lambda s: s.ex_date):
+                corporate.reconcile_split(split)
+        divs = provider.fetch_cash_dividends(syms, day(since), day(now))
     except DataError as e:
         log.warning("dividend check failed: %s", e)
         return [{"ok": False, "error": str(e)}]

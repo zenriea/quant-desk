@@ -115,6 +115,8 @@ def _process_order(o: dict, now: float, agent: dict, lim: dict, costs_all: dict)
         return None
     if now < (o["eligible_at"] or 0):
         return None
+    if db.get_meta(f"basis_hold:{o['symbol']}"):
+        return None
     if not venues.is_open(venue, now):
         return None
     if agent.get("emergency_stop") and o["origin"] != "operator":
