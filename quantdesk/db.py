@@ -323,12 +323,15 @@ def compact_equity():
         if stop <= start:
             continue
         with tx():
-            for row in q("""SELECT CAST(ts/? AS INTEGER)*? bucket,max(ts) last,max(peak_equity) peak
-                            FROM equity_snapshots WHERE ts>=? AND ts<? GROUP BY bucket HAVING count(*)>1""",
-                         (width,width,start,stop)):
+            # Never copy a discarded historical peak onto a post-correction row.
+            since = float(get_meta("risk_peak_since") or 0)
+            for row in q("""SELECT min(ts) first,max(ts) last,max(peak_equity) peak
+                            FROM equity_snapshots WHERE ts>=? AND ts<?
+                            GROUP BY CAST(ts/? AS INTEGER), ts>=? HAVING count(*)>1""",
+                         (start, stop, width, since)):
                 ex("UPDATE equity_snapshots SET peak_equity=? WHERE ts=?", (row["peak"],row["last"]))
                 ex("DELETE FROM equity_snapshots WHERE ts>=? AND ts<? AND ts<>?",
-                   (row["bucket"],row["last"],origin))
+                   (row["first"],row["last"],origin))
             next_row = q1("SELECT min(ts) t FROM equity_snapshots WHERE ts>=?",(stop,))["t"]
             set_meta(key,str(min(cutoff, int(next_row or cutoff)//width*width)))
 

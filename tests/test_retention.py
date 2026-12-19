@@ -25,3 +25,17 @@ def test_lifetime_overlap_index_is_venue_local_and_rejudge_safe(env):
     db.ex("UPDATE experiments SET test=test WHERE id=?", (a,))
     assert research_loop.lifetime_reuse_counts()=={a:0,b:0,c:1,d:0}
     assert db.q1("SELECT reuse FROM holdout_windows WHERE experiment_id=?",(c,))["reuse"]==1
+
+
+def test_compaction_keeps_operator_peak_reset_boundary(env):
+    from quantdesk.trading import risk
+    now = int(clock.now())
+    day = (now // 86400 - 370) * 86400
+    reset = day + 180
+    db.set_meta("risk_peak_since", str(reset))
+    for offset, peak in [(0, 100000), (60, 220000), (180, 101000), (240, 101000), (3600, 101000)]:
+        db.ex("INSERT INTO equity_snapshots VALUES(?,?,0,0,0,NULL,NULL,?,NULL)",
+              (day + offset, 100000, peak))
+    db.compact_equity()
+    assert risk.peak_and_day_start(now, 100000)[0] == 101000
+    assert db.q1("SELECT max(peak_equity) FROM equity_snapshots WHERE ts<?", (reset,))[0] == 220000
