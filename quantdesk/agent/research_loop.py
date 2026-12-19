@@ -552,15 +552,14 @@ def reconsider(venue: str, only: int | None = None) -> int | None:
     if size < lim["min_order_usd"]:
         return None
     eligible = []
-    for row in db.q("SELECT e.*,p.report FROM experiments e LEFT JOIN probe_reports p ON e.id=p.experiment_id "
+    for row in db.q("SELECT e.* FROM experiments e "
                     "WHERE e.venue=? AND e.kind='dsl' AND e.status='failed' AND e.created_at>=?",
                     (venue, clock.now() - 7 * 86400)):
         e = dict(row)
         if (only is not None and e["id"] != only) or probe_blocker(e):
             continue
         spec = dict(db.loads(e["spec"]), fixed_params=db.loads(e["chosen_params"]))
-        report = deployment.evaluate(spec, {"windows": db.loads(e["windows"]),
-                                             "deployment": db.loads(e["report"])}, size, equity)
+        report = deployment.evaluate(spec, {"windows": db.loads(e["windows"])}, size, equity)
         db.ex("INSERT OR REPLACE INTO probe_reports VALUES(?,?,?)", (e["id"], clock.now(), db.dumps(report)))
         if report["feasible"] and report["metrics"]["total_return"] > 0:
             eligible.append((report["metrics"]["total_return"], db.loads(e["test"])["total_return"], e["id"]))

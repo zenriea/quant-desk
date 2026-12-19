@@ -223,12 +223,11 @@ def activate_waiting() -> list[int]:
         if "deployment" in expectations:
             from ..research import deployment
             prev = expectations["deployment"]
-            # Equity moves every tick, so the replay cache rarely hits: recheck a rejected size at most hourly.
+            # Recheck a rejected size at most hourly, even as equity moves.
             if prev.get("feasible") is False and clock.now() - prev.get("checked_at", 0) < DEPLOYMENT_RECHECK_SEC:
                 continue
             result = deployment.evaluate(db.loads(s["spec"]), expectations, start, ledger.equity_breakdown()["equity"])
-            if result is not prev:
-                result = dict(result, checked_at=clock.now())
+            result = dict(result, checked_at=clock.now())
             if expectations["deployment"] != result:
                 expectations["deployment"] = result
                 db.ex("UPDATE strategies SET expectations=? WHERE id=?", (db.dumps(expectations), s["id"]))

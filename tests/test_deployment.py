@@ -62,3 +62,12 @@ def test_deployment_requires_the_whole_frozen_timeline(env):
     result = deployment.evaluate(db.loads(s["spec"]), db.loads(s["expectations"]), 2900., 100000.)
     assert not result["feasible"]
     assert result["reason"] == "incomplete historical window"
+
+
+def test_rejected_deployment_retries_after_history_is_repaired(env):
+    from quantdesk.research import deployment
+    s = create(800.)
+    spec, expectations = db.loads(s["spec"]), db.loads(s["expectations"])
+    put_bars("AAPL", [100.] * 26, start=WED_OPEN)
+    result = deployment.evaluate(spec, expectations, s["approved_allocation"], 100000.)
+    assert result["feasible"]

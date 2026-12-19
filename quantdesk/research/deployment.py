@@ -18,12 +18,11 @@ def evaluate(spec, expectations, capital, account):
         return dict(report, reason="awaiting capital")
     if not {"start", "end"} <= window.keys():
         return dict(report, reason="legacy window unavailable")
-    previous = expectations.get("deployment") or {}
     inputs = dict(costs=settings.get("costs")[venue], participation=settings.get("risk")["max_participation"],
                   benchmark=settings.get("benchmarks")[venue], execution=settings.get("execution"), timing=experiment.EXECUTION_TIMING)
     report.update(inputs)
-    if all(previous.get(k) == v for k, v in report.items()) and "entries" in previous:
-        return previous
+    # History can be repaired while capital and policy remain unchanged.
+    # Waiting strategies throttle retries in activate_waiting().
     panel = experiment.build_panel(venue, spec["universe"], inputs["benchmark"], window["end"])
     ts = panel["ts"]
     start = int(np.searchsorted(ts, window["start"]))
