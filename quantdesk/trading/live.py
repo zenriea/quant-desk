@@ -207,6 +207,9 @@ def allocation_room(equity: float | None = None) -> float:
     return max(0.0, settings.get("risk")["max_total_allocation_pct"] * eq - used)
 
 
+DEPLOYMENT_RECHECK_SEC = 3600
+
+
 def activate_waiting() -> list[int]:
     """Start strategies that were approved while the total-allocation limit was full."""
     lim = settings.get("risk")
@@ -219,7 +222,13 @@ def activate_waiting() -> list[int]:
         expectations = db.loads(s["expectations"]) or {}
         if "deployment" in expectations:
             from ..research import deployment
+            prev = expectations["deployment"]
+            # Equity moves every tick, so the replay cache rarely hits: recheck a rejected size at most hourly.
+            if prev.get("feasible") is False and clock.now() - prev.get("checked_at", 0) < DEPLOYMENT_RECHECK_SEC:
+                continue
             result = deployment.evaluate(db.loads(s["spec"]), expectations, start, ledger.equity_breakdown()["equity"])
+            if result is not prev:
+                result = dict(result, checked_at=clock.now())
             if expectations["deployment"] != result:
                 expectations["deployment"] = result
                 db.ex("UPDATE strategies SET expectations=? WHERE id=?", (db.dumps(expectations), s["id"]))
