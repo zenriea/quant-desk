@@ -13,7 +13,7 @@ def create(price, weight=.2):
     res = dict(test={"total_return": .01}, validation={}, chosen_params={},
                windows={"test": dict(start=stamps[0], end=stamps[-1], bars=26)})
     sid = research_loop.create_strategy(1, 1, {"rationale":"test"}, spec, res,
-                                        {"allocation_pct":.03}, "rules", None, probe=True)
+                                        {"allocation_pct":.03}, "operator", None, probe=True)
     return dict(db.q1("SELECT * FROM strategies WHERE id=?", (sid,)))
 
 

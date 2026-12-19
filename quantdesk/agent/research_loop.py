@@ -603,6 +603,8 @@ def start_probe(eid: int, origin: str = "operator") -> int | None:
     prop = {k: h[k] for k in ("title", "rationale", "prediction", "falsification")}
     sid = create_strategy(h["id"], eid, prop, spec, res, dec, "operator" if origin == "operator" else "rules", None,
                           probe=True)
+    if sid is None:
+        return None
     db.ex("INSERT INTO decisions(ts, kind, subject_type, subject_id, rationale, details, author, llm_call_id) "
           "VALUES(?,?,?,?,?,?,?,?)", (clock.now(), "probe", "experiment", eid,
                                       f"{who} to paper-trade this idea as a probe. Sealed test: {t.get('total_return', 0):+.2%} "
@@ -725,7 +727,7 @@ def _save_beliefs(beliefs: list, venue: str, author: str, call_id) -> None:
         db.ex("UPDATE beliefs SET status='superseded' WHERE id=?", (r["id"],))
 
 
-def create_strategy(hid, eid, prop, spec, res, dec, author, call_id, probe: bool = False) -> int:
+def create_strategy(hid, eid, prop, spec, res, dec, author, call_id, probe: bool = False) -> int | None:
     lim = settings.get("risk")
     rs = settings.get("research")
     eq = ledger.equity_breakdown()["equity"]
@@ -747,6 +749,11 @@ def create_strategy(hid, eid, prop, spec, res, dec, author, call_id, probe: bool
                     "bars_per_year": None, "chosen_params": res["chosen_params"]}
     from ..research import deployment
     report = expectations["deployment"] = deployment.evaluate(fixed, expectations, start_alloc, eq)
+    # Room, prices or operator settings may have changed since reconsider().
+    # Never consume a slot or queue an automatic probe on a failed replay.
+    if probe and author == "rules" and (not report["feasible"] or not report["metrics"]["total_return"] > 0):
+        db.ex("INSERT OR REPLACE INTO probe_reports VALUES(?,?,?)", (eid, clock.now(), db.dumps(report)))
+        return None
     blocked = start_alloc > 0 and report["feasible"] is False
     if blocked:
         start_alloc = 0.
