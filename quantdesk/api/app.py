@@ -412,11 +412,13 @@ def _pipeline(now: float) -> dict:
     from ..agent.research_loop import ranked_candidates
     from ..trading import shadow
     since = now - 7 * 86400
-    rows = [dict(r) for r in db.q("SELECT status, gates FROM experiments WHERE created_at>=?", (since,))]
+    rows = [dict(r) for r in db.q("SELECT id, status, gates FROM experiments WHERE created_at>=?", (since,))]
     fails: dict[str, int] = {}
+    latest: dict[str, int] = {}  # gate -> newest experiment that failed it, so the UI can link the evidence
     for r in rows:
         for f in (db.loads(r["gates"], {}) or {}).get("failed") or []:
             fails[f] = fails.get(f, 0) + 1
+            latest[f] = max(latest.get(f, 0), r["id"])
     cands = ranked_candidates(since)
     counts = {k: db.q1(f"SELECT COUNT(*) n FROM strategies WHERE status IN ('active','incubating') AND probe={v}")["n"]
               for k, v in (("strategies", 0), ("probes", 1))}
@@ -455,7 +457,7 @@ def _pipeline(now: float) -> dict:
             "passed_unallocated": sum(1 for c in cands if c["passed"] and not c["allocated"] and not c["bar_size_mismatch"]),
             "profitable": sum(1 for c in cands if c["test_return"] > 0),
             "profitable_current_bar": sum(1 for c in cands if c["test_return"] > 0 and not c["bar_size_mismatch"]),
-            "gate_failures": sorted(({"gate": k, "n": v} for k, v in fails.items()), key=lambda x: -x["n"]),
+            "gate_failures": sorted(({"gate": k, "n": v, "latest": latest[k]} for k, v in fails.items()), key=lambda x: -x["n"]),
             "candidates": cands[:3],  # includes blocked records for the desk verdict
             "review_candidates": [c for c in cands if c["operator_blocker"] is None][:3],
             "live": counts, "probe": settings.get("probe")}
