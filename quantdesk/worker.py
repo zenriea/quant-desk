@@ -254,6 +254,8 @@ def signals_tick() -> None:
     from .agent.research_loop import expire_probes
     now = clock.now()
     expire_probes()
+    from .trading import corporate
+    corporate.expire_holds()
     live.reconcile_flattening()
     live.activate_waiting()
     for s in db.q("SELECT * FROM strategies WHERE status='active'"):

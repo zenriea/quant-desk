@@ -217,10 +217,39 @@ def _revise_dividend(ev: dict, div: CashDividend) -> dict:
             "revision_of": ev["id"]}
 
 
+BASIS_HOLD_MAX_SEC = 86400  # an unpriced symbol blocks snapshots, risk monitoring and all new buys
+
+
 def quarantine(symbol, reason):
-    db.set_meta(f"basis_hold:{symbol}", reason)
-    journal.write("risk", f"{symbol}: corporate action needs review", reason,
+    with db.tx():
+        db.set_meta(f"basis_hold:{symbol}", reason)
+        db.set_meta(f"basis_hold_since:{symbol}", str(clock.now()))
+    journal.write("risk", f"{symbol}: corporate action needs review", reason + " Trading in it pauses for up to "
+                  "24 hours or until released in Limits & system.",
                   refs={"symbol": symbol}, author="system", dedupe_key=f"basis:{symbol}:{reason}")
+
+
+def basis_holds() -> dict[str, float]:
+    """Held symbol -> hold start time."""
+    rows = db.q("SELECT key FROM meta WHERE key LIKE 'basis_hold:%' AND COALESCE(value,'')<>''")
+    return {r["key"][len("basis_hold:"):]: float(db.get_meta(f"basis_hold_since:{r['key'][len('basis_hold:'):]}") or 0)
+            for r in rows}
+
+
+def release_holds(symbols, why: str, author: str = "operator") -> list[str]:
+    with db.tx():
+        for s in symbols:
+            db.ex("DELETE FROM meta WHERE key IN (?,?)", (f"basis_hold:{s}", f"basis_hold_since:{s}"))
+    for s in symbols:
+        journal.write("risk", f"{s}: corporate-action hold released", why, refs={"symbol": s}, author=author)
+    return list(symbols)
+
+
+def expire_holds() -> list[str]:
+    now = clock.now()
+    old = [s for s, since in basis_holds().items() if now - since >= BASIS_HOLD_MAX_SEC]
+    return release_holds(old, "Released automatically after 24 hours so the account is valued and monitored "
+                              "again. Check this symbol's share count against your broker records.", "system")
 
 
 def reconcile_split(event):

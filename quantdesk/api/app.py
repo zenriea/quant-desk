@@ -34,7 +34,7 @@ from ..agent.llm import budget_status, llm_status
 from ..config import DEFAULT_SETTINGS, GATE_PRESETS, SETTING_BOUNDS, load_config
 from ..marketdata import store
 from ..research.sandbox import isolation_report
-from ..trading import ledger, live, oms, risk
+from ..trading import corporate, ledger, live, oms, risk
 
 log = logging.getLogger(__name__)
 
@@ -265,7 +265,8 @@ def _state() -> dict:
         "controls": settings.get("agent") | {"drawdown_halt": db.get_meta("drawdown_halt") == "1",
                                              "system_halt": db.get_meta("system_halt") == "1",
                                              "emergency_stop_at": _float_meta("emergency_stop_at"),
-                                             "emergency_cancelled": _float_meta("emergency_cancelled")},
+                                             "emergency_cancelled": _float_meta("emergency_cancelled"),
+                                             "basis_holds": sorted(corporate.basis_holds())},
         "account": {"equity": eb["equity"], "cash": eb["cash"], "gross": eb["gross"], "crypto_gross": eb["crypto_gross"],
                     "initial": init, "pnl": eb["equity"] - init, "return": eb["equity"] / init - 1,
                     "fees_paid": fees, "peak": peak, "drawdown": (eb["equity"] - peak) / peak if peak else 0,
@@ -720,6 +721,8 @@ async def control(action: str):
             db.set_meta("drawdown_halt", "0")
             journal.write("system", "Drawdown halt reset by operator", "New positions are allowed again within limits.",
                           author="operator")
+        elif action == "release_basis_holds":
+            corporate.release_holds(sorted(corporate.basis_holds()), "Released by the operator after review.")
         elif action == "clear_system_halt":
             with db.tx():
                 if not ledger.integrity_check()["ok"]:
