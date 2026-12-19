@@ -1,5 +1,5 @@
 import pytest
-from quantdesk import db, settings
+from quantdesk import settings
 from quantdesk.config import load_config
 from quantdesk.agent import llm
 

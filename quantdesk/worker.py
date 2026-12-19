@@ -310,6 +310,9 @@ class AnalystThread(threading.Thread):
                 run_job("rejudge", lambda: research_loop.rejudge_experiment(int(rejudge)))
             finally:
                 self.busy = False
+        from . import offsite
+        if offsite.configured() and offsite.due(now) and job_due("offsite_backup", 3600):
+            run_job("offsite_backup", offsite.run)
         if job_due("retention", 3600):
             run_job("retention", db.compact_equity)
         from .trading import shadow

@@ -106,3 +106,9 @@ Full synthetic suite — 497 passed, 2 skipped, 5 warnings in 75.35s (0:01:15)
 QD_LLM_PRIMARY_ONLY=1 disables server fallback, helper construction, override chains and second opinions. Railway defaults and the Docker image use primary-only routing. Railway ignores sandbox enablement and the image defaults to DSL only. The operator should explicitly select Anthropic and Haiku. An atomic estimated spend reservation covers in-flight paid requests, replaced with recorded usage on completion. The original provider, DSL and concurrent reservation tests failed.
 
 Full synthetic suite — 500 passed, 2 skipped, 5 warnings in 75.55s (0:01:15)
+
+## OPS1 — Verify encrypted off-platform backups and document Railway recovery
+
+Use rclone crypt with a dedicated S3-compatible bucket. Schedule at 03:00 UTC, retry hourly on failure, verify a full download against the integrity-checked compressed snapshot, then retain seven daily snapshots and four older weekly snapshots. Without credentials the scheduler stays disabled. Protect the independent password and allow space for temporary files. The initial backup tests failed without the new module. Local encrypted storage tests covered tampering, restore safety, retention and failures. The Limits UI test also exposed missing separate admission controls, now added. All 44 JavaScript tests passed. Local synthetic single-container entry-point smoke test returned HTTP 200 with a healthy worker and schema 8. See docs/RAILWAY.md for deployment and rollback. No Railway or remote bucket was accessed.
+
+Full synthetic suite — 505 passed, 2 skipped, 5 warnings in 64.11s (0:01:04)

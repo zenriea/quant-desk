@@ -551,6 +551,9 @@ function renderPipeline(s) {
   renderCheckin(s, v);
   $("#pipeline-body").innerHTML = `
     <div class="funnels">${funnel(`Research · last ${p.window_days} days`, research)}${funnel("Trading · now", trading, true)}</div>
+    <p class="muted">SQLite ${num((s.storage?.database_bytes || 0)/1048576,1)} MiB · WAL ${num((s.storage?.wal_bytes || 0)/1048576,1)} MiB
+      · Off-platform backups ${s.backups?.enabled ? esc(s.backups.result || "scheduled") : "disabled"}
+      ${s.backups?.last_verified ? " · last verified " + dt(s.backups.last_verified) : ""}</p>
     <details><summary>Forward paper results and independent $100,000 controls</summary>
       <p class="muted">Each series starts on its own date. Shadow controls use frozen membership and simulated fills. Excess compares the control with its venue benchmark.</p>
       <ul>${(p.forward?.baselines || []).map(b => `<li><b>${esc(b.venue)} · ${esc(b.name)}</b> since ${dt(b.started)}

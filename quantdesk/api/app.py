@@ -201,6 +201,7 @@ async def health():
 
 # ------------------------------------------------------------------ read models
 def _state() -> dict:
+    from .. import offsite
     now = clock.now()
     eb = ledger.equity_breakdown()
     init = float(db.get_meta("initial_capital") or cfg.initial_capital)
@@ -279,7 +280,7 @@ def _state() -> dict:
         "data": {"problems": bad, "count": len(data_status)},
         "budget": budget_status(),
         "limits": settings.get("risk"),
-        "pipeline": _pipeline(now), "storage": db.storage(),
+        "pipeline": _pipeline(now), "storage": db.storage(), "backups": offsite.status(),
         "strategies": [dict(r) | {"spec": None} for r in db.q("SELECT id, name, version, venue, status, allocation, "
                                                                  "approved_allocation, created_at, probe FROM strategies "
                                                                  "WHERE status IN ('active','incubating') ORDER BY id")],
