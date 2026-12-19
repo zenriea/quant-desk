@@ -42,6 +42,20 @@ class AlpacaProvider(Provider):
         self.feed = feed
         self.hist_feed = hist_feed
 
+    def history_page(self, symbol, timeframe, start, end, token):
+        params = {"symbols": symbol, "timeframe": TF[timeframe], "start": _iso(start),
+                  "end": _iso(end), "limit": 10000, "adjustment": "all", "feed": self.hist_feed}
+        if token:
+            params["page_token"] = token
+        data = get_json(f"{BASE}/v2/stocks/bars", params=params, headers=self.headers)
+        try:
+            rows = (data["bars"] or {}).get(symbol) or []
+            bars = [Bar(int(_parse(b["t"])), float(b["o"]), float(b["h"]), float(b["l"]),
+                        float(b["c"]), float(b["v"])) for b in rows]
+        except (TypeError, ValueError, KeyError, AttributeError) as exc:
+            raise DataError("Malformed Alpaca bar page") from exc
+        return bars, data.get("next_page_token")
+
     def fetch_bars(self, symbols, timeframe, start, end):
         # Free plan: SIP data must end >= 15 minutes ago.
         end = min(end, int(time.time()) - 16 * 60)

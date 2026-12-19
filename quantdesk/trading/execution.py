@@ -115,7 +115,7 @@ def _process_order(o: dict, now: float, agent: dict, lim: dict, costs_all: dict)
         return None
     if now < (o["eligible_at"] or 0):
         return None
-    if db.get_meta(f"basis_hold:{o['symbol']}"):
+    if db.get_meta(f"basis_hold:{o['symbol']}") or db.get_meta(f"refresh:{o['symbol']}:15m"):
         return None
     if not venues.is_open(venue, now):
         return None

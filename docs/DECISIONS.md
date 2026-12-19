@@ -76,3 +76,9 @@ Full synthetic suite — 484 passed, 2 skipped, 5 warnings in 58.75s
 Cap each linked family at two revisions including siblings, before backtesting. Preserve original judgement, lessons and revision text separately from the operator's probe and subsequent decisions. Generate future hints from validation only. The family counter and original decision lookup were missing in the regressions.
 
 Full synthetic suite — 486 passed, 2 skipped, 5 warnings in 59.06s
+
+## M8 — Resume bounded history downloads and repair overlapping bars
+
+Give holdings, pending orders and recent bars priority. Production providers checkpoint each page and cursor atomically, rotate across symbols and stage replacement data separately until complete. Resume Alpaca tokens and Coinbase 299-interval requests. The original overlap regression discarded a missing bar. The restart tests cover interrupted pages and atomic replacement.
+
+Full synthetic suite — 490 passed, 2 skipped, 5 warnings in 61.90s (0:01:01)

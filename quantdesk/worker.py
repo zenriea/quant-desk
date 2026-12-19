@@ -173,7 +173,12 @@ def market_symbols() -> dict[str, list[str]]:
         "SELECT DISTINCT symbol FROM orders WHERE status IN ('intent','submitted','partially_filled')"))
     for s in db.q("SELECT spec FROM strategies WHERE status IN ('active','incubating')"):
         symbols.update(db.loads(s["spec"], {}).get("universe", []))
-    return {v: sorted(s for s in symbols if venues.venue_of(s) == v) for v in venues.VENUES}
+    priority = {p["symbol"] for p in ledger.sleeve_positions()}
+    priority.update(o["symbol"] for o in db.q("SELECT DISTINCT symbol FROM orders WHERE status IN ('intent','submitted','partially_filled')"))
+    for row in db.q("SELECT DISTINCT frozen FROM shadow_books"):
+        symbols.update(db.loads(row["frozen"])["symbols"])
+    return {v: sorted((s for s in symbols if venues.venue_of(s) == v), key=lambda s: (s not in priority,s))
+            for v in venues.VENUES}
 
 
 def market_tick() -> None:

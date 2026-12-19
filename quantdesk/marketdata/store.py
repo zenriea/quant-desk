@@ -148,7 +148,7 @@ def mark_price(symbol: str) -> tuple[float | None, float | None, str]:
     """A mark can value a position without being eligible for a fill."""
     from .. import settings, venues
     from .freshness import published_cutoff, bars_current
-    if db.get_meta(f"basis_hold:{symbol}"):
+    if db.get_meta(f"basis_hold:{symbol}") or db.get_meta(f"refresh:{symbol}:15m"):
         return None, None, "basis_hold"
     now = clock.now()
     venue = venue_of(symbol)
