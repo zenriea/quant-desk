@@ -114,6 +114,11 @@ def save_quote(venue: str, q: Quote) -> None:
             or any(v is not None and (not math.isfinite(v) or v < 0) for v in values)
             or (q.last_ts is not None and (not math.isfinite(q.last_ts) or q.last_ts > clock.now() + 5 or q.last_ts <= 0))):
         raise DataError("invalid quote: require finite nonnegative values and nonfuture timestamps")
+    from .. import settings, venues
+    if venues.is_open(venue, clock.now()):
+        mark = _quote_mark(vars(q), clock.now(), settings.get("risk"))
+        if mark:
+            db.set_meta(f"trusted_mark:{q.symbol}", db.dumps(mark))
     db.ex("INSERT INTO quotes(symbol, venue, ts, bid, ask, bid_size, ask_size, last, last_ts, source, received_at) "
           "VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(symbol) DO UPDATE SET venue=excluded.venue, ts=excluded.ts, "
           "bid=excluded.bid, ask=excluded.ask, bid_size=excluded.bid_size, ask_size=excluded.ask_size, "
@@ -125,18 +130,43 @@ def get_quote(symbol: str) -> dict | None:
     return db.row_dict(db.q1("SELECT * FROM quotes WHERE symbol=?", (symbol,)))
 
 
+def _quote_mark(q, now, limits):
+    if not q:
+        return None
+    max_age = limits["max_quote_age_sec"]
+    bid, ask = q["bid"], q["ask"]
+    if bid and ask and ask >= bid > 0 and 0 <= now - q["ts"] <= max_age:
+        mid = (bid + ask) / 2
+        if (ask - bid) * 10000 <= mid * limits["max_spread_bps"]:
+            return mid, q["ts"], "quote_mid"
+    if q["last"] and q["last_ts"] and 0 <= now - q["last_ts"] <= min(max_age, 60):
+        return q["last"], q["last_ts"], "last_trade"
+    return None
+
+
 def mark_price(symbol: str) -> tuple[float | None, float | None, str]:
-    """Best available mark: quote mid, else last trade, else last bar close. Returns
-    (price, as_of_epoch, basis)."""
-    q = get_quote(symbol)
-    if q and q["bid"] and q["ask"] and q["ask"] >= q["bid"] > 0:
-        return (q["bid"] + q["ask"]) / 2, q["ts"], "quote_mid"
-    if q and q["last"]:
-        return q["last"], q["last_ts"] or q["ts"], "last_trade"
-    tf = VENUES[venue_of(symbol)].timeframe
-    r = db.q1("SELECT ts, close FROM bars WHERE symbol=? AND timeframe=? ORDER BY ts DESC LIMIT 1", (symbol, tf))
-    if r:
-        return r["close"], r["ts"] + VENUES[venue_of(symbol)].bar_seconds, "bar_close"
+    """A mark can value a position without being eligible for a fill."""
+    from .. import settings, venues
+    from .freshness import published_cutoff, bars_current
+    # A dividend re-adjustment refresh keeps the old bars in place, so the symbol stays priced:
+    # unpricing it would stop account snapshots, risk monitoring and every new buy until the refresh ends.
+    if db.get_meta(f"basis_hold:{symbol}"):
+        return None, None, "basis_hold"
+    now = clock.now()
+    venue = venue_of(symbol)
+    v = VENUES[venue]
+    if venues.is_open(venue, now):
+        mark = _quote_mark(get_quote(symbol), now, settings.get("risk"))
+        if mark:
+            return mark
+    bar = db.q1("SELECT ts, close FROM bars WHERE symbol=? AND timeframe=? AND ts<=? ORDER BY ts DESC LIMIT 1",
+                (symbol, v.timeframe, published_cutoff(venue, now)))
+    if bar:
+        basis = "bar_close" if bars_current(venue, bar["ts"], now, 2) else "degraded_bar"
+        return bar["close"], bar["ts"] + v.bar_seconds, basis
+    cached = db.loads(db.get_meta(f"trusted_mark:{symbol}"))
+    if cached and 0 <= now - cached[1] <= 7 * 86400:
+        return cached[0], cached[1], "degraded_quote"
     return None, None, "none"
 
 

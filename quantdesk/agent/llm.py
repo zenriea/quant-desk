@@ -176,6 +176,8 @@ class LLM:
         requests.post-compatible callable for the OpenAI-compatible path (tests).
         ``route``: a free helper provider {name, base_url, api_key, model}."""
         self.cfg = load_config()
+        if route is not None and self.cfg.llm_primary_only:
+            raise LLMError("Helper routing disabled by QD_LLM_PRIMARY_ONLY")
         self._client = client
         self._post = http_post
         self.route = route
@@ -218,7 +220,9 @@ class LLM:
         return self.cfg.llm_model or ("claude-haiku-5-5" if self.provider == "anthropic" else "unset")
 
     # -- shared bookkeeping
-    def _precheck(self, purpose: str, system: str, user: str, max_tokens: int) -> None:
+    def _precheck(self, purpose: str, system: str, user: str, max_tokens: int) -> float:
+        if self.route:
+            return 0.
         pi, po, _, _ = pricing(self.model)
         worst = ((len(system) + len(user)) / 3.0 * pi + max_tokens * po) / 1e6
         b = budget_status()
@@ -226,9 +230,15 @@ class LLM:
             raise BudgetExceeded(f"{purpose}: worst-case cost ${worst:.3f} exceeds remaining budget "
                                  f"(day ${b['day_remaining']:.2f}, month ${b['month_remaining']:.2f})")
 
+        return worst
+
     def _record_start(self, purpose: str, request: dict) -> int:
-        return db.ex("INSERT INTO llm_calls(ts, purpose, model, status, request) VALUES(?,?,?,?,?)",
-                     (clock.now(), purpose, self.model, "pending", json.dumps(request)))
+        # Reserve before releasing the writer lock. Never hold it over an HTTP request.
+        payload = json.dumps(request)
+        with db.tx():
+            reserve = self._precheck(purpose, "", payload, request["max_tokens"])
+            return db.ex("INSERT INTO llm_calls(ts,purpose,model,status,request,cost_usd) VALUES(?,?,?,?,?,?)",
+                         (clock.now(), purpose, self.model, "pending", payload, reserve))
 
     def _record_end(self, cid, status, err, served, usage, text) -> None:
         cost = 0.0 if self.route is not None else cost_of(served or self.model, usage)
@@ -265,7 +275,6 @@ class LLM:
         repaired = False
         transient = 0
         for _attempt in range(8):
-            self._precheck(purpose, system, json.dumps(messages), max_tokens)
             body = {"model": self.model, "messages": messages, quirks["tok"]: max_tokens}
             if quirks["format"] == "json_schema":
                 body["response_format"] = {"type": "json_schema",
@@ -366,7 +375,6 @@ class LLM:
 
     def _call_anthropic(self, purpose, system, user, schema, max_tokens):
         model = self.model
-        self._precheck(purpose, system, user, max_tokens)
         cid = self._record_start(purpose, {"provider": "anthropic", "model": model, "system": system, "user": user,
                                            "schema": schema, "max_tokens": max_tokens, "effort": self.cfg.llm_effort})
         kwargs = dict(
@@ -393,7 +401,7 @@ class LLM:
             status_code = getattr(e, "status_code", None)
             error = (f"Provider returned HTTP {status_code}" if isinstance(status_code, int)
                      else f"Provider request failed ({type(e).__name__})")
-            db.ex("UPDATE llm_calls SET status='error', error=? WHERE id=?", (error, cid))
+            db.ex("UPDATE llm_calls SET status='error', cost_usd=0, error=? WHERE id=?", (error, cid))
             raise LLMError(f"{purpose}: {error}") from None
         u = getattr(resp, "usage", None)
         usage = {"input_tokens": getattr(u, "input_tokens", 0) or 0, "output_tokens": getattr(u, "output_tokens", 0) or 0,
@@ -441,6 +449,8 @@ def _split_models(spec: str) -> list[str]:
 def free_helpers() -> list[LLM]:
     from ..config import _env
     cfg = load_config()
+    if cfg.llm_primary_only:
+        return []
     primary_base = cfg.llm_base_url if cfg.llm_provider == "openai_compatible" else None
     out = []
     for name, (key_env, base, model_env, default_model) in FREE_PRESETS.items():
@@ -478,7 +488,8 @@ class Router:
 
     def __init__(self, primary: LLM, helpers: list[LLM]):
         self.primary = primary if primary.available else None
-        self.helpers = helpers
+        self.primary_only = load_config().llm_primary_only
+        self.helpers = [] if self.primary_only else helpers
         self.last: LLM | None = None
         self.notify = None  # optional progress(step, detail) callback, set per call by the caller
 
@@ -495,7 +506,7 @@ class Router:
         return self.helpers + p if purpose in FREE_FIRST else p + self.helpers
 
     def call(self, purpose, system, user, schema, max_tokens=16000, chain=None):
-        chain = self._chain(purpose) if chain is None else chain
+        chain = self._chain(purpose) if self.primary_only or chain is None else chain
         err: Exception = LLMError(f"{purpose}: no model available")
         for i, llm in enumerate(chain):
             if self.notify:

@@ -118,7 +118,7 @@ export function displayedActivity(s) {
 // ---------------------------------------------------------------- gates
 // One vocabulary for gate names everywhere, including text the server or the analyst wrote.
 export const GATE_LABEL = {
-  validation_sharpe: "Validation Sharpe", test_sharpe: "Test Sharpe", test_trades: "Min trades",
+  test_return: "Positive net return", validation_sharpe: "Validation Sharpe", test_sharpe: "Test Sharpe", test_trades: "Min trades",
   test_return_cost_x2: "2× costs", test_sharpe_delay_1bar: "1-bar delay", neighbor_positive_frac: "Similar settings",
   subperiod_positive_frac: "Sub-periods", top5_concentration: "Top-5 trades", deflated_psr: "Deflated PSR",
   universe_excess_return: "Beats its universe",
@@ -280,6 +280,7 @@ export const LIMIT_FIELDS = [
   { g: "probe", k: "allocation_pct", label: "Probe size", unit: "pct", hint: "of equity", loosens: 1 },
   { g: "probe", k: "max_active", label: "Max probes at once", unit: "int", loosens: 1 },
   { g: "probe", k: "per_venue_per_day", label: "Max new probes per venue per day", unit: "int", loosens: 1 },
+  { g: "probe", k: "min_test_trades", label: "Probe minimum closed trades", unit: "int", loosens: -1 },
   { g: "probe", k: "min_test_return", label: "Min sealed-test return", unit: "pct", loosens: -1 },
   { g: "probe", k: "lifetime_days", label: "Probe lifetime", unit: "days", loosens: 1 },
   { g: "gates", k: "min_test_sharpe", label: "Min test Sharpe", unit: "num", loosens: -1 },
@@ -290,6 +291,7 @@ export const LIMIT_FIELDS = [
   { g: "gates", k: "min_delay_stress_sharpe", label: "Min Sharpe with 1-bar delay", unit: "num", loosens: -1 },
   { g: "gates", k: "min_neighbor_positive_frac", label: "Min share of positive nearby params", unit: "pct", loosens: -1 },
   { g: "gates", k: "min_subperiod_positive_frac", label: "Min share of positive sub-periods", unit: "pct", loosens: -1 },
+  { g: "gates", k: "require_concentration", label: "Require concentration check", unit: "bool", loosens: -1 },
   { g: "gates", k: "max_top5_concentration", label: "Max top-5 trade concentration", unit: "pct", hint: "share of sealed-test profit", loosens: 1 },
   { g: "research", k: "deflation_window_days", label: "Deflated PSR counts trials from the last", unit: "days", loosens: -1 },
   { g: "budget", k: "monthly_usd", label: "AI budget per month", unit: "usd", loosens: 1 },

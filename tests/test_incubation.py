@@ -6,7 +6,9 @@ def _approve(pct=0.2):
     from quantdesk.agent.research_loop import create_strategy
     spec = {"name": "late", "venue": "CRYPTO", "universe": ["BTC-USD"], "kind": "dsl", "entry": "close > 0",
             "exit": "close < 0", "sizing": {"method": "fixed", "weight": 0.5}, "params": {}}
-    res = {"test": {"sharpe": 1.0}, "validation": {}, "windows": {}, "chosen_params": {}}
+    from conftest import put_bars
+    put_bars("BTC-USD", [100.] * 20, start=900)
+    res = {"test": {"sharpe": 1.0}, "validation": {}, "windows": {"test": {"start": 900, "end": 18000}}, "chosen_params": {}}
     dec = {"allocation_pct": pct, "thesis": "t", "exit_plan": "e", "invalidation": {}}
     prop = {"rationale": "r"}
     return create_strategy(1, 1, prop, spec, res, dec, "llm", None)

@@ -34,7 +34,7 @@ from ..agent.llm import budget_status, llm_status
 from ..config import DEFAULT_SETTINGS, GATE_PRESETS, SETTING_BOUNDS, load_config
 from ..marketdata import store
 from ..research.sandbox import isolation_report
-from ..trading import ledger, live, oms
+from ..trading import corporate, ledger, live, oms, risk
 
 log = logging.getLogger(__name__)
 
@@ -201,12 +201,13 @@ async def health():
 
 # ------------------------------------------------------------------ read models
 def _state() -> dict:
+    from .. import offsite
     now = clock.now()
     eb = ledger.equity_breakdown()
     init = float(db.get_meta("initial_capital") or cfg.initial_capital)
     snap = db.q1("SELECT * FROM equity_snapshots ORDER BY ts DESC LIMIT 1")
     first = db.q1("SELECT * FROM equity_snapshots ORDER BY ts ASC LIMIT 1")
-    peak = max(eb["equity"], (db.q1("SELECT MAX(peak_equity) p FROM equity_snapshots")["p"] or 0))
+    peak, _ = risk.peak_and_day_start(now, eb["equity"])
     fees = db.q1("SELECT COALESCE(SUM(fee),0) f FROM fills")["f"]
     pos_rows = []
     for p in ledger.sleeve_positions():
@@ -264,7 +265,8 @@ def _state() -> dict:
         "controls": settings.get("agent") | {"drawdown_halt": db.get_meta("drawdown_halt") == "1",
                                              "system_halt": db.get_meta("system_halt") == "1",
                                              "emergency_stop_at": _float_meta("emergency_stop_at"),
-                                             "emergency_cancelled": _float_meta("emergency_cancelled")},
+                                             "emergency_cancelled": _float_meta("emergency_cancelled"),
+                                             "basis_holds": sorted(corporate.basis_holds())},
         "account": {"equity": eb["equity"], "cash": eb["cash"], "gross": eb["gross"], "crypto_gross": eb["crypto_gross"],
                     "initial": init, "pnl": eb["equity"] - init, "return": eb["equity"] / init - 1,
                     "fees_paid": fees, "peak": peak, "drawdown": (eb["equity"] - peak) / peak if peak else 0,
@@ -272,14 +274,14 @@ def _state() -> dict:
                     "benchmark_symbol": settings.get("benchmarks")["account"],
                     "benchmark_equity": bench,
                     "benchmark_return": (bench / init - 1) if bench else None,
-                    "tracking_since": first["ts"] if first else None, "unpriced": eb["unpriced"]},
+                    "tracking_since": first["ts"] if first else None, "unpriced": eb["unpriced"], "degraded": eb["degraded"]},
         "positions": sorted(pos_rows, key=lambda r: -r["value"]),
         "agent": agent_status,
         "sessions": venues.describe_session(now),
         "data": {"problems": bad, "count": len(data_status)},
         "budget": budget_status(),
         "limits": settings.get("risk"),
-        "pipeline": _pipeline(now),
+        "pipeline": _pipeline(now), "storage": db.storage(), "backups": offsite.status(),
         "strategies": [dict(r) | {"spec": None} for r in db.q("SELECT id, name, version, venue, status, allocation, "
                                                                  "approved_allocation, created_at, probe FROM strategies "
                                                                  "WHERE status IN ('active','incubating') ORDER BY id")],
@@ -301,11 +303,12 @@ async def state():
 @app.get("/api/equity", dependencies=[Depends(require_auth)])
 async def equity(points: int = Query(600, ge=2, le=3000)):
     def f():
-        rows = db.q("SELECT ts, equity, benchmark_equity, crypto_benchmark_equity, gross, crypto_gross, cash FROM equity_snapshots ORDER BY ts")
-        if len(rows) > points:
-            step = (len(rows) - 1) / (points - 1)
-            idx = sorted({int(round(i * step)) for i in range(points)})
-            rows = [rows[i] for i in idx]
+        rows = db.q("""
+            WITH ranked AS (SELECT ts, row_number() OVER (ORDER BY ts)-1 AS i,
+                count(*) OVER () AS n FROM equity_snapshots),
+            sampled AS (SELECT ts FROM ranked WHERE n<=? OR i=round(round(i*(?-1.0)/(n-1))*(n-1)/(?-1.0)))
+            SELECT ts, equity, benchmark_equity, crypto_benchmark_equity, gross, crypto_gross, cash
+            FROM sampled JOIN equity_snapshots USING(ts) ORDER BY ts""", (points,points,points))
         return [dict(r) for r in rows]
     return await run_in_threadpool(f)
 
@@ -363,7 +366,7 @@ async def experiments(limit: int = Query(100, ge=1, le=500)):
                      "LEFT JOIN strategies s ON s.id = (SELECT id FROM strategies WHERE experiment_id=e.id ORDER BY id DESC LIMIT 1) "
                      "ORDER BY e.id DESC LIMIT ?", (limit,),
                      ("chosen_params", "test", "gates", "leakage"))
-        lifetime = lifetime_reuse_counts()
+        lifetime = lifetime_reuse_counts([r["id"] for r in rows])
         for r in rows:
             r["holdout_reuse_lifetime"] = lifetime.get(r["id"])
         return rows
@@ -385,8 +388,11 @@ async def experiment(eid: int):
                                (eid,), ("details",))
         e["strategy"] = db.row_dict(db.q1("SELECT id, name, version, status, probe FROM strategies WHERE experiment_id=? ORDER BY id DESC", (eid,)))
         e["operator_probe_blocker"] = probe_blocker(dict(raw), operator=True)
+        from ..agent.research_loop import analysis_record, revisions_left
+        e["analysis"] = analysis_record(eid)
+        e["revisions_left"] = revisions_left(eid)
         e["parent_id"] = parent_experiment_id(eid, e["hypothesis"])
-        e["holdout_reuse_lifetime"] = lifetime_reuse_counts().get(eid)
+        e["holdout_reuse_lifetime"] = lifetime_reuse_counts([eid]).get(eid)
         return e
     return await run_in_threadpool(f)
 
@@ -404,6 +410,7 @@ def _distinct_beliefs(limit: int = 10) -> list[dict]:
 def _pipeline(now: float) -> dict:
     """Why the desk is or is not trading: recent research outcomes and the closest candidates."""
     from ..agent.research_loop import ranked_candidates
+    from ..trading import shadow
     since = now - 7 * 86400
     rows = [dict(r) for r in db.q("SELECT status, gates FROM experiments WHERE created_at>=?", (since,))]
     fails: dict[str, int] = {}
@@ -419,7 +426,31 @@ def _pipeline(now: float) -> dict:
                   probe_funded=round(db.q1("SELECT COALESCE(SUM(allocation),0) n FROM strategies "
                                            "WHERE status IN ('active','incubating') AND probe=1")["n"], 2))
     finished = [r for r in rows if r["status"] in ("passed", "failed")]
-    return {"window_days": 7, "experiments": len(rows), "finished": len(finished),
+    venues = {}
+    for venue in ("NASDAQ", "CRYPTO"):
+        counts_by_stage = dict(db.q1("""
+            SELECT COUNT(DISTINCT h.id) proposals, COUNT(DISTINCT e.id) tested,
+              COUNT(DISTINCT CASE WHEN s.allocation>0 THEN h.id END) funded,
+              COUNT(DISTINCT CASE WHEN o.id IS NOT NULL THEN h.id END) ordered,
+              COUNT(DISTINCT CASE WHEN o.filled_qty>0 THEN h.id END) filled
+            FROM hypotheses h LEFT JOIN experiments e ON e.hypothesis_id=h.id AND e.status IN ('passed','failed')
+            LEFT JOIN strategies s ON s.experiment_id=e.id LEFT JOIN orders o ON o.strategy_id=s.id
+            WHERE h.venue=? AND h.created_at>=?""", (venue, since)))
+        failures, sole, blockers = {}, {}, {}
+        subset = [c for c in cands if c["venue"] == venue]
+        for c in subset:
+            for key in c["failed"]:
+                failures[key] = failures.get(key, 0) + 1
+                if len(c["failed"]) == 1:
+                    sole[key] = sole.get(key, 0) + 1
+            why = c["probe_blocker"]
+            if why:
+                if why.startswith("sealed-test return"):
+                    why = "insufficient net return"
+                blockers[why] = blockers.get(why, 0) + 1
+        venues[venue] = dict(counts_by_stage, failures=failures, sole_blockers=sole, probe_blockers=blockers,
+                             waiting=sum(c["waiting"] for c in subset))
+    return {"forward": shadow.summary(), "venues": venues, "window_days": 7, "experiments": len(rows), "finished": len(finished),
             "passed": sum(r["status"] == "passed" for r in rows),
             "passed_unallocated": sum(1 for c in cands if c["passed"] and not c["allocated"] and not c["bar_size_mismatch"]),
             "profitable": sum(1 for c in cands if c["test_return"] > 0),
@@ -675,10 +706,23 @@ async def control(action: str):
             journal.write("risk", "Operator: flatten all positions", f"{len(ids)} sell order(s) created; they fill at the "
                            "next usable quotes (NASDAQ orders wait for the session). The agent is paused to prevent "
                            "new entries; exits retry until flat.", author="operator")
+        elif action == "correct_invalid_peak":
+            with db.tx():
+                eb = ledger.equity_breakdown()
+                if eb["unpriced"] or eb["degraded"] or db.get_meta("drawdown_halt") != "1":
+                    raise HTTPException(409, "A halted account with reliable valuations is required.")
+                old, _ = risk.peak_and_day_start(clock.now(), eb["equity"])
+                db.set_meta("risk_peak_since", str(int(clock.now() // 60 + 1) * 60))
+                db.set_meta("risk_peak_base", str(eb["equity"]))
+                journal.write("risk", "Operator corrected invalid peak",
+                              f"Risk peak changed from {old:.2f} to {eb['equity']:.2f}. Halt remains until reset.",
+                              author="operator")
         elif action == "reset_drawdown_halt":
             db.set_meta("drawdown_halt", "0")
             journal.write("system", "Drawdown halt reset by operator", "New positions are allowed again within limits.",
                           author="operator")
+        elif action == "release_basis_holds":
+            corporate.release_holds(sorted(corporate.basis_holds()), "Released by the operator after review.")
         elif action == "clear_system_halt":
             with db.tx():
                 if not ledger.integrity_check()["ok"]:

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import ast
 import datetime as dt
-import math
+from . import sizing
 
 import numpy as np
 
@@ -55,18 +55,21 @@ def _load_states(sid: int, universe: list[str]) -> dict[str, PosState]:
     out = {}
     for s in universe:
         r = rows.get(s)
-        out[s] = PosState(bool(r["in_position"]), r["entry_price"], r["entry_bar"], r["bars_held"]) if r else PosState()
+        out[s] = PosState(bool(r["in_position"]), r["entry_price"], r["entry_bar"], r["bars_held"], r["pending_side"]) if r else PosState()
+    for o in oms.open_orders():
+        if o["strategy_id"] == sid and o["symbol"] in out:
+            out[o["symbol"]].pending = o["side"]
     return out
 
 
 def _save_states(sid: int, states: dict[str, PosState], bar: int) -> None:
     with db.tx():
         for s, st in states.items():
-            db.ex("INSERT INTO strategy_state(strategy_id, symbol, in_position, entry_price, entry_bar, bars_held, updated_bar) "
-                  "VALUES(?,?,?,?,?,?,?) ON CONFLICT(strategy_id, symbol) DO UPDATE SET in_position=excluded.in_position, "
+            db.ex("INSERT INTO strategy_state(strategy_id, symbol, in_position, entry_price, entry_bar, bars_held, updated_bar, pending_side) "
+                  "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(strategy_id, symbol) DO UPDATE SET in_position=excluded.in_position, "
                   "entry_price=excluded.entry_price, entry_bar=excluded.entry_bar, bars_held=excluded.bars_held, "
-                  "updated_bar=excluded.updated_bar",
-                  (sid, s, int(st.in_position), st.entry_price, st.entry_bar, st.bars_held, bar))
+                  "updated_bar=excluded.updated_bar, pending_side=excluded.pending_side",
+                  (sid, s, int(st.in_position), st.entry_price, st.entry_bar, st.bars_held, bar, st.pending))
 
 
 def evaluate_strategy(strat: dict) -> dict:
@@ -108,10 +111,11 @@ def evaluate_strategy(strat: dict) -> dict:
     missing = [s for s in spec["universe"] if not np.isfinite(panel["close"][t, syms.index(s)])]
     if missing:
         journal.write("data", f"{strat['name']}: incomplete data for {_bar_label(venue, expected)}",
-                      f"No closing price for {', '.join(missing)}. Decisions for this bar are skipped for the whole "
-                      "strategy rather than acting on partial data.", refs={"strategy_id": sid}, author="rules",
+                      f"No closing price for {', '.join(missing)}. Skipping unavailable symbols and "
+                      "incomplete rankings. Independent signals remain eligible.", refs={"strategy_id": sid}, author="rules",
                       dedupe_key=f"partial:{sid}:{expected}")
-        return {"status": "data_partial", "missing": missing}
+        if len(missing) == len(spec["universe"]):
+            return {"status": "data_partial", "missing": missing}
     if last_done:
         missed = int(((panel["ts"] > last_done) & (panel["ts"] < expected)).sum())
         if missed > 0:
@@ -125,13 +129,15 @@ def evaluate_strategy(strat: dict) -> dict:
     states = _load_states(sid, spec["universe"])
     st_list = [states[s] for s in spec["universe"]]
     close_row = panel["close"][t, cols]
-    res = step(spec, st_list, t, StepView(sig, cols), close_row)
-    for k, s in enumerate(spec["universe"]):
-        if st_list[k].in_position and st_list[k].entry_bar == t:
-            st_list[k].entry_bar = expected  # store bar timestamp, not panel index
+    res = step(spec, st_list, t, StepView(sig, cols), close_row, expected + v.bar_seconds)
     # One transaction: a crash between saving position state and creating its order must not
     # leave the strategy marked long with no order (the retry would then see nothing to do).
     with db.tx():
+        invalidated = {spec["universe"][k] for k in res.cancel}
+        invalidated.update(spec["universe"][k] for k, _ in res.exit)
+        for order in oms.open_orders():
+            if order["strategy_id"] == sid and order["symbol"] in invalidated and order["side"] == "buy":
+                oms.close_order(order, "cancelled", "Entry invalidated before completion.")
         _save_states(sid, states, expected)
         sleeve = ledger.sleeve_equity(sid, strat["allocation"])
         created = []
@@ -161,11 +167,10 @@ def evaluate_strategy(strat: dict) -> dict:
             w = entry_weight(spec, sig.vol[t, col])
             notional = w * sleeve["equity"]
             px = close_row[k]
-            qty = notional / px
             dec = qty_decimals(venue, bool(settings.get("execution").get("fractional_shares")))
-            qty = math.floor(qty) if dec == 0 else math.floor(qty * 10 ** dec) / 10 ** dec
+            qty = sizing.units(notional, px, dec)
             if qty <= 0 or notional < 1:
-                states[s].in_position = False
+                states[s].flat()
                 _save_states(sid, {s: states[s]}, expected)
                 journal.write("decision", f"{strat['name']}: entry signal in {s} too small to trade",
                               f"Target weight {w:.1%} of ${sleeve['equity']:,.0f} sleeve is below one share/unit at {px:.6g}.",
@@ -202,6 +207,9 @@ def allocation_room(equity: float | None = None) -> float:
     return max(0.0, settings.get("risk")["max_total_allocation_pct"] * eq - used)
 
 
+DEPLOYMENT_RECHECK_SEC = 3600
+
+
 def activate_waiting() -> list[int]:
     """Start strategies that were approved while the total-allocation limit was full."""
     lim = settings.get("risk")
@@ -211,9 +219,26 @@ def activate_waiting() -> list[int]:
         start = min(s["approved_allocation"] * (1.0 if s["probe"] else frac), allocation_room())
         if start < lim["min_order_usd"]:
             continue
+        expectations = db.loads(s["expectations"]) or {}
+        if "deployment" in expectations:
+            from ..research import deployment
+            prev = expectations["deployment"]
+            # Equity moves every tick, so the replay cache rarely hits: recheck a rejected size at most hourly.
+            if prev.get("feasible") is False and clock.now() - prev.get("checked_at", 0) < DEPLOYMENT_RECHECK_SEC:
+                continue
+            result = deployment.evaluate(db.loads(s["spec"]), expectations, start, ledger.equity_breakdown()["equity"])
+            if result is not prev:
+                result = dict(result, checked_at=clock.now())
+            if expectations["deployment"] != result:
+                expectations["deployment"] = result
+                db.ex("UPDATE strategies SET expectations=? WHERE id=?", (db.dumps(expectations), s["id"]))
+            if result["feasible"] is False:
+                continue
         now = clock.now()
         db.ex("UPDATE strategies SET status='active', allocation=?, activated_at=?, last_signal_bar=? WHERE id=?",
               (start, now, freshness.expected_last_bar(s["venue"], now), s["id"]))
+        from . import forward
+        forward.start(s["id"])
         journal.write("decision", f"Activated {s['name']} v{s['version']}",
                       f"Capital freed up under the total-allocation limit, so this approved strategy now trades with "
                       f"${start:,.0f} (approved ${s['approved_allocation']:,.0f}), starting on the next bar close.",
@@ -232,7 +257,7 @@ def reconcile_sleeve(strat: dict, bar: int, skip_symbols: set[str] | tuple[str, 
         if p["symbol"] in skip_symbols:
             continue
         st = states.get(p["symbol"])
-        if (st is None or not st["in_position"]) and (p["symbol"], "sell") not in open_syms:
+        if (st is None or not st["in_position"] or st["pending_side"] == "sell") and (p["symbol"], "sell") not in open_syms:
             oms.create_order(symbol=p["symbol"], side="sell", qty=p["qty"], reason="reconcile",
                              rationale=f"The strategy's rules are flat in {p['symbol']} but {p['qty']:g} is still held "
                                        "(an earlier exit did not complete). Closing it.",
@@ -247,7 +272,7 @@ def flatten_strategy(strat: dict, reason: str, origin: str = "agent") -> list[in
                         "AND status IN ('intent','submitted','partially_filled')", (sid,)):
             oms.close_order(dict(row), "cancelled", "Superseded by flatten request: " + reason)
         db.set_meta(f"flatten_pending:{sid}", db.dumps({"reason": reason, "origin": origin}))
-        db.ex("UPDATE strategy_state SET in_position=0, entry_price=NULL, entry_bar=NULL, bars_held=0 WHERE strategy_id=?", (sid,))
+        db.ex("UPDATE strategy_state SET pending_side=CASE WHEN in_position THEN 'sell' END WHERE strategy_id=?", (sid,))
         return _submit_flatten(sid, reason, origin)
 
 

@@ -411,3 +411,13 @@ def test_journal_search_covers_the_full_history(client):
     assert get(q="strategy gap_fade") and get(q="50%") == [old] and get(q="%") == [old] and get(q="5_%") == []
     assert get(q="crypto", kind="review") == []
     assert get(before_id=old + 3, limit=50) == [old + 2, old + 1, old]
+
+
+def test_operator_releases_basis_holds(client):
+    from quantdesk import db
+    from quantdesk.trading import corporate
+    corporate.quarantine("AAPL", "Conflicting split ratios")
+    client.post("/api/login", json={"password": "correct horse"})
+    assert client.get("/api/state").json()["controls"]["basis_holds"] == ["AAPL"]
+    assert client.post("/api/control/release_basis_holds", headers={"X-QD": "1"}).status_code == 200
+    assert not db.get_meta("basis_hold:AAPL") and not corporate.basis_holds()

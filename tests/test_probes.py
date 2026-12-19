@@ -18,6 +18,10 @@ def _experiment(ret=0.05, status="failed", venue="CRYPTO", trades=40, created_at
     gates = {"passed": status == "passed", "checks": [{"name": f, "pass": False} for f in failed], "failed": list(failed)}
     bar_seconds = bar_seconds or (900 if venue == "CRYPTO" else 4800)   # calendar time per 15m bar
     w = {"test": {"start": int(now) - bar_seconds * 2000, "end": int(now), "bars": 2000}}
+    if venue == "CRYPTO" and bar_seconds == 900:
+        from conftest import put_bars
+        for symbol in spec["universe"]:
+            put_bars(symbol, [100. + i / 100 for i in range(2001)], start=w["test"]["start"])
     return db.ex("INSERT INTO experiments(hypothesis_id, created_at, venue, kind, spec, spec_hash, status, frozen_at, windows, "
                  "chosen_params, train, validation, test, challenge, gates, leakage, completed_at) "
                  "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",

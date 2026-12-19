@@ -42,6 +42,20 @@ class AlpacaProvider(Provider):
         self.feed = feed
         self.hist_feed = hist_feed
 
+    def history_page(self, symbol, timeframe, start, end, token):
+        params = {"symbols": symbol, "timeframe": TF[timeframe], "start": _iso(start),
+                  "end": _iso(end), "limit": 10000, "adjustment": "all", "feed": self.hist_feed}
+        if token:
+            params["page_token"] = token
+        data = get_json(f"{BASE}/v2/stocks/bars", params=params, headers=self.headers)
+        try:
+            rows = (data["bars"] or {}).get(symbol) or []
+            bars = [Bar(int(_parse(b["t"])), float(b["o"]), float(b["h"]), float(b["l"]),
+                        float(b["c"]), float(b["v"])) for b in rows]
+        except (TypeError, ValueError, KeyError, AttributeError) as exc:
+            raise DataError("Malformed Alpaca bar page") from exc
+        return bars, data.get("next_page_token")
+
     def fetch_bars(self, symbols, timeframe, start, end):
         # Free plan: SIP data must end >= 15 minutes ago.
         end = min(end, int(time.time()) - 16 * 60)
@@ -121,3 +135,24 @@ class AlpacaProvider(Provider):
         if page:
             raise DataError(f"corporate actions exceeded {MAX_PAGES} pages")
         return [x for x in out if start <= x.ex_date <= end]
+
+    def fetch_splits(self, symbols, start, end):
+        from .base import Split
+        params = {"symbols": ",".join(symbols), "types": "forward_split,reverse_split",
+                  "start": start, "end": end, "limit": 1000}
+        out = []
+        for _ in range(MAX_PAGES):
+            data = get_json(f"{BASE}/v1/corporate-actions", params=params, headers=self.headers)
+            try:
+                actions = data["corporate_actions"]
+                for kind in ("forward_splits", "reverse_splits"):
+                    for item in actions.get(kind) or []:
+                        if item["symbol"] in symbols and start <= item["ex_date"] <= end:
+                            out.append(Split(item["symbol"], item["ex_date"], float(item["new_rate"]),
+                                             float(item["old_rate"]), item.get("id")))
+            except (KeyError, TypeError, AttributeError, ValueError) as exc:
+                raise DataError("Malformed split announcement") from exc
+            if not data.get("next_page_token"):
+                return out
+            params["page_token"] = data["next_page_token"]
+        raise DataError("Incomplete split history")

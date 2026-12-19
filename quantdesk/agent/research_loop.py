@@ -73,13 +73,16 @@ def _prior_test_windows(venue: str, days: int) -> list[tuple[int, int]]:
     return out
 
 
-def lifetime_reuse_counts() -> dict[int, int]:
-    """For every experiment: how many EARLIER experiments on its venue tested overlapping dates, over the whole
-    history. The deflation count only looks back ``research.deflation_window_days``; this is the full reuse."""
-    rows = [(r["id"], r["venue"], db.loads(r["windows"], {}) or {}) for r in db.q(
-        "SELECT id, venue, windows FROM experiments WHERE frozen_at IS NOT NULL AND test IS NOT NULL ORDER BY id")]
-    tests = [(i, v, w["test"]["start"], w["test"]["end"]) for i, v, w in rows if "test" in w]
-    return {i: sum(1 for j, v2, a2, b2 in tests if j < i and v2 == v and a2 <= b and b2 >= a) for i, v, a, b in tests}
+def lifetime_reuse_counts(ids=None) -> dict[int, int]:
+    """Read immutable overlap counts recorded when a holdout is first completed."""
+    if ids is None:
+        rows = db.q("SELECT experiment_id,reuse FROM holdout_windows")
+    elif not ids:
+        return {}
+    else:
+        rows = db.q("SELECT experiment_id,reuse FROM holdout_windows WHERE experiment_id IN ("
+                    + ",".join("?" for _ in ids) + ")", ids)
+    return {r["experiment_id"]: r["reuse"] for r in rows}
 
 
 _PARENT = re.compile(r"\brevision of (?:exp(?:eriment)?)\s*[:#]?\s*(\d+)", re.I)
@@ -88,13 +91,41 @@ _PARENT = re.compile(r"\brevision of (?:exp(?:eriment)?)\s*[:#]?\s*(\d+)", re.I)
 def parent_experiment_id(eid: int, hyp: dict | None) -> int | None:
     """The experiment this one revises: the recorded link, else the "(revision of exp:47)" the analyst wrote."""
     hyp = hyp or {}
-    pid = hyp.get("parent_experiment_id")
+    pid = hyp.get("parent_experiment_id") or hyp.get("parent_id")
     if not pid:
         m = _PARENT.search(hyp.get("title") or "") or _PARENT.search(hyp.get("rationale") or "")
         pid = int(m.group(1)) if m else None
     if pid and pid < eid and db.q1("SELECT 1 FROM experiments WHERE id=?", (pid,)):
         return pid
     return None
+
+
+def analysis_record(eid):
+    """The analyst's original judgement survives probes and operator re-judgements."""
+    row = db.q1("SELECT * FROM decisions WHERE subject_type='experiment' AND subject_id=? "
+                "AND kind IN ('allocate','reject','revise') ORDER BY id LIMIT 1", (eid,))
+    return db.row_dict(row, ["details"]) if row else None
+
+
+def revisions_left(eid):
+    # parent_id is the experiment id, not the hypothesis id. Count siblings too.
+    root = eid
+    for _ in range(3):
+        row = db.q1("SELECT h.parent_id,h.title,h.rationale FROM hypotheses h JOIN experiments e "
+                    "ON e.hypothesis_id=h.id WHERE e.id=?", (root,))
+        if not row:
+            return 0
+        parent = parent_experiment_id(root, dict(row))
+        if not parent:
+            break
+        root = parent
+    else:
+        return 0
+    n = db.q1("""WITH RECURSIVE family(id) AS (
+        VALUES (?) UNION SELECT e.id FROM family f JOIN hypotheses h ON h.parent_id=f.id
+        JOIN experiments e ON e.hypothesis_id=h.id WHERE e.id>f.id LIMIT 3)
+        SELECT count(*) n FROM family""", (root,))["n"]
+    return max(0, 3 - n)
 
 
 def bar_clock(venue: str) -> dict:
@@ -214,7 +245,6 @@ def research_cycle(venue: str, analyst=None) -> dict:
                          else "Unblinded current statistics (operator disabled blinding)."),
         "bar_clock": bar_clock(venue),
         "research_memory": memory(venue),
-        "active_strategies": portfolio_summary()["active_strategies"],
         "limits": {"max_param_combos": rs["max_param_combos"]},
         "python_strategies_allowed": python_strategies_allowed(),
         "now": clock.now(),
@@ -235,6 +265,14 @@ def research_cycle(venue: str, analyst=None) -> dict:
     spec = spec_from_llm(prop["spec"], venue) if author == "llm" else prop["spec"]
     for attempt in range(2):
         try:
+            parent = parent_experiment_id(2**63-1, prop)
+            if prop.get("parent_experiment_id") and not parent:
+                raise SpecError("Unknown parent experiment. Propose a new idea.")
+            if parent:
+                row = db.q1("SELECT venue FROM experiments WHERE id=?", (parent,))
+                if row["venue"] != venue or not revisions_left(parent):
+                    raise SpecError("Revision unavailable. Use a distinct mechanism with no parent.")
+                prop["parent_experiment_id"] = parent
             validate_research_spec(spec, allowed, rs["max_param_combos"])
             if spec.get("kind") == "code" and not ctx["python_strategies_allowed"]:
                 raise SpecError("Python strategy execution is unavailable. Use kind='dsl'.")
@@ -347,6 +385,9 @@ def _decide(venue, eid, hid, prop, spec, res, gres, obs, bench, rs, analyst) -> 
         journal.write("system", "Decision made by rules engine", f"LLM unavailable for the decision step ({e}); "
                       "the deterministic rules made it instead.", author="system")
     decision = dec["decision"]
+    if decision == "revise" and not gres["passed"] and not revisions_left(eid):
+        decision = "reject"
+        dec["journal"] += "\nTwo revisions already tested. Retaining the analyst suggestion for review only."
     if decision == "allocate" and not gres["passed"]:
         decision = "reject"
         dec["journal"] += "\n\n[Risk/gate engine] Allocation refused: gates failed (" + ", ".join(gres["failed"]) + ")."
@@ -362,7 +403,7 @@ def _decide(venue, eid, hid, prop, spec, res, gres, obs, bench, rs, analyst) -> 
         decision = "allocate"
     did = db.ex("INSERT INTO decisions(ts, kind, subject_type, subject_id, rationale, details, author, llm_call_id) "
                 "VALUES(?,?,?,?,?,?,?,?)", (clock.now(), decision, "experiment", eid, dec["journal"],
-                                            db.dumps({"lessons": dec.get("lessons", []), "revision_idea": dec.get("revision_idea"),
+                                            db.dumps({"analyst_choice": dec["decision"], "lessons": dec.get("lessons", []), "revision_idea": dec.get("revision_idea"),
                                                       "requested_allocation_pct": dec.get("allocation_pct")}),
                                             dauthor, dcall))
     _save_beliefs(dec.get("beliefs", []), venue, dauthor, dcall)
@@ -387,7 +428,7 @@ def _decide(venue, eid, hid, prop, spec, res, gres, obs, bench, rs, analyst) -> 
     if decision == "allocate":
         out["strategy_id"] = create_strategy(hid, eid, prop, spec, res, dec, dauthor, dcall)
     else:
-        sid = auto_probe(venue, eid)
+        sid = reconsider(venue, only=eid)
         if sid:
             out["probe_strategy_id"] = sid
     return out
@@ -442,9 +483,9 @@ def probe_blocker(e: dict, operator: bool = False) -> str | None:
     if not p["enabled"]:
         return "probes are switched off"
     t = db.loads(e["test"], {}) or {}
-    if t.get("total_return") is None or t["total_return"] <= p["min_test_return"]:
-        return f"sealed-test return {t.get('total_return') or 0:+.2%} is not above {p['min_test_return']:+.2%}"
-    if (t.get("n_trades") or 0) < settings.get("gates")["min_test_trades"]:
+    if t.get("total_return") is None or t["total_return"] <= max(0., p["min_test_return"]):
+        return f"sealed-test return {t.get('total_return') or 0:+.2%} is not above {max(0., p['min_test_return']):+.2%}"
+    if (t.get("n_trades") or 0) < p["min_test_trades"]:
         return "too few test trades"
     active = db.q1("SELECT COUNT(*) n FROM strategies WHERE probe=1 AND status IN ('active','incubating')")["n"]
     if active >= p["max_active"]:
@@ -465,7 +506,7 @@ def ranked_candidates(since: float) -> list[dict]:
     then passed but not allocated, then probe-eligible, then the rest; ties by test return.
     The API pipeline, the UI verdict and the worker status all read this one order."""
     out = []
-    lifetime = lifetime_reuse_counts()
+    lifetime = lifetime_reuse_counts([r["id"] for r in db.q("SELECT id FROM experiments WHERE created_at>=?", (since,))])
     for r in db.q("SELECT e.*, h.title FROM experiments e JOIN hypotheses h ON h.id=e.hypothesis_id "
                   "WHERE e.created_at>=? ORDER BY e.id DESC", (since,)):
         e = dict(r)
@@ -475,7 +516,18 @@ def ranked_candidates(since: float) -> list[dict]:
         g = db.loads(e["gates"], {}) or {}
         live = db.q1("SELECT 1 FROM strategies WHERE experiment_id=? AND probe=0 AND status IN ('active','incubating')", (e["id"],))
         leakage = db.loads(e["leakage"], {}) or {}
-        out.append({"id": e["id"], "title": e["title"], "venue": e["venue"], "status": e["status"],
+        strategy = db.q1("SELECT expectations,allocation,status FROM strategies WHERE experiment_id=? ORDER BY id DESC", (e["id"],))
+        cached = db.q1("SELECT report FROM probe_reports WHERE experiment_id=?", (e["id"],))
+        report = (db.loads(strategy["expectations"]) or {}).get("deployment") if strategy else (
+            db.loads(cached["report"]) if cached else None)
+        blocker = probe_blocker(e)
+        if not blocker and report:
+            blocker = report.get("reason") or None
+            if not blocker and (report.get("metrics") or {}).get("total_return", 0) <= 0:
+                blocker = "nonpositive return at probe size"
+        out.append({"deployment": report, "waiting": bool(strategy and strategy["status"] == "incubating"),
+                    "execution_version": (leakage.get("execution_timing") or {}).get("version", "legacy"),
+                    "id": e["id"], "title": e["title"], "venue": e["venue"], "status": e["status"],
                     "test_return": t["total_return"], "sharpe": t.get("sharpe"), "trades": t.get("n_trades"),
                     "holdout_reuse_count": leakage.get("holdout_reuse_count"),
                     "holdout_reuse_lifetime": lifetime.get(e["id"]),
@@ -483,10 +535,38 @@ def ranked_candidates(since: float) -> list[dict]:
                     "failed": g.get("failed") or [], "n_checks": len(g.get("checks") or []) or 9,
                     "passed": e["status"] == "passed", "allocated": bool(live),
                     "bar_size_mismatch": bar_size_mismatch(e),
-                    "probe_blocker": probe_blocker(e), "operator_blocker": probe_blocker(e, operator=True)})
+                    "probe_blocker": blocker, "operator_blocker": probe_blocker(e, operator=True)})
     out.sort(key=lambda c: (c["bar_size_mismatch"] is not None, not (c["passed"] and not c["allocated"]),
                             c["probe_blocker"] is not None, -c["test_return"]))
     return out
+
+
+def reconsider(venue: str, only: int | None = None) -> int | None:
+    """Review recent unallocated ideas on the research thread, one panel at a time."""
+    from ..research import deployment
+    from ..trading.live import allocation_room
+    lim = settings.get("risk")
+    equity = ledger.equity_breakdown()["equity"]
+    size = min(settings.get("probe")["allocation_pct"] * equity, lim["max_strategy_pct"] * equity,
+               allocation_room(equity))
+    if size < lim["min_order_usd"]:
+        return None
+    eligible = []
+    for row in db.q("SELECT e.*,p.report FROM experiments e LEFT JOIN probe_reports p ON e.id=p.experiment_id "
+                    "WHERE e.venue=? AND e.kind='dsl' AND e.status='failed' AND e.created_at>=?",
+                    (venue, clock.now() - 7 * 86400)):
+        e = dict(row)
+        if (only is not None and e["id"] != only) or probe_blocker(e):
+            continue
+        spec = dict(db.loads(e["spec"]), fixed_params=db.loads(e["chosen_params"]))
+        report = deployment.evaluate(spec, {"windows": db.loads(e["windows"]),
+                                             "deployment": db.loads(e["report"])}, size, equity)
+        db.ex("INSERT OR REPLACE INTO probe_reports VALUES(?,?,?)", (e["id"], clock.now(), db.dumps(report)))
+        if report["feasible"] and report["metrics"]["total_return"] > 0:
+            eligible.append((report["metrics"]["total_return"], db.loads(e["test"])["total_return"], e["id"]))
+    if eligible:
+        return auto_probe(venue, max(eligible)[2])
+    return None
 
 
 def auto_probe(venue: str, eid: int) -> int | None:
@@ -665,6 +745,11 @@ def create_strategy(hid, eid, prop, spec, res, dec, author, call_id, probe: bool
     fixed = dict(spec, fixed_params=res["chosen_params"], dsl_version=spec.get("dsl_version", DSL_VERSION))
     expectations = {"test": t, "validation": res["validation"], "windows": res["windows"],
                     "bars_per_year": None, "chosen_params": res["chosen_params"]}
+    from ..research import deployment
+    report = expectations["deployment"] = deployment.evaluate(fixed, expectations, start_alloc, eq)
+    blocked = start_alloc > 0 and report["feasible"] is False
+    if blocked:
+        start_alloc = 0.
     inval = normalize_invalidation(dec.get("invalidation"))  # the review compares a fraction: store one
     limit_note = ""
     if not inval.get("max_live_drawdown_pct"):
@@ -683,12 +768,17 @@ def create_strategy(hid, eid, prop, spec, res, dec, author, call_id, probe: bool
                  dec.get("exit_plan") or "", db.dumps(expectations), db.dumps(inval), now, now, int(probe)))
     from ..marketdata import freshness
     db.ex("UPDATE strategies SET last_signal_bar=? WHERE id=?", (freshness.expected_last_bar(spec["venue"], now), sid))
+    from ..trading import forward
+    forward.start(sid)
     note = ""
     if approved < req_pct * eq - 1:
         note = f" Requested {req_pct:.1%} of equity; operator limits capped approval at ${approved:,.0f}."
     full = approved * frac
     kind = "probe" if probe else "strategy"
-    if start_alloc <= 0:
+    if blocked:
+        title = f"{kind.capitalize()} waiting for executable size: {spec['name']} v{v}"
+        start = f"Deployment replay at ${report['capital']:,.0f}: {report['reason']}. No capital assigned."
+    elif start_alloc <= 0:
         title = f"{kind.capitalize()} approved, waiting for room: {spec['name']} v{v}"
         start = (f"No room under the total-allocation limit ({lim['max_total_allocation_pct']:.0%} of equity), so it "
                  "starts trading automatically when other strategies free up capital.")

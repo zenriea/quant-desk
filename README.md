@@ -118,13 +118,13 @@ Observe ─► Investigate ─► Test ─► Challenge ─► Decide ─► Tra
   `research.deflation_window_days` (default 7) whose test windows overlap this one; counting every
   experiment ever run would raise the bar without limit, to a Sharpe of 3-4 after ~100 trials).
 * **Decide**: the gates in `research/gates.py` (operator-set thresholds) decide admission. When
-  every gate passes, the idea is always allocated paper capital; the analyst only sets the size
-  (at least 5 % of equity), and a dissenting second model halves it instead of blocking it.
+  every gate passes, the analyst sizes the approval (at least 5 % of equity under default
+  limits). Trading waits for room and a feasible historical replay at the funded size.
   **Default exploratory gates admit paper experiments; they do not establish a statistically
   validated edge.** Select strict gates in Limits & system for more selective screening. Allocations
   are capped by operator limits. New strategies start at an **incubation** size (50 % of approval).
-* **Probe**: an idea that missed a gate but made money on its sealed test (net of costs, enough
-  trades) starts a small, clearly-labelled **probe**: 3 % of equity, at most 3 at once and one per
+* **Probe**: an idea that missed a gate can enter a **probe** after five closed test trades
+  and positive net returns at both the research and deployment sizes. Defaults are 3 % of equity, at most 3 at once and one per
   venue per day, retired automatically after 14 days. The operator can also start a probe from any
   finished experiment (Pipeline card or the experiment drawer). Probes exist to collect a forward
   paper record; they are not evidence of an edge. All probe settings are under Limits & system.
@@ -323,11 +323,10 @@ A sustained, timestamped forward-paper record is still required.
   high-water mark sampled at account snapshots and reviews. For positive sleeve equity,
   allocation changes rescale the peak so adding or removing capital alone is not a drawdown.
   Existing desks start from current allocation and observed equity; earlier peaks are not
-  reconstructed. The separate cumulative sleeve return still uses current allocation.
+  reconstructed. New capital flows issue or redeem units at the current value per unit.
 * **AI spending is an estimated cap, not a billing guarantee.** Pre-call checks use token
-  estimates, configured prices and recorded completed calls. Concurrent worker/API calls do
-  not reserve budget against each other; uncertain provider usage, retries and fallback
-  models can make actual charges exceed the estimate. Set a provider-side spending limit too.
+  estimates, configured prices and recorded calls. Concurrent requests reserve estimated
+  spend until usage is recorded. Provider usage and retries can exceed the estimate. Set a provider-side spending limit too.
 * **Liquidity estimates.** Backtests and paper execution share a causal 20-trading-day ADV/daily-volatility
   estimator, with partial windows allowed after 10 valid observations. Future or unfinished bars
   are excluded. Earlier backtests used a one-day estimator; rerun experiments rather than rewriting
@@ -450,10 +449,10 @@ strategies in the DSL. Use the dedicated Compose sandbox for model-written Pytho
 
 ### 3b. Railway (no server to manage)
 
+See the [upgrade, backup and rollback checklist](docs/RAILWAY.md) and [implementation decisions](docs/DECISIONS.md).
+
 The repo includes `railway.json`, which builds the Dockerfile and starts `python -m quantdesk.run_all`:
-web UI and worker in **one** container, with the worker restarted automatically if it crashes. It uses
-about 200 MB of memory, so the 1 GB trial or Hobby plan is plenty. The single-container image
-defaults to DSL strategies because it lacks a dedicated sandbox. Existing Python strategies there
+web UI and worker in **one** container, with the worker restarted automatically if it crashes. Monitor peak memory during backfills, research and backups. Railway enforces DSL-only strategies. Existing Python strategies there
 are retired on their next bar and their holdings are sold.
 
 1. **New Project → Deploy from GitHub repo**, authorize GitHub, pick `zenriea/quant-desk` (`main`).
@@ -465,12 +464,12 @@ are retired on their next bar and their holdings are sold.
    RAILWAY_RUN_UID=0
    ALPACA_API_KEY_ID=<your Alpaca key ID>
    ALPACA_API_SECRET_KEY=<your Alpaca secret>
-   QD_LLM_PROVIDER=gemini
-   QD_LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
-   QD_LLM_API_KEY=<your Gemini key>
-   QD_LLM_MODEL=gemini-3.5-flash
-   QD_LLM_PRICE_IN=0.5
-   QD_LLM_PRICE_OUT=3
+   QD_LLM_PROVIDER=anthropic
+   ANTHROPIC_API_KEY=<your Anthropic key>
+   QD_LLM_MODEL=<your existing Haiku model ID>
+   QD_LLM_PRIMARY_ONLY=1
+   QD_LLM_FALLBACKS=0
+   QD_SANDBOX_MODE=disabled
    ```
    `RAILWAY_RUN_UID=0` lets the app write to the volume.
 3. **Add a volume** to the service (right-click the service, or the command palette → *Add Volume*)

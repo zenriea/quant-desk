@@ -45,6 +45,9 @@ def main() -> None:
     cfg = load_config(reload=True)
     cfg.check_api_bind()
     _check_data_dir()
+    from . import db
+    db.init(cfg.db_path)
+    db.close_thread_connection()
 
     stopping = threading.Event()
     child: dict = {"p": None}

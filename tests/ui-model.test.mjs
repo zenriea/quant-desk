@@ -393,3 +393,9 @@ test("a missing benchmark price where the account was invested suppresses the ma
   const stocks = equityComparison(rows.map((r) => ({ ...r, crypto_gross: 0 })), null);
   assert.ok(Math.abs(stocks.matched) < 1e-12 && stocks.matchedDifference != null);
 });
+
+test("operator can tune probe and validated admission separately", async () => {
+  const { LIMIT_FIELDS } = await import("../web/ui-model.mjs");
+  for (const g of ["probe", "gates"]) assert.ok(LIMIT_FIELDS.some(f => f.g === g && f.k === "min_test_trades"));
+  assert.ok(LIMIT_FIELDS.some(f => f.g === "gates" && f.k === "require_concentration"));
+});

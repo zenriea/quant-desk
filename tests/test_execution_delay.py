@@ -137,7 +137,7 @@ def test_experiment_runs_at_venue_timing_and_stresses_one_more_bar(env, monkeypa
     assert {u for u, _ in calls} == {usable_after}
     assert [d for _, d in calls].count(1) == 2            # validation and test +1-bar stress only
     assert res["execution_timing"] == frozen["execution_timing"]
-    assert res["execution_timing"]["version"] == 2 and res["execution_timing"]["usable_after_close_seconds"] == usable_after
+    assert res["execution_timing"]["version"] == 3 and res["execution_timing"]["usable_after_close_seconds"] == usable_after
     assert "execution_delay_bars" not in res
 
 
@@ -149,7 +149,7 @@ def test_new_experiments_store_their_fill_rule_and_old_records_are_untouched(env
     research_cycle("NASDAQ")
     e = db.q1("SELECT id, test, leakage FROM experiments")
     leak = db.loads(e["leakage"])
-    assert leak["execution_timing"]["version"] == 2 and leak["execution_timing"]["usable_after_close_seconds"] == 960
+    assert leak["execution_timing"]["version"] == 3 and leak["execution_timing"]["usable_after_close_seconds"] == 960
     # An experiment from before the change has no timing record; re-judging leaves its results as they ran.
     del leak["execution_timing"]
     db.ex("UPDATE experiments SET leakage=? WHERE id=?", (db.dumps(leak), e["id"]))

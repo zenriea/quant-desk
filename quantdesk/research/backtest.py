@@ -6,12 +6,13 @@ opened with information from the bar it trades on.
 """
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..trading import costs as C
+from ..marketdata.freshness import published_cutoff
+from ..trading import costs as C, sizing, timing
+from ..config import DEFAULT_SETTINGS
 from ..trading.liquidity import estimates
 from ..venues import VENUES
 from . import metrics
@@ -33,13 +34,23 @@ class BTResult:
 
 def liquidity_arrays(panel: dict, venue: str, lookback: int | None = None):
     """Same 20-day estimator as paper execution, using bars strictly BEFORE t."""
-    adv, sig = estimates(panel["close"], panel["volume"], VENUES[venue].bars_per_day, lookback)
-    return adv[:-1], sig[:-1]
+    ts = np.asarray(panel["ts"])
+    cutoff = published_cutoff(venue, ts)
+    close, volume = panel["close"], panel["volume"]
+    adv = np.empty_like(close, dtype=float)
+    sigma = np.empty_like(adv)
+    # Paper execution reads each symbol's actual history, without panel gaps.
+    for j in range(close.shape[1]):
+        valid = np.isfinite(close[:, j]) & np.isfinite(volume[:, j])
+        end = np.searchsorted(ts[valid], cutoff, side="right")
+        a, s = estimates(close[valid, j], volume[valid, j], VENUES[venue].bars_per_day, lookback)
+        adv[:, j], sigma[:, j] = a[end], s[end]
+    return adv, sigma
 
 
 def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end: int,
         capital: float = 100_000.0, delay: int = 0, liquidity=None,
-        max_participation: float = 0.01, events: list | None = None, usable_after: int = 0) -> BTResult:
+        max_participation: float = 0.01, events: list | None = None, usable_after: int = 0, policy=None, execution=None, checkpoint=None) -> BTResult:
     """A signal on bar t is usable ``usable_after`` seconds after the bar closes (the venue's data delay;
     see ``freshness.signal_usable_after``) and fills at the first bar OPEN at or after that moment, which
     crosses session and weekend gaps. ``delay`` adds whole bars on top (the +1-bar stress test).
@@ -51,7 +62,8 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
     opn, cls = panel["open"], panel["close"]
     adv, sigma = liquidity if liquidity is not None else liquidity_arrays(panel, venue)
     half_spread = costs_cfg["backtest_half_spread_bps"]
-    whole = v.qty_decimals == 0
+    policy = policy or dict(minimum=1., order=capital, gross=capital, decimals=v.qty_decimals)
+    decimals = policy["decimals"]
     cols = [syms.index(s) for s in spec["universe"] if s in syms]
 
     states = [PosState() for _ in range(N)]
@@ -59,7 +71,7 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
     qty = np.zeros(N)
     cost_basis = np.zeros(N)       # total cash paid incl. fees, for trade PnL
     entry_info: dict[int, dict] = {}
-    pending: dict[int, list] = {}  # bar index -> [(col, action, reason, weight)]
+    pending: dict[int, list] = {}  # bar index -> [(col, action, reason, requested units)]
     trades: list[dict] = []
     equity = []
     exposure = []
@@ -69,7 +81,20 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
     sub = StepView(sig, cols)  # built once: slicing per bar made long histories quadratic
     ts_all = np.asarray(panel["ts"], dtype=np.int64)
     # First bar whose open is at or after bar t's close + data delay: the earliest open a signal can reach.
-    eligible = np.searchsorted(ts_all, ts_all + v.bar_seconds + int(usable_after), side="left")
+    eligible, due_times = timing.schedule(ts_all, venue, int(usable_after), execution or DEFAULT_SETTINGS["execution"])
+    pending_time = {}
+    targets = {}
+    last_equity = capital
+    if checkpoint:
+        if checkpoint["symbols"] != syms or checkpoint["last"] >= ts_all[start]:
+            raise ValueError("Shadow checkpoint does not precede this panel")
+        cash, last_equity = checkpoint["cash"], checkpoint["equity"]
+        states = [PosState(**s) for s in checkpoint["states"]]
+        qty, cost_basis, last_mark = (np.array(checkpoint[k], dtype=float) for k in ("qty","cost_basis","mark"))
+        entry_info = {int(k): val for k, val in checkpoint["entries"].items()}
+        for target, due_time, item in checkpoint["pending"]:
+            targets[item[0]], pending_time[item[0]] = target, due_time
+            pending.setdefault(max(start, int(np.searchsorted(ts_all, target))), []).append(item)
 
     for t in range(start, end):
         # 1) execute orders due at this bar's open
@@ -79,36 +104,37 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
                 pending.setdefault(t + 1, []).append((col, action, reason, w))
                 continue
             if action == "buy" and qty[col] == 0:
-                eq_prev = equity[-1] if equity else capital
-                notional = min(w * eq_prev, cash * 0.995)
+                # Quantity was fixed on the signal close. Resize down only at execution.
+                invested = (equity[-1] if equity else last_equity) - cash
+                room = min(capital, policy["gross"]) - invested
+                amount = min(w * px_ref, cash * .995, room, policy["order"])
                 if np.isfinite(adv[t, col]):
-                    notional = min(notional, max_participation * adv[t, col])  # same cap as the live simulator
-                if notional <= 1.0:
-                    states[col].in_position = False
+                    amount = min(amount, max_participation * adv[t, col])
+                q = min(w, sizing.units(amount, px_ref, decimals))
+                if q <= 0 or q * px_ref < policy["minimum"]:
+                    states[col].flat()
                     if events is not None:
-                        events.append({"t": t, "kind": "skip", "side": "buy", "col": col,
-                                       "reason": "no traded volume" if adv[t, col] == 0 else "order too small"})
+                        why = "no traded volume" if adv[t, col] == 0 else "below minimum" if q else "below one unit"
+                        events.append({"t": t, "kind": "skip", "side": "buy", "col": col, "reason": why})
                     continue
-                bps = half_spread + C.impact_bps(notional, adv[t, col], sigma[t, col], costs_cfg)
+                bps = half_spread + C.impact_bps(q * px_ref, adv[t, col], sigma[t, col], costs_cfg)
                 px = C.apply_slippage("buy", px_ref, bps)
-                q = notional / px
-                if whole:
-                    q = math.floor(q)
-                if q <= 0:
-                    states[col].in_position = False
-                    continue
                 fee = C.fees(venue, "buy", q, px, costs_cfg)
-                if q * px + fee > cash:
-                    q = math.floor((cash - fee) / px) if whole else (cash - fee) / px
-                    if q <= 0:
-                        states[col].in_position = False
+                cap = min(cash * .995, room, policy["order"])
+                if q * px + fee > cap:
+                    q = sizing.units(cap, px + fee / q, decimals)
+                    if q <= 0 or q * px < policy["minimum"]:
+                        states[col].flat()
+                        if events is not None:
+                            events.append({"t": t, "kind": "skip", "side": "buy", "col": col, "reason": "cash"})
                         continue
+                    fee = C.fees(venue, "buy", q, px, costs_cfg)
                 cash -= q * px + fee
                 qty[col] = q
                 cost_basis[col] = q * px + fee
                 fees_paid += fee
                 slip_paid += q * (px - px_ref)
-                states[col].entry_price = px
+                states[col].filled(px, t)
                 entry_info[col] = {"symbol": syms[col], "entry_ts": int(panel["ts"][t]), "entry_px": px,
                                    "qty": q, "entry_bar": t}
                 if events is not None:
@@ -119,7 +145,7 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
                     # Same cap as the live simulator; live reconciles the remainder on the next bar.
                     pending.setdefault(t + 1, []).append((col, action, reason, w))
                     q = max_participation * adv[t, col] / px_ref
-                    q = math.floor(q) if whole else q
+                    q = sizing.units(q, 1, decimals)
                     if q <= 0:
                         continue
                 notional = q * px_ref
@@ -146,6 +172,7 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
                 trades.append({**info, "exit_ts": int(panel["ts"][t]), "exit_px": px, "reason": reason,
                                "pnl": float(pnl), "return": float(pnl / basis) if basis else 0.0,
                                "bars": t - info.get("entry_bar", t)})
+                states[col].flat()
                 qty[col] = 0
                 cost_basis[col] = 0
         # 2) mark to market at the close
@@ -157,20 +184,34 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
         equity.append(eq)
         exposure.append(pos_val / eq if eq > 0 else 0.0)
         # 3) decide at the close; act at t+1+delay
-        if t >= end - 1:
+        if t >= end - 1 and checkpoint is None:
             break
         sub_states = [states[c] for c in cols]
         res = step(spec, sub_states, t, sub, cls[t, cols])
+        for k in res.cancel:
+            col = cols[k]
+            # A later close published after the scheduled fill cannot undo it.
+            if pending_time.get(col, float("inf")) < ts_all[t] + v.bar_seconds + usable_after:
+                states[col].pending = "buy"
+                continue
+            for key in pending:
+                pending[key] = [order for order in pending[key] if order[0] != col]
+            if events is not None:
+                events.append({"t": t, "kind": "skip", "side": "buy", "col": col, "reason": "entry invalidated"})
         due = int(eligible[t]) + delay
         if events is not None:
             for k, reason in res.exit:
                 events.append({"t": t, "kind": "signal", "side": "sell", "col": cols[k], "reason": reason,
-                               "executes": due < end})
+                               "executes": due < end, "eligible_at": float(due_times[t])})
             for k in res.enter:
                 events.append({"t": t, "kind": "signal", "side": "buy", "col": cols[k], "reason": "entry",
-                               "executes": due < end})
-        if due >= end:
+                               "executes": due < end, "eligible_at": float(due_times[t])})
+        if due >= end and checkpoint is None:
             continue
+        if checkpoint is not None and (res.enter or res.exit):
+            target, due_time = timing.live(venue, int(ts_all[t]), 0, execution or DEFAULT_SETTINGS["execution"])
+            for k in res.enter + [k for k, _ in res.exit]:
+                targets[cols[k]], pending_time[cols[k]] = target, due_time
         for k, reason in res.exit:
             col = cols[k]
             pending.setdefault(due, []).append((col, "sell", reason, 0.0))
@@ -178,12 +219,20 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
             col = cols[k]
             w = entry_weight(spec, sig.vol[t, col])
             if w <= 0:
-                states[col].in_position = False
+                states[col].flat()
                 if events is not None:
                     events.append({"t": t, "kind": "skip", "side": "buy", "col": col, "reason": "zero target weight"})
                 continue
-            pending.setdefault(due, []).append((col, "buy", "entry", w))
+            if checkpoint is None:
+                pending_time[col] = due_times[t] if not delay else ts_all[due]
+            requested = sizing.units(w * eq, cls[t, col], decimals)
+            pending.setdefault(due, []).append((col, "buy", "entry", requested))
 
+    if checkpoint is not None and equity:
+        checkpoint.update(last=int(ts_all[end-1]), symbols=syms, cash=cash, equity=equity[-1],
+                          states=[vars(s) for s in states], qty=qty.tolist(), mark=last_mark.tolist(),
+                          cost_basis=cost_basis.tolist(), entries=entry_info,
+                          pending=[[targets[o[0]], pending_time[o[0]], o] for orders in pending.values() for o in orders])
     eq_arr = np.array(equity)
     m = metrics.perf(eq_arr, v.periods_per_year)
     m.update(metrics.trade_stats(trades))

@@ -32,6 +32,12 @@ class CoinbaseProvider(Provider):
     name = "coinbase"
     venue = "CRYPTO"
 
+    def history_page(self, symbol, timeframe, start, end, token):
+        cursor = int(token or start)
+        high = min(end, cursor + GRAN[timeframe]*299)
+        bars = self.fetch_bars([symbol], timeframe, cursor, high)
+        return bars[symbol], str(high) if high < end else None
+
     def fetch_bars(self, symbols, timeframe, start, end):
         g = GRAN[timeframe]
         out: dict[str, list[Bar]] = {}

@@ -29,7 +29,7 @@ class LockHeld(RuntimeError):
     pass
 
 
-def acquire_lock(holder: str) -> float | None:
+def acquire_lock(holder: str, *, bind=False) -> float | None:
     """Take the single-worker lock. Returns the previous holder's last heartbeat (for
     downtime reporting) or None on first start. Raises LockHeld if another live worker owns it."""
     now = clock.now()
@@ -38,15 +38,23 @@ def acquire_lock(holder: str) -> float | None:
         if r and r["holder"] != holder and now - r["heartbeat_at"] < LOCK_STALE:
             raise LockHeld(f"worker {r['holder']} is alive (heartbeat {now - r['heartbeat_at']:.0f}s ago)")
         prev = r["heartbeat_at"] if r else None
-        db.ex("INSERT INTO worker_lock(id, holder, heartbeat_at, started_at) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE "
-              "SET holder=excluded.holder, heartbeat_at=excluded.heartbeat_at, started_at=excluded.started_at",
+        db.ex("INSERT INTO worker_lock(id, holder, heartbeat_at, started_at,generation) VALUES(1,?,?,?,1) ON CONFLICT(id) DO UPDATE "
+              "SET holder=excluded.holder, heartbeat_at=excluded.heartbeat_at, started_at=excluded.started_at, generation=generation+1",
               (holder, now, now))
+        generation = db.q1("SELECT generation FROM worker_lock WHERE id=1")["generation"]
+    if bind:
+        db.worker_identity = (holder, generation)
+        db.check_owner()
     return prev
 
 
 def heartbeat(holder: str) -> bool:
-    n = db.connect().execute("UPDATE worker_lock SET heartbeat_at=? WHERE id=1 AND holder=?", (clock.now(), holder)).rowcount
-    return n == 1
+    try:
+        with db.tx() as conn:
+            return conn.execute("UPDATE worker_lock SET heartbeat_at=? WHERE id=1 AND holder=?",
+                                (clock.now(), holder)).rowcount == 1
+    except db.OwnershipLost:
+        return False
 
 
 DIVIDEND_CHECK_SEC = 6 * 3600  # announced dividends change rarely; credits land on the ex-date
@@ -62,9 +70,12 @@ def run_job(name: str, fn, *args):
     db.ex("INSERT INTO jobs(name, last_started_at, last_status, run_count) VALUES(?,?,'running',1) ON CONFLICT(name) DO UPDATE SET "
           "last_started_at=excluded.last_started_at, last_status='running', run_count=jobs.run_count+1", (name, now))
     try:
+        db.check_owner()
         out = fn(*args)
         db.ex("UPDATE jobs SET last_finished_at=?, last_status='ok', last_error=NULL WHERE name=?", (clock.now(), name))
         return out
+    except db.OwnershipLost:
+        raise
     except Exception as e:
         log.error("job %s failed: %s", name, traceback.format_exc())
         db.ex("UPDATE jobs SET last_finished_at=?, last_status='error', last_error=? WHERE name=?",
@@ -173,7 +184,12 @@ def market_symbols() -> dict[str, list[str]]:
         "SELECT DISTINCT symbol FROM orders WHERE status IN ('intent','submitted','partially_filled')"))
     for s in db.q("SELECT spec FROM strategies WHERE status IN ('active','incubating')"):
         symbols.update(db.loads(s["spec"], {}).get("universe", []))
-    return {v: sorted(s for s in symbols if venues.venue_of(s) == v) for v in venues.VENUES}
+    priority = {p["symbol"] for p in ledger.sleeve_positions()}
+    priority.update(o["symbol"] for o in db.q("SELECT DISTINCT symbol FROM orders WHERE status IN ('intent','submitted','partially_filled')"))
+    for row in db.q("SELECT DISTINCT frozen FROM shadow_books"):
+        symbols.update(db.loads(row["frozen"])["symbols"])
+    return {v: sorted((s for s in symbols if venues.venue_of(s) == v), key=lambda s: (s not in priority,s))
+            for v in venues.VENUES}
 
 
 def market_tick() -> None:
@@ -238,6 +254,8 @@ def signals_tick() -> None:
     from .agent.research_loop import expire_probes
     now = clock.now()
     expire_probes()
+    from .trading import corporate
+    corporate.expire_holds()
     live.reconcile_flattening()
     live.activate_waiting()
     for s in db.q("SELECT * FROM strategies WHERE status='active'"):
@@ -294,6 +312,15 @@ class AnalystThread(threading.Thread):
                 run_job("rejudge", lambda: research_loop.rejudge_experiment(int(rejudge)))
             finally:
                 self.busy = False
+        from . import offsite
+        if offsite.configured() and offsite.due(now) and job_due("offsite_backup", 3600):
+            run_job("offsite_backup", offsite.run)
+        if job_due("retention", 3600):
+            run_job("retention", db.compact_equity)
+        from .trading import shadow
+        for market in ("NASDAQ", "CRYPTO"):
+            if job_due(f"shadow:{market}", 300):
+                run_job(f"shadow:{market}", shadow.update, market)
         # research: each venue on its own clock
         requested = db.get_meta("research_requested") or ""
         if settings.get("agent").get("paused") and not requested:
@@ -389,7 +416,10 @@ def run_research(venue: str) -> dict | None:
 
     def cycle():
         try:
-            return research_loop.research_cycle(venue)
+            result = research_loop.research_cycle(venue)
+            if not result.get("probe_strategy_id"):
+                research_loop.reconsider(venue)
+            return result
         except Exception as e:
             research_loop.record_unexpected_failure(venue, e)
             raise
@@ -470,7 +500,7 @@ def main() -> None:
     holder = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
     while True:
         try:
-            prev = acquire_lock(holder)
+            prev = acquire_lock(holder, bind=True)
             break
         except LockHeld as e:
             log.warning("%s; waiting", e)
@@ -512,6 +542,7 @@ def main() -> None:
         sch = settings.get("schedule")
         if time.time() - last_tick >= sch["quote_poll_sec"]:
             last_tick = time.time()
+            db.check_owner()
             run_job("market_tick", market_tick)
             run_job("bars_tick", bars_tick)
             run_job("signals_tick", signals_tick)
@@ -520,7 +551,8 @@ def main() -> None:
             ready.set()
         stop.wait(2)
     analyst.join(timeout=30)
-    db.ex("UPDATE worker_lock SET heartbeat_at=? WHERE id=1 AND holder=?", (clock.now() - LOCK_STALE, holder))
+    if not lost.is_set():
+        db.ex("UPDATE worker_lock SET heartbeat_at=? WHERE id=1 AND holder=?", (clock.now() - LOCK_STALE, holder))
     log.info("worker stopped")
 
 

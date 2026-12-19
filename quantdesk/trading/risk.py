@@ -11,6 +11,7 @@ import math
 from dataclasses import dataclass, field
 
 from .. import clock, db, settings, venues
+from . import sizing
 from ..marketdata import store
 from ..venues import qty_decimals, venue_of
 from . import ledger
@@ -160,8 +161,7 @@ def evaluate(req: OrderRequest, s: Snapshot, lim: dict, *, check_order_rate: boo
     if allowed < lim["min_order_usd"]:
         binding = min(caps, key=caps.get)
         return reject(f"no room under {binding} (room ${max(caps[binding], 0):,.2f})")
-    new_qty = allowed / px
-    new_qty = math.floor(new_qty * 10 ** decimals) / 10 ** decimals
+    new_qty = sizing.units(allowed, px, decimals)
     if new_qty <= 0 or new_qty * px < lim["min_order_usd"]:
         return reject("resized order below minimum size")
     resized = new_qty < qty - 1e-12
@@ -175,8 +175,9 @@ def evaluate(req: OrderRequest, s: Snapshot, lim: dict, *, check_order_rate: boo
 
 # ------------------------------------------------------------------ state gathering
 def peak_and_day_start(now: float, equity: float) -> tuple[float, float]:
-    r = db.q1("SELECT MAX(peak_equity) p FROM equity_snapshots")
-    peak = max(float(r["p"]) if r and r["p"] else equity, equity)
+    since = float(db.get_meta("risk_peak_since") or 0)
+    r = db.q1("SELECT MAX(peak_equity) p FROM equity_snapshots WHERE ts>=?", (since,))
+    peak = max(float(r["p"] or 0), float(db.get_meta("risk_peak_base") or 0), equity)
     day0 = now - (now % 86400)
     d = db.q1("SELECT equity FROM equity_snapshots WHERE ts < ? ORDER BY ts DESC LIMIT 1", (day0,))
     if d is None:
@@ -257,6 +258,8 @@ def monitor() -> list[dict]:
     events = []
     now = clock.now()
     eb = ledger.equity_breakdown()
+    if eb["unpriced"]:
+        return []
     lim = settings.get("risk")
     peak, day0 = peak_and_day_start(now, eb["equity"])
     dd = (peak - eb["equity"]) / peak if peak else 0

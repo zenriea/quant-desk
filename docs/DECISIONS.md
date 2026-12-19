@@ -1,0 +1,114 @@
+
+## H1 — Make position state follow fills
+
+The shared signal state distinguishes pending buys and sells from holdings. Stop and time rules use the actual fill. An explicit exit or rank loss invalidates a pending entry. A transient entry condition need not stay true. The synthetic stop and overnight regressions both failed before this change.
+
+Full synthetic suite — 445 passed, 2 skipped, 5 warnings in 57.88s
+
+## H2 — Cancel invalidated pending entries atomically
+
+Cancel pending buys inside the signal transaction and check strategy intent again before execution. Partial exits retain a durable sell intent. Startup takes a writer lock before schema changes. Version 2 reconstructs pending sides and actual holdings from orders and positions. The overnight reproduction and original schema fixture failed before the fix. Tests also exercise an interrupted upgrade and concurrent initialization.
+
+Full synthetic suite — 448 passed, 2 skipped, 5 warnings in 58.24s
+
+## H3 — Exclude unpublished bars from liquidity and sizing
+
+ADV and volatility end at the latest published bar for each symbol. At the tenth stock bar open only eight observations are available. The parity test now explicitly expects unknown liquidity there. The unpublished-volume mutation changed fills before the fix.
+
+Full synthetic suite — 449 passed, 2 skipped, 5 warnings in 58.63s
+
+## H4 — Protect account valuations and drawdown peaks
+
+Use session quotes, fresh trades, published bars and cached trusted prices in that order. A stale bar remains a degraded mark. Unpriced holdings block new exposure as a last resort. Omit incomplete and degraded snapshots from peak updates. An operator can start a new risk peak after a confirmed error while preserving the historical peak and separate halt. Invalid quotes inflated equity in the original off-hours tests.
+
+Full synthetic suite — 456 passed, 2 skipped, 5 warnings in 61.76s (0:01:01)
+
+## H5 — Separate historical screening from forward evidence
+
+The regression exposed holdout decisions leaking into proposal memory and missing prospective evidence. Only training and validation summaries enter proposal memory. Freeze strategy terms, costs and opening PnL for forward sampling at activation, or first observation for an existing strategy. Keep historical evidence separate.
+
+Full synthetic suite — 458 passed, 2 skipped, 5 warnings in 57.21s
+
+## H6 — Replay frozen strategies at their deployable allocation
+
+The new tests initially funded both an unaffordable share and an order below the minimum. Size in units at the signal close, then apply cash, static account caps, venue precision and participation at execution. Store the replay in expectations and recheck waiting approvals as room changes. Incomplete historical windows wait for data. Existing running sleeves keep their allocation. Seed synthetic bars for older fixtures that asserted activation without historical data. The simulation uses isolated capital. Other strategies’ future pending orders and live quote changes remain unknown.
+
+Full synthetic suite — 461 passed, 2 skipped, 5 warnings in 65.29s (0:01:05)
+
+## M1 — Separate probe admission and report sole gate blockers
+
+Automatic probes need five closed test trades and positive returns at both research and deployment size. Retain operator overrides and quotas. Retry the last seven days of unallocated failures after research, ranking by deployment return. Probes collect evidence with no automatic promotion. Validated admission requires positive net return. Top-five concentration divides by net closed profit and can exceed one. Keep it required by default and let the operator switch it off independently. Pipeline counts show overlapping failures separately from single blockers. The original five-trade, concentration, reconsideration and diagnostics regressions all failed.
+
+Full synthetic suite — 466 passed, 2 skipped, 5 warnings in 64.81s (0:01:04)
+
+## M2 — Schedule paper and historical signals on the same execution clock
+
+Version 3 uses the first bar boundary reachable after publication, session opening buffer and order latency. Model prices use the open of the eligible bar as a proxy because historical intrabar quotes are unavailable. Live quotes must still arrive after eligibility and submission. Preserve unscheduled manual and risk exits. Record model open, eligibility and actual fills separately. Existing experiments retain their timing. Reproduced intraday early orders, missing overnight clock evidence and retroactive cancellation before fixing them.
+
+Full synthetic suite — 470 passed, 2 skipped, 5 warnings in 61.98s (0:01:01)
+
+## M3 — Keep independent exits available through market data gaps
+
+Skip symbols without a close, suspend cross-sectional decisions on incomplete ranks and mask rules that depend on an absent benchmark. Available symbols can still exit on their own rules. All three regressions failed originally, including a spurious rank rotation.
+
+Full synthetic suite — 473 passed, 2 skipped, 5 warnings in 63.78s (0:01:03)
+
+## M4 — Unitize sleeve returns and count completed positions
+
+The regression doubled a 5% return after an allocation cut and counted a partial sale as a completed trade. Issue or redeem units at the pre-flow value, preserve drawdown and count flat-to-flat cycles transactionally. Version 5 rebuilds past closes from fills and splits. Prior allocations without flow records use the current allocation as the starting unit count.
+
+Full synthetic suite — 477 passed, 2 skipped, 5 warnings in 63.12s (0:01:03)
+
+## M5 — Reconcile splits and value benchmarks with distributions
+
+The regressions missed a 0.1% adjustment, lost half the benchmark on a split and lacked an explicit split path. Reconcile forward and reverse announcements with history-derived splits. Hold the symbol for manual reconciliation on conflicts or late trades. Inspect corporate_actions, fills and adjusted bars before clearing basis_hold:<symbol> while stopped. Benchmarks keep distributions in cash and fold rate revisions at the ex-date. Provider tests used fixtures only.
+
+Full synthetic suite — 482 passed, 2 skipped, 5 warnings in 61.26s (0:01:01)
+
+## M6 — Track prospective membership and isolated forward controls
+
+Three independent $100,000 controls per venue share the execution engine with the paper desk. Freeze the initial universe, cost assumptions, optional speculative_symbols and benchmark. Store subsequent membership observations separately. Use 20 completed session/day closes for trend, and weekly top-five trailing momentum. Compare from each control's own inception. State resumes in bounded chunks and never records funded fills or research trials. An initial continuous-versus-resumed replay and isolation test failed before this change.
+
+Full synthetic suite — 484 passed, 2 skipped, 5 warnings in 58.75s
+
+## M7 — Preserve analyst revisions and limit hypothesis families
+
+Cap each linked family at two revisions including siblings, before backtesting. Preserve original judgement, lessons and revision text separately from the operator's probe and subsequent decisions. Generate future hints from validation only. The family counter and original decision lookup were missing in the regressions.
+
+Full synthetic suite — 486 passed, 2 skipped, 5 warnings in 59.06s
+
+## M8 — Resume bounded history downloads and repair overlapping bars
+
+Give holdings, pending orders and recent bars priority. Production providers checkpoint each page and cursor atomically, rotate across symbols and stage replacement data separately until complete. Resume Alpaca tokens and Coinbase 299-interval requests. The original overlap regression discarded a missing bar. The restart tests cover interrupted pages and atomic replacement.
+
+Full synthetic suite — 490 passed, 2 skipped, 5 warnings in 61.90s (0:01:01)
+
+## M9 — Bound observation memory and parameter search retention
+
+Resolve the safe blinding boundary with timestamp-only scans, then materialize just 1,800 stock or 9,600 crypto rows. Use causal full-window rolling extrema and retain one parameter signal panel. Original tests loaded the complete history and expanded windows. Synthetic SQLite observation benchmark, both full and blind calls combined, 77 × 26,208 equity bars took 1.97 s and 80.3 MiB peak process RSS. 33 × 105,120 crypto bars took 5.99 s and 106.5 MiB. These are isolated observation processes, excluding server and other workers.
+
+Full synthetic suite — 493 passed, 2 skipped, 5 warnings in 68.12s (0:01:08)
+
+## L1 — Compact old equity data and index holdout overlap counts
+
+Retain minute data for 30 days, hourly through one year and daily thereafter, preserving inception, bucket closes and risk peaks. Compact at most one week per tier per hourly run. Downsample charts inside SQLite. Report database and WAL sizes in state. Version 7 materializes historical venue overlap counts once and on first completion, independent of the seven-day deflation count. Both retention and overlap index tests failed before implementation.
+
+Full synthetic suite — 495 passed, 2 skipped, 5 warnings in 68.15s (0:01:08)
+
+## L2 — Fence stale workers at SQLite transaction boundaries
+
+Increment the ownership generation at each acquisition, even if holder names coincide. Bind only the standalone worker process and all its threads. Verify ownership after taking the SQLite writer lock and before commit. A delayed job loses write access on takeover while independent operator transactions remain available. The stale-worker regressions originally lacked generation binding.
+
+Full synthetic suite — 497 passed, 2 skipped, 5 warnings in 75.35s (0:01:15)
+
+## L3 — Enforce primary-only LLM routing and reserve in-flight budgets
+
+QD_LLM_PRIMARY_ONLY=1 disables server fallback, helper construction, override chains and second opinions. Railway defaults and the Docker image use primary-only routing. Railway ignores sandbox enablement and the image defaults to DSL only. The operator should explicitly select Anthropic and Haiku. An atomic estimated spend reservation covers in-flight paid requests, replaced with recorded usage on completion. The original provider, DSL and concurrent reservation tests failed.
+
+Full synthetic suite — 500 passed, 2 skipped, 5 warnings in 75.55s (0:01:15)
+
+## OPS1 — Verify encrypted off-platform backups and document Railway recovery
+
+Use rclone crypt with a dedicated S3-compatible bucket. Schedule at 03:00 UTC, retry hourly on failure, verify a full download against the integrity-checked compressed snapshot, then retain seven daily snapshots and four older weekly snapshots. Without credentials the scheduler stays disabled. Protect the independent password and allow space for temporary files. The initial backup tests failed without the new module. Local encrypted storage tests covered tampering, restore safety, retention and failures. The Limits UI test also exposed missing separate admission controls, now added. All 44 JavaScript tests passed. Local synthetic single-container entry-point smoke test returned HTTP 200 with a healthy worker and schema 8. See docs/RAILWAY.md for deployment and rollback. No Railway or remote bucket was accessed.
+
+Full synthetic suite — 505 passed, 2 skipped, 5 warnings in 64.11s (0:01:04)

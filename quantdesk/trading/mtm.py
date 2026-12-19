@@ -4,7 +4,7 @@ from __future__ import annotations
 from .. import clock, db, settings
 from ..config import load_config
 from ..marketdata import store
-from . import ledger
+from . import ledger, risk, forward
 
 
 def _bench_equity(symbol: str) -> float | None:
@@ -15,8 +15,10 @@ def _bench_equity(symbol: str) -> float | None:
         return None
     if start is None:
         db.set_meta(key, str(px))
+        db.set_meta(f"bench_since:{symbol}", str(clock.now()))
         start = px
-    return load_config().initial_capital * px / float(start)
+    from .corporate import benchmark_value
+    return load_config().initial_capital * benchmark_value(symbol, float(start), px)
 
 
 def snapshot() -> dict:
@@ -24,8 +26,9 @@ def snapshot() -> dict:
     ts = now - (now % 60)
     eb = ledger.equity_breakdown()
     b = settings.get("benchmarks")
-    prev = db.q1("SELECT MAX(peak_equity) p FROM equity_snapshots")
-    peak = max(eb["equity"], prev["p"] or 0) if prev else eb["equity"]
+    if eb["unpriced"] or eb["degraded"]:
+        return eb
+    peak, _ = risk.peak_and_day_start(now, eb["equity"])
     detail = {s: {"qty": v["qty"], "mark": v["mark"], "basis": v["basis"]} for s, v in eb["positions"].items()}
     db.ex("INSERT INTO equity_snapshots(ts, equity, cash, gross, crypto_gross, benchmark_equity, crypto_benchmark_equity, "
           "peak_equity, detail) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(ts) DO UPDATE SET equity=excluded.equity, "
@@ -35,5 +38,6 @@ def snapshot() -> dict:
           (ts, eb["equity"], eb["cash"], eb["gross"], eb["crypto_gross"], _bench_equity(b["account"]),
            _bench_equity(b["CRYPTO"]), peak, db.dumps(detail)))
     for sleeve in db.q("SELECT id, allocation FROM strategies WHERE status IN ('active','incubating')"):
+        forward.sample(sleeve["id"], sleeve["allocation"])
         ledger.mark_sleeve_peak(sleeve["id"], sleeve["allocation"])
     return eb

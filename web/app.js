@@ -551,6 +551,29 @@ function renderPipeline(s) {
   renderCheckin(s, v);
   $("#pipeline-body").innerHTML = `
     <div class="funnels">${funnel(`Research · last ${p.window_days} days`, research)}${funnel("Trading · now", trading, true)}</div>
+    <p class="muted">SQLite ${num((s.storage?.database_bytes || 0)/1048576,1)} MiB · WAL ${num((s.storage?.wal_bytes || 0)/1048576,1)} MiB
+      · Off-platform backups ${s.backups?.enabled ? esc(s.backups.result || "scheduled") : "disabled"}
+      ${s.backups?.last_verified ? " · last verified " + dt(s.backups.last_verified) : ""}</p>
+    <details><summary>Forward paper results and independent $100,000 controls</summary>
+      <p class="muted">Each series starts on its own date. Shadow controls use frozen membership and simulated fills. Excess compares the control with its venue benchmark.</p>
+      <ul>${(p.forward?.baselines || []).map(b => `<li><b>${esc(b.venue)} · ${esc(b.name)}</b> since ${dt(b.started)}
+        · ${b.bars} bars · ${pct(b.total_return)} · excess ${pct(b.excess)} · worst drawdown ${pct(b.drawdown)}
+        · exposure ${pct(b.exposure)} · fees and slippage ${money(b.fees+b.slippage)} · ${b.completed} closed trades
+        · ${b.symbols.length} symbols · ${(b.speculative || []).length} marked speculative</li>`).join("")}</ul>
+      <ul>${(p.forward?.sleeves || []).map(b => `<li><b>${b.probe ? "PROBE" : "Validated"} · ${esc(b.name)}</b> since ${dt(b.started_at)}
+        · ${b.unit_return == null ? "awaiting observations" : pct(b.unit_return)+" · "+money(b.pnl)}</li>`).join("")}</ul>
+    </details>
+    <details><summary>Admission and sole blockers by market · last 7 days</summary>
+      ${Object.entries(p.venues || {}).map(([venue, d]) => `<h3>${esc(venue)}</h3>
+        <p>${d.proposals} proposals · ${d.tested} tested · ${d.funded} funded · ${d.ordered} ordered · ${d.filled} filled · ${d.waiting} waiting</p>
+        <ul>${Object.entries(d.failures).map(([key,n]) => `<li>${esc(gateLabel(key))} · ${n} failures · ${d.sole_blockers[key] || 0} sole blockers</li>`).join("")}</ul>
+        <p>Probe blockers · ${Object.entries(d.probe_blockers).map(([k,n]) => esc(k)+" ("+n+")").join(" · ") || "none"}</p>`).join("")}
+      <p>Top five wins divided by net closed profit can exceed 100%. Concentration is informational for probes.</p>
+      ${p.candidates.map(c => `<p>#${c.id} · execution ${esc(String(c.execution_version || "legacy"))} · ${c.deployment ?
+        money(c.deployment.capital) + " replay · " + (c.deployment.reason ? esc(c.deployment.reason) :
+        c.deployment.entries + " entries · exposure " + pct(c.deployment.exposure) + " · net " + pct(c.deployment.metrics.total_return)) +
+        " · skips " + esc(JSON.stringify(c.deployment.skips || {})) : "size unchecked"}</p>`).join("")}
+    </details>
     <div class="pipeline-grid">
       <div><h3>Active paper probes</h3>
         ${activeProbes.length ? `<ul class="cands">${activeProbes.map((s) => `<li><div class="cand-main">
@@ -571,7 +594,7 @@ function renderPipeline(s) {
         ${p.gate_failures.length ? `<ul class="bars">${p.gate_failures.slice(0, 6).map((g) => `<li><span>${esc(gateLabel(g.gate))}</span>
           <span class="bar" aria-hidden="true"><i style="width:${(g.n / maxFail * 100).toFixed(0)}%"></i></span><span class="num">${g.n}<span class="sr-only"> experiments</span></span></li>`).join("")}</ul>`
           : `<p class="muted">No gate failures recorded.</p>`}
-        <p class="probe-rule">${probe.enabled ? `<b>Automatic probes on.</b> An idea with ${probe.min_test_return === 0 ? "a positive sealed-test return" : `a sealed-test return above ${pct(probe.min_test_return)}`} may get ${pct(probe.allocation_pct, 0, false)} of equity for up to ${probe.lifetime_days} days (max ${probe.max_active} at once, ${probe.per_venue_per_day} per market per day).`
+        <p class="probe-rule">${probe.enabled ? `<b>Automatic probes on.</b> An idea with at least ${probe.min_test_trades} closed trades and ${probe.min_test_return <= 0 ? "a positive sealed-test return" : `a sealed-test return above ${pct(probe.min_test_return)}`} may get ${pct(probe.allocation_pct, 0, false)} of equity for up to ${probe.lifetime_days} days (max ${probe.max_active} at once, ${probe.per_venue_per_day} per market per day).`
           : `<b>Automatic probes off.</b> Eligible experiments can still be started manually.`}${isOperator() ? ` <a href="#limits" data-nav="system">Change</a>` : ""}</p></div>
     </div>`;
 }
@@ -905,8 +928,9 @@ async function renderSystem(body, version) {
         <button class="btn" data-ctl="research_nasdaq">Run NASDAQ research now</button><button class="btn" data-ctl="research_crypto">Run crypto research now</button></div></div>
       <div><p class="muted control-label">Positions and halts</p><div class="button-row">
         <button class="btn danger" data-ctl="flatten_all">Flatten all positions…</button>
-        ${state.s.controls.drawdown_halt ? `<button class="btn" data-ctl="reset_drawdown_halt">Reset drawdown halt…</button>` : ""}
-        ${state.s.controls.system_halt ? `<button class="btn" data-ctl="clear_system_halt">Clear ledger halt…</button>` : ""}</div></div></div></div>
+        ${state.s.controls.drawdown_halt ? `<button class="btn" data-ctl="reset_drawdown_halt">Reset drawdown halt…</button><button class="btn" data-ctl="correct_invalid_peak">Correct invalid peak…</button>` : ""}
+        ${state.s.controls.system_halt ? `<button class="btn" data-ctl="clear_system_halt">Clear ledger halt…</button>` : ""}
+        ${state.s.controls.basis_holds?.length ? `<button class="btn" data-ctl="release_basis_holds">Release held symbols (${esc(state.s.controls.basis_holds.join(", "))})…</button>` : ""}</div></div></div></div>
     <div class="section"><h3>Integrity & isolation</h3><div class="secondary small-text">
       Ledger rebuilt from fills: <b class="${sys.integrity.ok ? "passed-text" : "err"}">${sys.integrity.ok ? "matches" : "MISMATCH"}</b> (cash ${money(sys.integrity.cash, 2)}).
       Research-code sandbox: ${esc(sys.sandbox.mode)}, env ${esc(sys.sandbox.env)}, network namespace ${sys.sandbox.network_namespace ? "yes" : "no"},
@@ -1057,7 +1081,9 @@ async function saveLimits(form) {
 const CONTROL_CONFIRM = {
   flatten_all: () => ({ title: "Close every position?", tone: "danger", confirm: "Flatten all",
     body: `<ul class="confirm-list"><li>Pauses new entries and cancels pending orders.</li><li>Sells ${state.s?.positions.length ?? 0} position${state.s?.positions.length === 1 ? "" : "s"} at the next usable quotes (NASDAQ orders wait for the session).</li><li>Exits keep retrying until flat.</li></ul>` }),
+  correct_invalid_peak: () => ({ title: "Replace an invalid peak?", confirm: "Use current equity", body: "<p>Only for a confirmed pricing error. This starts a new risk peak at current equity and preserves the historical record. The halt stays active.</p>" }),
   reset_drawdown_halt: () => ({ title: "Reset the drawdown halt?", confirm: "Reset halt", body: "<p>New positions are allowed again within the current limits.</p>" }),
+  release_basis_holds: () => ({ title: "Release corporate-action holds?", confirm: "Release", body: "<p>Check the share counts first. Held symbols are valued and traded again, and account risk monitoring resumes. Holds also release themselves after 24 hours.</p>" }),
   clear_system_halt: () => ({ title: "Clear the ledger halt?", confirm: "Clear halt", body: "<p>Only clears if the ledger now passes its integrity check.</p>" }),
 };
 document.addEventListener("click", async (e) => {
@@ -1262,6 +1288,8 @@ async function openExperiment(id) {
         <p class="muted cell-sub">By ${authorLabel(dec.author)}${dec.llm_call_id && isOperator() ? ` · <a href="#" data-llm="${dec.llm_call_id}">Model inputs</a>` : ""}</p>
         <div class="pre">${rich(dec.rationale)}</div>
         ${(dec.details?.lessons || []).length ? `<h4>Recorded lessons</h4><ul class="notes">${dec.details.lessons.map((l) => `<li>${rich(l)}</li>`).join("")}</ul>` : ""}
+        ${e.analysis?.details?.revision_idea ? `<h4>Original revision suggestion · ${e.revisions_left} revisions left</h4>
+          <div class="pre">${rich(e.analysis.details.revision_idea)}</div>` : ""}
         ${probeDecision && probeDecision !== dec ? `<h4>Separate probe decision</h4><div class="pre">${rich(probeDecision.rationale)}</div>` : ""}</details></div>` : ""}
     ${e.error ? `<div class="alert critical section"><span class="icon">${icon.alert}</span><div>${esc(e.error)}</div></div>` : ""}
     ${e.test ? `<div class="section"><h3>Historical screen · net of costs</h3>
@@ -1291,7 +1319,9 @@ async function openExperiment(id) {
       <dt>Sizing</dt><dd>${kv(spec.sizing)}${spec.stop_loss_pct ? ` · stop ${pct(spec.stop_loss_pct, 0, false)}` : ""}${spec.max_hold_bars ? ` · max hold ${spec.max_hold_bars} bars` : ""}</dd></dl>
       ${spec.kind === "code" ? `<pre class="pre"><code>${esc(spec.code)}</code></pre>` : ""}</div>
     ${tl ? `<div class="section"><h3>Chronological split (test window sealed until the rules were frozen)</h3>${tl}</div>` : ""}</details>
-    ${e.test ? `<p class="muted cell-sub section">Fill timing: ${e.leakage?.execution_timing?.version >= 2
+    ${e.test ? `<p class="muted cell-sub section">Fill timing: ${e.leakage?.execution_timing?.version >= 3
+      ? "v3 · first reachable open after publication. The opening price estimates the first eligible quote after the session buffer and latency."
+      : e.leakage?.execution_timing?.version >= 2
       ? `first bar open at or after the signal bar's close${e.leakage.execution_timing.usable_after_close_seconds ? ` + ${Math.round(e.leakage.execution_timing.usable_after_close_seconds / 60)} min data delay` : ""}.`
       : `${e.venue === "NASDAQ" ? "open two bars after the signal bar (earlier rule, up to a minute before the bar was published)" : "next bar's open (earlier rule)"}. Stored results are kept as they ran.`}</p>
     <details class="record-details section" id="test-details"><summary>Detailed results, benchmarks and stress tests</summary>

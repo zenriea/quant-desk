@@ -75,7 +75,10 @@ def _admit(limit, test_max_drawdown=-0.04):
     from quantdesk.agent.research_loop import create_strategy
     spec = {"name": "adm", "venue": "NASDAQ", "universe": ["AAPL"], "kind": "dsl", "entry": "close > 0",
             "exit": "close < 0", "sizing": {"method": "fixed", "weight": 1.0}, "params": {}}
-    res = {"test": {"max_drawdown": test_max_drawdown, "n_bars": 100}, "validation": {}, "windows": {},
+    from conftest import put_bars
+    put_bars("AAPL", [100.] * 100, start=900)
+    res = {"test": {"max_drawdown": test_max_drawdown, "n_bars": 100}, "validation": {},
+           "windows": {"test": {"start": 900, "end": 90000}},
            "chosen_params": {}}
     dec = {"allocation_pct": 0.2, "thesis": "t", "exit_plan": "e",
            "invalidation": {"max_live_drawdown_pct": limit, "review_after_days": 30, "min_trades_before_judging": 5,

@@ -18,9 +18,10 @@ import math
 from .. import clock, db, settings, venues
 from ..agent import journal
 from ..marketdata import store
+from ..marketdata.freshness import published_cutoff
 from ..venues import VENUES, qty_decimals
 from . import costs as C
-from . import ledger, oms, risk
+from . import ledger, oms, risk, sizing
 from .liquidity import estimates, lookback_bars
 
 log = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ def liquidity(symbol: str, venue: str) -> tuple[float | None, float | None]:
     """(ADV in USD, daily sigma) from the last 20 days of stored bars."""
     v = VENUES[venue]
     # Only completed bars available at this fill can contribute.
-    b = store.load_bars(symbol, v.timeframe, end=int(clock.now() - v.bar_seconds),
+    b = store.load_bars(symbol, v.timeframe, end=int(published_cutoff(venue, clock.now())),
                         limit=lookback_bars(v.bars_per_day) + 1)
     adv, sigma = estimates(b["close"], b["volume"], v.bars_per_day)
     a, s = float(adv[-1]), float(sigma[-1])
@@ -114,6 +115,8 @@ def _process_order(o: dict, now: float, agent: dict, lim: dict, costs_all: dict)
         return None
     if now < (o["eligible_at"] or 0):
         return None
+    if db.get_meta(f"basis_hold:{o['symbol']}") or db.get_meta(f"refresh:{o['symbol']}:15m"):
+        return None
     if not venues.is_open(venue, now):
         return None
     if agent.get("emergency_stop") and o["origin"] != "operator":
@@ -124,6 +127,12 @@ def _process_order(o: dict, now: float, agent: dict, lim: dict, costs_all: dict)
         if o["strategy_id"] is not None and (not st or st["status"] != "active"
                 or db.get_meta(f"flatten_pending:{o['strategy_id']}")):
             oms.close_order(o, "cancelled", "Strategy is no longer active or is being flattened.")
+            return None
+        snapshot = db.loads(o["signal_snapshot"], {})
+        if "bar" in snapshot and not db.q1(
+                "SELECT 1 FROM strategy_state WHERE strategy_id=? AND symbol=? AND pending_side='buy'",
+                (o["strategy_id"], o["symbol"])):
+            oms.close_order(o, "cancelled", "Entry intent no longer active.")
             return None
         day_flag = db.get_meta(f"daily_loss_flag:{int(now // 86400)}") == "1"
         if (agent.get("paused") or db.get_meta("drawdown_halt") == "1" or day_flag
@@ -157,9 +166,8 @@ def _process_order(o: dict, now: float, agent: dict, lim: dict, costs_all: dict)
     if adv:
         max_notional = lim["max_participation"] * adv
         if remaining * ref_px > max_notional:
-            capped = max_notional / ref_px
             dec = qty_decimals(venue, frac)
-            capped = math.floor(capped * 10 ** dec) / 10 ** dec
+            capped = sizing.units(max_notional, ref_px, dec)
             cap_note = (f"Liquidity cap: order {remaining:g} > {lim['max_participation']:.2%} of ADV "
                         f"(${adv:,.0f}); filled {capped:g}, remainder cancelled.")
             remaining = capped

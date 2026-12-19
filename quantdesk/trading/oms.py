@@ -15,7 +15,7 @@ from .. import clock, db, settings, venues
 from ..agent import journal
 from ..marketdata import store
 from ..venues import venue_of
-from . import risk
+from . import risk, timing
 
 OPEN = ("submitted", "partially_filled")
 
@@ -50,6 +50,11 @@ def _create_order(*, symbol, side, qty, reason, rationale, idem_key, strategy_id
     px, _, _ = store.mark_price(symbol)
     snapshot = dict(signal_snapshot or {})
     snapshot["risk_price_hint"] = px or 0.0
+    ex = settings.get("execution")
+    scheduled = None
+    if strategy_id is not None and snapshot.get("bar") is not None:
+        snapshot["model_open"], scheduled = timing.live(venue, snapshot["bar"], now, ex)
+        snapshot["eligible_at"] = scheduled
     with db.tx():
         if db.q1("SELECT 1 FROM orders WHERE client_order_id=?", (coid,)):
             return dict(db.q1("SELECT * FROM orders WHERE client_order_id=?", (coid,))) | {"duplicate": True}
@@ -69,7 +74,6 @@ def _create_order(*, symbol, side, qty, reason, rationale, idem_key, strategy_id
         strat = db.q1("SELECT status FROM strategies WHERE id=?", (strategy_id,))
         if not strat or strat["status"] != "active" or db.get_meta(f"flatten_pending:{strategy_id}"):
             dec = risk.Decision(False, 0.0, dec.checks, "strategy is not active or is being flattened")
-    ex = settings.get("execution")
     if not dec.approved:
         db.ex("UPDATE orders SET status='rejected', risk_check=?, closed_at=?, status_note=? WHERE id=?",
               (db.dumps(dec.as_dict()), now, dec.reason, oid))
@@ -81,7 +85,9 @@ def _create_order(*, symbol, side, qty, reason, rationale, idem_key, strategy_id
         _reset_state_if_entry(strategy_id, symbol, side)
     else:
         eligible = now + ex["latency_sec"]
-        if not open_now and venue == "NASDAQ":
+        if scheduled is not None:
+            eligible = scheduled
+        elif not open_now and venue == "NASDAQ":
             eligible = venues.next_open(now) + ex["nasdaq_trade_delay_min"] * 60 + ex["latency_sec"]
         db.ex("UPDATE orders SET status='submitted', qty=?, risk_check=?, submitted_at=?, eligible_at=?, expires_at=?, "
               "status_note=? WHERE id=?", (dec.qty, db.dumps(dec.as_dict()), now, eligible, eligible + ex["order_ttl_sec"],
@@ -105,6 +111,8 @@ def _reset_state_if_entry(strategy_id, symbol, side):
     if strategy_id is None or side != "buy":
         return
     from . import ledger
+    db.ex("UPDATE strategy_state SET pending_side=NULL WHERE strategy_id=? AND symbol=? AND pending_side='buy'",
+          (strategy_id, symbol))
     if ledger.sleeve_qty(strategy_id, symbol) <= 0:
         db.ex("UPDATE strategy_state SET in_position=0, entry_price=NULL, entry_bar=NULL, bars_held=0 "
               "WHERE strategy_id=? AND symbol=?", (strategy_id, symbol))
@@ -113,7 +121,7 @@ def _reset_state_if_entry(strategy_id, symbol, side):
 def close_order(order: dict, status: str, note: str) -> None:
     db.ex("UPDATE orders SET status=?, closed_at=?, status_note=? WHERE id=? AND status IN ('intent','submitted','partially_filled')",
           (status, clock.now(), note, order["id"]))
-    if order["filled_qty"] <= 0:
+    if order["side"] == "buy":
         _reset_state_if_entry(order["strategy_id"], order["symbol"], order["side"])
     verb = {"expired": "expired", "cancelled": "was cancelled"}.get(status, status)
     filled = f" after filling {_fmt_qty(order['filled_qty'])} of {_fmt_qty(order['qty'])}" if order["filled_qty"] else " unfilled"

@@ -22,13 +22,14 @@ from ..venues import VENUES
 from . import backtest as B
 from . import dsl, metrics
 from .strategy import SpecError, compute_signals, param_grid, spec_hash, validate_spec
-from ..trading import costs as C
+from ..trading import costs as C, sizing
+from .. import settings
 
 
 # Stored with every experiment from this version on (in its leakage record). Earlier experiments have no
 # timing record: they filled at a whole-bar count (NASDAQ: the open two bars after the signal bar, up to a
 # minute before that bar was published). Their stored results are kept as they ran and are not recomputed.
-EXECUTION_TIMING = {"version": 2, "rule": "fill at the first bar open at or after signal bar close + data delay"}
+EXECUTION_TIMING = {"version": 3, "rule": "first reachable open, with session buffer and latency. Bar open proxies the eligible quote"}
 
 
 class ExperimentError(RuntimeError):
@@ -184,18 +185,22 @@ def run_experiment(spec: dict, costs_cfg: dict, research_cfg: dict, benchmark: s
     W = split_windows(T, warm, research_cfg["train_frac"], research_cfg["val_frac"])
     liq = B.liquidity_arrays(panel, venue)
     usable_after = signal_usable_after(venue)  # fill at the first open paper trading could reach
+    execution = settings.get("execution")
+    policy = sizing.policy(venue)
     sig_cache: dict = {}
 
     def sig_for(p):
         key = tuple(sorted(p.items()))
         if key not in sig_cache:
+            # One full-panel signal grid at a time. Recompute the chosen point after neighbors.
+            sig_cache.clear()
             sig_cache[key] = compute_signals(spec, p, panel, sandbox_runner)
         return sig_cache[key]
 
     def bt(p, win, cost=costs_cfg, extra_delay=0):
         s, e = W[win] if isinstance(win, str) else win
         return B.run(spec, panel, sig_for(p), cost, s, e, delay=extra_delay, usable_after=usable_after, liquidity=liq,
-                     max_participation=max_participation)
+                     max_participation=max_participation, policy=policy, execution=execution)
 
     # ---- 1. grid search on TRAIN only
     grid_results = []
@@ -237,7 +242,7 @@ def run_experiment(spec: dict, costs_cfg: dict, research_cfg: dict, benchmark: s
     # ---- 4. FREEZE before touching the test window
     frozen = {"spec_hash": spec_hash(spec), "chosen_params": chosen, "windows": windows,
               "data_end": _ts(panel, T - 1), "max_participation": max_participation,
-              "execution_timing": EXECUTION_TIMING | {"usable_after_close_seconds": usable_after}}
+              "execution_timing": EXECUTION_TIMING | {"usable_after_close_seconds": usable_after, "execution": execution, "policy": policy}}
     if on_freeze:
         on_freeze(frozen)
     # ---- 5. sealed TEST (evaluated once)
@@ -310,7 +315,7 @@ def _leak_notes(venue, llm_authored, before_cutoff, reuse) -> list[str]:
                      "results as optimistic; live paper results are the clean evidence.")
     if reuse:
         notes.append(f"This test window overlaps {reuse} earlier experiment(s); significance is deflated for "
-                     f"{reuse + 1} trials, and the agent saw earlier test outcomes when forming this idea.")
+                     f"{reuse + 1} trials, and repeated testing can still bias selection.")
     if venue == "NASDAQ":
         notes.append("Universe is today's liquid US large caps and broad ETFs (survivorship/selection bias: backtests overstate). "
                      "Bars are split/dividend-adjusted; historical spreads are modelled, not observed.")

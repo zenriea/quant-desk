@@ -101,6 +101,7 @@ def ingest_bars(venue: str, symbols: list[str]) -> list[dict]:
             if store.set_status(f"bars:{s}", False, str(e)):
                 events.append({"key": f"bars:{s}", "ok": False, "error": str(e), "symbol": s})
         return events
+    paged = hasattr(provider, "history_page")
     starts = {}
     fetch_from = {}
     new = set()
@@ -110,6 +111,11 @@ def ingest_bars(venue: str, symbols: list[str]) -> list[dict]:
             new.add(s)
         starts[s] = (last + step) if last is not None else int(now - BACKFILL_DAYS[venue] * 86400)
         fetch_from[s] = (last - OVERLAP_SECONDS[venue]) if last is not None else starts[s]
+        if paged:
+            low = int(now - (8 if venue == "NASDAQ" else 2)*86400)
+            if last and last + step < low and not db.get_meta(f"repair:{s}:{tf}"):
+                db.set_meta(f"repair:{s}:{tf}",db.dumps(dict(start=last+step,end=low,token=None)))
+            fetch_from[s] = max(low,fetch_from[s])
     groups: dict[int, list[str]] = {}
     for s, st in fetch_from.items():
         if s not in new:
@@ -118,11 +124,14 @@ def ingest_bars(venue: str, symbols: list[str]) -> list[dict]:
     # NASDAQ updates (a multi-symbol full backfill runs to thousands of pages)
     batches = [[s] for s in symbols if venue == "CRYPTO" or s in new] + \
         ([] if venue == "CRYPTO" else list(groups.values()))
+    if paged:
+        priority = {s: i for i,s in enumerate(symbols)}
+        batches.sort(key=lambda batch: min(priority[s] for s in batch))
     if _blocked(f"bars:{venue}"):
         return events
     began = time.monotonic()
     for batch in batches:
-        if batch[0] in new and time.monotonic() - began > BACKFILL_BUDGET_SEC:
+        if batch[0] in new and time.monotonic() - began > (6 if paged else BACKFILL_BUDGET_SEC):
             continue
         st = min(fetch_from[s] for s in batch)
         try:
@@ -140,7 +149,8 @@ def ingest_bars(venue: str, symbols: list[str]) -> list[dict]:
         for s in batch:
             try:
                 fresh = _usable(venue, data.get(s, []), now)
-                adj = _detect_readjustment(s, tf, fresh)
+                staging = db.loads(db.get_meta(f"refresh:{s}:{tf}"))
+                adj = staging["ratio"] if staging else _detect_readjustment(s, tf, fresh)
                 if adj is not None:
                     adjusted = _handle_readjustment(provider, venue, s, tf, adj, now)
                     events += adjusted
@@ -148,7 +158,7 @@ def ingest_bars(venue: str, symbols: list[str]) -> list[dict]:
                         store.set_status(f"bars:{s}", False, adjusted[0]["error"])
                         continue
                 else:
-                    store.upsert_bars(s, tf, [b for b in fresh if b.ts >= starts[s]])
+                    store.upsert_bars(s, tf, [b for b in fresh if b.ts >= fetch_from[s]])
             except DataError as e:
                 if store.set_status(f"bars:{s}", False, str(e)):
                     events.append({"key": f"bars:{s}", "ok": False, "error": str(e), "symbol": s})
@@ -158,7 +168,10 @@ def ingest_bars(venue: str, symbols: list[str]) -> list[dict]:
             err = None if ok else f"latest stored {tf} bar for {s} is older than expected"
             if store.set_status(f"bars:{s}", ok, err):
                 events.append({"key": f"bars:{s}", "ok": ok, "error": err, "symbol": s})
-    _extend_history(provider, venue, symbols, tf, now)
+    if paged:
+        history_step(provider, venue, symbols, now)
+    else:
+        _extend_history(provider, venue, symbols, tf, now)
     return events
 
 
@@ -173,9 +186,61 @@ def history_pending(venue: str, symbols: list[str]) -> bool:
             st = db.q1("SELECT ok FROM data_status WHERE key=?", (f"bars:{s}",))
             if st is None or st["ok"]:
                 return True
-        elif db.get_meta(f"history_extended:{s}:{tf}") != days:
+        elif db.get_meta(f"history_extended:{s}:{tf}") != days or db.get_meta(f"repair:{s}:{tf}") or db.get_meta(f"refresh:{s}:{tf}"):
             return True
     return False
+
+
+def history_step(provider, venue, symbols, now, pages=12):
+    """Commit each bounded page and its exact continuation in one transaction."""
+    tf = VENUES[venue].timeframe
+    days = str(BACKFILL_DAYS[venue])
+    key = f"history_next:{venue}"
+    index = int(db.get_meta(key) or 0)
+    stop = time.monotonic() + 6
+    for _ in range(pages):
+        if time.monotonic() >= stop:
+            break
+        for _ in symbols:
+            symbol = symbols[index % len(symbols)]
+            index += 1
+            done = f"history_extended:{symbol}:{tf}"
+            repair = f"repair:{symbol}:{tf}"
+            if not db.get_meta(f"refresh:{symbol}:{tf}") and (db.get_meta(repair) or db.get_meta(done) != days):
+                break
+        else:
+            return
+        db.set_meta(key, str(index))
+        recovering = bool(db.get_meta(repair))
+        cursor = repair if recovering else f"history_cursor:{symbol}:{tf}"
+        work = db.loads(db.get_meta(cursor))
+        if not work:
+            first = db.q1("SELECT MIN(ts) t FROM bars WHERE symbol=? AND timeframe=?", (symbol,tf))["t"]
+            if first is None:
+                continue
+            work = dict(start=int(now)-int(days)*86400, end=first, token=None)
+            if first <= work["start"] + EXTEND_TOLERANCE:
+                db.set_meta(done,days)
+                continue
+        try:
+            bars, token = provider.history_page(symbol,tf,work["start"],work["end"],work["token"])
+            if token and token == work["token"]:
+                raise DataError("Repeated history page token")
+            bars = _usable(venue, [b for b in bars if work["start"] <= b.ts < work["end"]],now)
+            with db.tx():
+                store.upsert_bars(symbol,tf,bars)
+                if token:
+                    work["token"] = token
+                    db.set_meta(cursor,db.dumps(work))
+                else:
+                    db.set_meta(cursor,"")
+                    if not recovering:
+                        db.set_meta(done,days)
+        except DataError as exc:
+            log.warning("Retrying %s history page later: %s", symbol, exc)
+            return
+        if venue == "NASDAQ":
+            time.sleep(.35)
 
 
 def _extend_history(provider: Provider, venue: str, symbols: list[str], tf: str, now: float) -> None:
@@ -225,12 +290,17 @@ def _detect_readjustment(symbol: str, tf: str, fresh: list) -> float | None:
         return None
     ratios.sort()
     r = ratios[len(ratios) // 2]
+    # Consistent small shifts are often dividends. Ignore isolated corrections.
+    if len(ratios) >= 3 and abs(r-1) > .00005 and sum(abs(x-r) < .00005 for x in ratios) >= len(ratios)*.8:
+        return r
     return r if abs(r - 1) > ADJUST_TOLERANCE else None
 
 
 def _handle_readjustment(provider, venue, symbol, tf, ratio, now) -> list[dict]:
     """The provider changed already-stored history: replace it wholesale, and if the ratio
     is a stock split, adjust live positions so share counts match the new price basis."""
+    if hasattr(provider, "history_page"):
+        return _refresh_page(provider, venue, symbol, tf, ratio, now)
     try:
         full = provider.fetch_bars([symbol], tf, int(now - BACKFILL_DAYS[venue] * 86400), int(now)).get(symbol, [])
     except DataError as e:
@@ -245,6 +315,36 @@ def _handle_readjustment(provider, venue, symbol, tf, ratio, now) -> list[dict]:
     with db.tx():
         store.replace_bars(symbol, tf, full)
         return [corporate.on_history_readjusted(symbol, venue, ratio, len(full))]
+
+
+def _refresh_page(provider, venue, symbol, tf, ratio, now):
+    from ..trading import corporate
+    key = f"refresh:{symbol}:{tf}"
+    stage = tf + "-refresh"
+    work = db.loads(db.get_meta(key))
+    if not work:
+        work = dict(start=int(now - BACKFILL_DAYS[venue]*86400),
+                    end=int(now)-(960 if venue=="NASDAQ" else 0), ratio=ratio, token=None)
+        db.set_meta(key,db.dumps(work))
+    bars, token = provider.history_page(symbol, tf, work["start"], work["end"], work["token"])
+    if token and token == work["token"]:
+        raise DataError("Repeated adjustment token")
+    bars = _usable(venue, bars, work["end"] + (960 if venue=="NASDAQ" else 0))
+    with db.tx():
+        store.upsert_bars(symbol, stage, bars)
+        if token:
+            work["token"] = token
+            db.set_meta(key, db.dumps(work))
+            return [dict(key=f"bars:{symbol}", symbol=symbol, ok=False, error="Refreshing adjusted history")]
+        n = db.q1("SELECT COUNT(*) n FROM bars WHERE symbol=? AND timeframe=?", (symbol,stage))["n"]
+        if not n:
+            raise DataError("No adjusted history available")
+        db.ex("DELETE FROM bars WHERE symbol=? AND timeframe=?", (symbol,tf))
+        db.ex("UPDATE bars SET timeframe=? WHERE symbol=? AND timeframe=?", (tf,symbol,stage))
+        db.set_meta(key, "")
+        db.set_meta(f"history_cursor:{symbol}:{tf}", "")
+        db.set_meta(f"history_extended:{symbol}:{tf}", str(BACKFILL_DAYS[venue]))
+        return [corporate.on_history_readjusted(symbol, venue, work["ratio"], n)]
 
 
 def ingest_quotes(venue: str, symbols: list[str]) -> list[dict]:
@@ -292,12 +392,20 @@ def ingest_dividends(now: float | None = None) -> list[dict]:
     since = max(started, min(now - DIVIDEND_LOOKBACK_DAYS * 86400, last_ok - 2 * 86400))
     syms = [r["symbol"] for r in db.q("SELECT DISTINCT symbol FROM positions WHERE venue='NASDAQ' "
                                       "AND (ABS(qty) > 1e-12 OR updated_at >= ?) ORDER BY symbol", (since,))]
+    from .. import settings
+    benchmark = settings.get("benchmarks")["account"]
+    if db.get_meta(f"bench_start:{benchmark}") and benchmark not in syms and "-" not in benchmark:
+        syms.append(benchmark)
     if not syms:
         db.set_meta("dividends_checked_at", str(now))
         return []
     day = lambda t: dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime("%Y-%m-%d")  # noqa: E731
     try:
-        divs = get_provider("NASDAQ").fetch_cash_dividends(syms, day(since), day(now))
+        provider = get_provider("NASDAQ")
+        if hasattr(provider, "fetch_splits"):
+            for split in sorted(provider.fetch_splits(syms, day(since), day(now)), key=lambda s: s.ex_date):
+                corporate.reconcile_split(split)
+        divs = provider.fetch_cash_dividends(syms, day(since), day(now))
     except DataError as e:
         log.warning("dividend check failed: %s", e)
         return [{"ok": False, "error": str(e)}]

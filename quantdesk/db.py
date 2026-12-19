@@ -14,7 +14,21 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 8
+# Only the standalone worker opts in. All its threads share this immutable lease.
+worker_identity: tuple[str, int] | None = None
+
+
+class OwnershipLost(RuntimeError):
+    pass
+
+
+def check_owner():
+    if worker_identity is not None:
+        row = q1("SELECT holder,generation FROM worker_lock WHERE id=1")
+        if not row or tuple(row) != worker_identity:
+            raise OwnershipLost("Superseded worker generation")
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -168,13 +182,163 @@ def init(db_path: Path) -> None:
     _db_path = Path(db_path)
     _db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = connect()
-    conn.executescript(SCHEMA)
-    _migrate(conn)
-    cur = conn.execute("SELECT value FROM meta WHERE key='schema_version'")
-    row = cur.fetchone()
-    if row is None:
-        conn.execute("INSERT INTO meta(key, value) VALUES('schema_version', ?)", (str(SCHEMA_VERSION),))
-    conn.commit()
+    # executescript commits any open transaction. Start the writer transaction
+    # inside the script so schema creation and version upgrades roll back together.
+    try:
+        conn.executescript("BEGIN IMMEDIATE;\n" + SCHEMA)
+        version = int(get_meta("schema_version") or 1)
+        if version > SCHEMA_VERSION:
+            raise RuntimeError("Database is newer than this application")
+        _migrate(conn)
+        for target, upgrade in MIGRATIONS.items():
+            if version < target:
+                upgrade(conn)
+        set_meta("schema_version", str(SCHEMA_VERSION))
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def _order_state(conn):
+    conn.execute("ALTER TABLE strategy_state ADD COLUMN pending_side TEXT")
+    conn.execute("""
+        INSERT OR IGNORE INTO strategy_state(strategy_id,symbol,in_position)
+        SELECT strategy_id,symbol,0 FROM positions WHERE qty>1e-12 AND strategy_id>0
+        UNION SELECT strategy_id,symbol,0 FROM orders WHERE strategy_id>0
+          AND status IN ('submitted','partially_filled')""")
+    conn.execute("""
+        UPDATE strategy_state AS s SET
+          pending_side=(SELECT side FROM orders WHERE strategy_id=s.strategy_id AND symbol=s.symbol
+            AND status IN ('submitted','partially_filled') ORDER BY id DESC LIMIT 1),
+          in_position=EXISTS(SELECT 1 FROM positions WHERE strategy_id=s.strategy_id
+            AND symbol=s.symbol AND qty>1e-12),
+          entry_price=(SELECT avg_cost FROM positions WHERE strategy_id=s.strategy_id
+            AND symbol=s.symbol AND qty>1e-12),
+          entry_bar=(SELECT opened_at FROM positions WHERE strategy_id=s.strategy_id
+            AND symbol=s.symbol AND qty>1e-12)""")
+    conn.execute("UPDATE strategy_state SET bars_held=0 WHERE in_position=0")
+
+
+def _forward(conn):
+    conn.execute("""CREATE TABLE IF NOT EXISTS forward_books(
+        strategy_id INTEGER PRIMARY KEY, started_at REAL NOT NULL,
+        capital REAL NOT NULL, frozen TEXT NOT NULL)""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS forward_samples(
+        strategy_id INTEGER NOT NULL, ts REAL NOT NULL, equity REAL NOT NULL,
+        allocation REAL NOT NULL, pnl REAL NOT NULL, PRIMARY KEY(strategy_id,ts))""")
+
+
+def _probe_reports(conn):
+    conn.execute("""CREATE TABLE IF NOT EXISTS probe_reports(
+        experiment_id INTEGER PRIMARY KEY, ts REAL NOT NULL, report TEXT NOT NULL)""")
+
+
+def _units(conn):
+    conn.execute("""CREATE TABLE IF NOT EXISTS sleeve_flows(
+        id INTEGER PRIMARY KEY, strategy_id INTEGER NOT NULL, ts REAL NOT NULL,
+        delta REAL NOT NULL, nav REAL NOT NULL, units REAL NOT NULL)""")
+    conn.execute("CREATE INDEX IF NOT EXISTS flows_by_strategy ON sleeve_flows(strategy_id,id)")
+    conn.execute("""CREATE TABLE IF NOT EXISTS completed_trades(
+        fill_id INTEGER PRIMARY KEY, strategy_id INTEGER NOT NULL, ts REAL NOT NULL)""")
+    conn.execute("CREATE INDEX IF NOT EXISTS completed_by_strategy ON completed_trades(strategy_id,ts)")
+    if "unit_return" not in {r[1] for r in conn.execute("PRAGMA table_info(forward_samples)")}:
+        conn.execute("ALTER TABLE forward_samples ADD COLUMN unit_return REAL")
+    # Reconstruct historical cycles from transactions, keeping only current quantities.
+    positions = {}
+    for ts, fid, sid, symbol, side, amount in conn.execute("""
+        SELECT f.ts,f.id,o.strategy_id,f.symbol,f.side,f.qty FROM fills f JOIN orders o ON o.id=f.order_id
+          WHERE o.strategy_id IS NOT NULL
+        UNION ALL SELECT ts,COALESCE(json_extract(detail,'$.after_fill_id'),0)+0.5,NULL,symbol,kind,ratio
+          FROM corporate_actions WHERE kind='split'
+        ORDER BY 1,2"""):
+        if side == "split":
+            for key in positions:
+                if key[1] == symbol:
+                    positions[key] *= amount
+            continue
+        key = sid, symbol
+        before = positions.get(key, 0.)
+        after = before + (amount if side == "buy" else -amount)
+        if before > 0 and after <= 1e-10:
+            conn.execute("INSERT OR IGNORE INTO completed_trades VALUES(?,?,?)", (fid, sid, ts))
+        if after <= 1e-10:
+            positions.pop(key, None)
+        else:
+            positions[key] = after
+
+
+def _shadows(conn):
+    conn.execute("""CREATE TABLE IF NOT EXISTS universe_history(
+        id INTEGER PRIMARY KEY, venue TEXT NOT NULL, observed_at REAL NOT NULL, membership TEXT NOT NULL)""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS shadow_books(
+        venue TEXT NOT NULL, name TEXT NOT NULL, started REAL NOT NULL, last INTEGER NOT NULL,
+        frozen TEXT NOT NULL, state TEXT NOT NULL, summary TEXT NOT NULL, PRIMARY KEY(venue,name))""")
+
+
+def _reuse(conn):
+    conn.execute("""CREATE TABLE IF NOT EXISTS holdout_windows(
+        experiment_id INTEGER PRIMARY KEY, venue TEXT NOT NULL, start INTEGER NOT NULL,
+        end INTEGER NOT NULL, reuse INTEGER NOT NULL)""")
+    conn.execute("CREATE INDEX IF NOT EXISTS holdout_start ON holdout_windows(venue,start,end)")
+    conn.execute("CREATE INDEX IF NOT EXISTS holdout_end ON holdout_windows(venue,end)")
+    conn.execute("CREATE INDEX IF NOT EXISTS experiment_created ON experiments(created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS hypothesis_parent ON hypotheses(parent_id)")
+    insert = """INSERT OR IGNORE INTO holdout_windows
+        SELECT id,venue,a,b,(SELECT count(*) FROM holdout_windows w WHERE w.venue=t.venue
+            AND w.experiment_id<t.id AND w.start<=t.b AND w.end>=t.a)
+        FROM (SELECT id,venue,json_extract(windows,'$.test.start') a,json_extract(windows,'$.test.end') b
+            FROM experiments WHERE id=? AND test IS NOT NULL AND frozen_at IS NOT NULL AND json_valid(windows)) t
+        WHERE a IS NOT NULL AND b IS NOT NULL"""
+    for r in conn.execute("SELECT id FROM experiments WHERE test IS NOT NULL ORDER BY id"):
+        conn.execute(insert,(r[0],))
+    for action, clause in (("added","INSERT"),("finished","UPDATE OF test,windows,frozen_at")):
+        conn.execute(f"""CREATE TRIGGER IF NOT EXISTS holdout_{action} AFTER {clause} ON experiments
+            WHEN NEW.test IS NOT NULL AND NEW.frozen_at IS NOT NULL
+            AND NOT EXISTS(SELECT 1 FROM holdout_windows WHERE experiment_id=NEW.id)
+            BEGIN {insert.replace('id=?','id=NEW.id')}; END""")
+
+
+def storage():
+    def size(path):
+        try:
+            return Path(path).stat().st_size
+        except FileNotFoundError:
+            return 0
+    return dict(database_bytes=size(_db_path), wal_bytes=size(str(_db_path)+"-wal"))
+
+
+def compact_equity():
+    """Process bounded slices. Preserve inception, bucket closes and risk peaks."""
+    from . import clock
+    now = int(clock.now())
+    origin = q1("SELECT min(ts) t FROM equity_snapshots")["t"]
+    if origin is None:
+        return
+    for width, age in ((3600,30),(86400,365)):
+        key = f"retention:{width}"
+        cutoff = (now-86400*age)//width*width
+        start = int(float(get_meta(key) or origin))//width*width
+        stop = min(cutoff, start+7*86400)
+        if stop <= start:
+            continue
+        with tx():
+            for row in q("""SELECT CAST(ts/? AS INTEGER)*? bucket,max(ts) last,max(peak_equity) peak
+                            FROM equity_snapshots WHERE ts>=? AND ts<? GROUP BY bucket HAVING count(*)>1""",
+                         (width,width,start,stop)):
+                ex("UPDATE equity_snapshots SET peak_equity=? WHERE ts=?", (row["peak"],row["last"]))
+                ex("DELETE FROM equity_snapshots WHERE ts>=? AND ts<? AND ts<>?",
+                   (row["bucket"],row["last"],origin))
+            next_row = q1("SELECT min(ts) t FROM equity_snapshots WHERE ts>=?",(stop,))["t"]
+            set_meta(key,str(min(cutoff, int(next_row or cutoff)//width*width)))
+
+
+def _generation(conn):
+    if "generation" not in {r[1] for r in conn.execute("PRAGMA table_info(worker_lock)")}:
+        conn.execute("ALTER TABLE worker_lock ADD COLUMN generation INTEGER NOT NULL DEFAULT 0")
+
+
+MIGRATIONS = {2: _order_state, 3: _forward, 4: _probe_reports, 5: _units, 6: _shadows, 7: _reuse, 8: _generation}
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
@@ -231,7 +395,9 @@ def tx():
         return
     conn.execute("BEGIN IMMEDIATE")
     try:
+        check_owner()
         yield conn
+        check_owner()
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")
@@ -247,6 +413,9 @@ def q1(sql: str, params: Iterable[Any] = ()) -> sqlite3.Row | None:
 
 
 def ex(sql: str, params: Iterable[Any] = ()) -> int:
+    if worker_identity is not None and not connect().in_transaction:
+        with tx() as conn:
+            return conn.execute(sql, tuple(params)).lastrowid
     cur = connect().execute(sql, tuple(params))
     return cur.lastrowid
 

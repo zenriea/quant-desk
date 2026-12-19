@@ -183,14 +183,12 @@ def ret(x, n):
 
 
 def _roll_ext(x, n, fn):
-    out = np.full_like(x, np.nan)
+    import pandas as pd
     if n > x.shape[0]:
-        return out
-    from numpy.lib.stride_tricks import sliding_window_view
-    w = sliding_window_view(x, n, axis=0)
-    with np.errstate(invalid="ignore"):
-        out[n - 1:] = fn(w, axis=-1)
-    return out
+        return np.full_like(x, np.nan)
+    window = pd.DataFrame(x).rolling(n, min_periods=n)
+    result = window.max() if fn is np.max else window.min()
+    return result.to_numpy().reshape(x.shape)
 
 
 def highest(x, n):
