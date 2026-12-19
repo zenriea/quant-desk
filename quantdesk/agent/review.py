@@ -32,17 +32,17 @@ def live_stats(strat: dict) -> dict:
     se = ledger.sleeve_equity(sid, strat["allocation"])
     end = strat["retired_at"] if strat.get("status") == "retired" and strat.get("retired_at") else clock.now()
     days = max(0.0, (end - (strat["activated_at"] or strat["created_at"])) / 86400)
-    sells = db.q("SELECT f.* FROM fills f JOIN orders o ON o.id=f.order_id WHERE o.strategy_id=? AND f.side='sell'", (sid,))
+    completed = db.q1("SELECT count(*) n FROM completed_trades WHERE strategy_id=?", (sid,))["n"]
     fills = db.q1("SELECT COUNT(*) n, COALESCE(SUM(f.fee),0) fees FROM fills f JOIN orders o ON o.id=f.order_id "
                   "WHERE o.strategy_id=?", (sid,))
-    ret = (se["equity"] / strat["allocation"] - 1) if strat["allocation"] else 0.0
+    ret = ledger.unit_value(sid, strat["allocation"], se["equity"]) - 1
     slip = db.q1("SELECT AVG(f.slippage_bps) s, AVG(f.spread_bps) sp FROM fills f JOIN orders o ON o.id=f.order_id "
                  "WHERE o.strategy_id=?", (sid,))
     peak = ledger.sleeve_peak(sid, strat["allocation"], se["equity"])
     return {"days_live": round(days, 2), "equity": round(se["equity"], 2), "return": ret,
             "drawdown": (se["equity"] - peak) / peak if peak > 0 else 0.0,
             "realized": round(se["realized"], 2), "unrealized": round(se["unrealized"], 2),
-            "fees": round(fills["fees"], 2), "fills": fills["n"], "closed_trades": len({s["order_id"] for s in sells}),
+            "fees": round(fills["fees"], 2), "fills": fills["n"], "closed_trades": completed,
             "avg_slippage_bps": round(slip["s"], 2) if slip["s"] is not None else None,
             "avg_spread_bps": round(slip["sp"], 2) if slip["sp"] is not None else None}
 

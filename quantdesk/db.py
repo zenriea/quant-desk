@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -220,7 +220,41 @@ def _probe_reports(conn):
         experiment_id INTEGER PRIMARY KEY, ts REAL NOT NULL, report TEXT NOT NULL)""")
 
 
-MIGRATIONS = {2: _order_state, 3: _forward, 4: _probe_reports}
+def _units(conn):
+    conn.execute("""CREATE TABLE IF NOT EXISTS sleeve_flows(
+        id INTEGER PRIMARY KEY, strategy_id INTEGER NOT NULL, ts REAL NOT NULL,
+        delta REAL NOT NULL, nav REAL NOT NULL, units REAL NOT NULL)""")
+    conn.execute("CREATE INDEX IF NOT EXISTS flows_by_strategy ON sleeve_flows(strategy_id,id)")
+    conn.execute("""CREATE TABLE IF NOT EXISTS completed_trades(
+        fill_id INTEGER PRIMARY KEY, strategy_id INTEGER NOT NULL, ts REAL NOT NULL)""")
+    conn.execute("CREATE INDEX IF NOT EXISTS completed_by_strategy ON completed_trades(strategy_id,ts)")
+    if "unit_return" not in {r[1] for r in conn.execute("PRAGMA table_info(forward_samples)")}:
+        conn.execute("ALTER TABLE forward_samples ADD COLUMN unit_return REAL")
+    # Reconstruct historical cycles from transactions, keeping only current quantities.
+    positions = {}
+    for ts, fid, sid, symbol, side, amount in conn.execute("""
+        SELECT f.ts,f.id,o.strategy_id,f.symbol,f.side,f.qty FROM fills f JOIN orders o ON o.id=f.order_id
+          WHERE o.strategy_id IS NOT NULL
+        UNION ALL SELECT ts,COALESCE(json_extract(detail,'$.after_fill_id'),0)+0.5,NULL,symbol,kind,ratio
+          FROM corporate_actions WHERE kind='split'
+        ORDER BY 1,2"""):
+        if side == "split":
+            for key in positions:
+                if key[1] == symbol:
+                    positions[key] *= amount
+            continue
+        key = sid, symbol
+        before = positions.get(key, 0.)
+        after = before + (amount if side == "buy" else -amount)
+        if before > 0 and after <= 1e-10:
+            conn.execute("INSERT OR IGNORE INTO completed_trades VALUES(?,?,?)", (fid, sid, ts))
+        if after <= 1e-10:
+            positions.pop(key, None)
+        else:
+            positions[key] = after
+
+
+MIGRATIONS = {2: _order_state, 3: _forward, 4: _probe_reports, 5: _units}
 
 
 def _migrate(conn: sqlite3.Connection) -> None:

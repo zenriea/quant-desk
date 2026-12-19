@@ -98,6 +98,12 @@ def sleeve_equity(strategy_id: int, allocation: float) -> dict:
             "equity": allocation + realized + unreal, "free_cash": allocation + realized - cost}
 
 
+def unit_value(strategy_id: int, allocation: float, equity: float) -> float:
+    row = db.q1("SELECT units FROM sleeve_flows WHERE strategy_id=? ORDER BY id DESC LIMIT 1", (strategy_id,))
+    units = row["units"] if row else allocation
+    return equity / units if units > 0 else 1.
+
+
 def sleeve_peak(strategy_id: int, allocation: float, equity: float) -> float:
     stored = db.get_meta(f"sleeve_peak:{strategy_id}")
     return max(equity, float(stored) if stored is not None else allocation)
@@ -111,6 +117,12 @@ def mark_sleeve_peak(strategy_id: int, allocation: float, new_allocation: float 
         after = equity + (new_allocation - allocation)
         if equity > 0 and after > 0:
             peak *= after / equity
+            if new_allocation != allocation:
+                nav = unit_value(strategy_id, allocation, equity)
+                db.ex("INSERT INTO sleeve_flows(strategy_id,ts,delta,nav,units) VALUES(?,?,?,?,?)",
+                      (strategy_id, clock.now(), new_allocation - allocation, nav, after / nav))
+        elif new_allocation != allocation:
+            raise ValueError("Cannot resize a sleeve through zero equity")
     db.set_meta(f"sleeve_peak:{strategy_id}", str(peak))
 
 
@@ -163,6 +175,8 @@ def apply_fill(order: dict, qty: float, price: float, fee: float, ref: dict) -> 
             q1 = 0.0
         db.ex("UPDATE positions SET qty=?, avg_cost=?, realized_pnl=?, fees_paid=?, opened_at=?, updated_at=? "
               "WHERE strategy_id=? AND symbol=?", (q1, c1, rp1, fp + fee, opened, ts, sid, order["symbol"]))
+        if side == "sell" and q0 > EPS and q1 <= EPS and order["strategy_id"] is not None:
+            db.ex("INSERT INTO completed_trades VALUES(?,?,?)", (fid, sid, ts))
         filled = order["filled_qty"] + qty
         avg = ((order["avg_price"] or 0) * order["filled_qty"] + notional) / filled
         status = "filled" if filled >= order["qty"] - 1e-9 else "partially_filled"

@@ -52,3 +52,9 @@ Full synthetic suite — 470 passed, 2 skipped, 5 warnings in 61.98s (0:01:01)
 Skip symbols without a close, suspend cross-sectional decisions on incomplete ranks and mask rules that depend on an absent benchmark. Available symbols can still exit on their own rules. All three regressions failed originally, including a spurious rank rotation.
 
 Full synthetic suite — 473 passed, 2 skipped, 5 warnings in 63.78s (0:01:03)
+
+## M4 — Unitize sleeve returns and count completed positions
+
+The regression doubled a 5% return after an allocation cut and counted a partial sale as a completed trade. Issue or redeem units at the pre-flow value, preserve drawdown and count flat-to-flat cycles transactionally. Version 5 rebuilds past closes from fills and splits. Prior allocations without flow records use the current allocation as the starting unit count.
+
+Full synthetic suite — 477 passed, 2 skipped, 5 warnings in 63.12s (0:01:03)
