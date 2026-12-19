@@ -233,11 +233,18 @@ def activate_waiting() -> list[int]:
                 db.ex("UPDATE strategies SET expectations=? WHERE id=?", (db.dumps(expectations), s["id"]))
             if result["feasible"] is False:
                 continue
-        now = clock.now()
-        db.ex("UPDATE strategies SET status='active', allocation=?, activated_at=?, last_signal_bar=? WHERE id=?",
-              (start, now, freshness.expected_last_bar(s["venue"], now), s["id"]))
-        from . import forward
-        forward.start(s["id"])
+        with db.tx() as conn:
+            if start > allocation_room():
+                continue
+            now = clock.now()
+            activated = conn.execute(
+                "UPDATE strategies SET status='active', allocation=?, activated_at=?, last_signal_bar=? "
+                "WHERE id=? AND status='incubating' AND allocation<=0",
+                (start, now, freshness.expected_last_bar(s["venue"], now), s["id"]))
+            if not activated.rowcount:
+                continue  # retired during replay
+            from . import forward
+            forward.start(s["id"])
         journal.write("decision", f"Activated {s['name']} v{s['version']}",
                       f"Capital freed up under the total-allocation limit, so this approved strategy now trades with "
                       f"${start:,.0f} (approved ${s['approved_allocation']:,.0f}), starting on the next bar close.",

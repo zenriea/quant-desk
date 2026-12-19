@@ -765,17 +765,24 @@ def create_strategy(hid, eid, prop, spec, res, dec, author, call_id, probe: bool
         limit_note = (f"\nThe analyst's drawdown limit ({raw!r}) is not a usable fraction, so the rules engine's "
                       f"default applies: {inval['max_live_drawdown_pct']:.1%} (1.5x the sealed test's max drawdown, "
                       "within 5-25%).")
-    now = clock.now()
-    sid = db.ex("INSERT INTO strategies(hypothesis_id, experiment_id, name, version, venue, spec, spec_hash, status, "
-                "approved_allocation, allocation, thesis, exit_plan, expectations, invalidation, created_at, activated_at, "
-                "probe) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (hid, eid, spec["name"], v, spec["venue"], db.dumps(fixed), spec_hash(fixed),
-                 "active" if start_alloc > 0 else "incubating", approved, start_alloc, dec.get("thesis") or prop["rationale"],
-                 dec.get("exit_plan") or "", db.dumps(expectations), db.dumps(inval), now, now, int(probe)))
-    from ..marketdata import freshness
-    db.ex("UPDATE strategies SET last_signal_bar=? WHERE id=?", (freshness.expected_last_bar(spec["venue"], now), sid))
-    from ..trading import forward
-    forward.start(sid)
+    # Replay can take seconds. Commit only the exact size tested, and
+    # serialize the room check with activation on the market thread.
+    with db.tx():
+        if start_alloc > allocation_room():
+            if probe and author == "rules":
+                return None
+            start_alloc = 0.
+        now = clock.now()
+        sid = db.ex("INSERT INTO strategies(hypothesis_id, experiment_id, name, version, venue, spec, spec_hash, status, "
+                    "approved_allocation, allocation, thesis, exit_plan, expectations, invalidation, created_at, activated_at, "
+                    "probe) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (hid, eid, spec["name"], v, spec["venue"], db.dumps(fixed), spec_hash(fixed),
+                     "active" if start_alloc > 0 else "incubating", approved, start_alloc, dec.get("thesis") or prop["rationale"],
+                     dec.get("exit_plan") or "", db.dumps(expectations), db.dumps(inval), now, now, int(probe)))
+        from ..marketdata import freshness
+        db.ex("UPDATE strategies SET last_signal_bar=? WHERE id=?", (freshness.expected_last_bar(spec["venue"], now), sid))
+        from ..trading import forward
+        forward.start(sid)
     note = ""
     if approved < req_pct * eq - 1:
         note = f" Requested {req_pct:.1%} of equity; operator limits capped approval at ${approved:,.0f}."

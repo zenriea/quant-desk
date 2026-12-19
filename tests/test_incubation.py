@@ -77,3 +77,42 @@ def test_review_increase_respects_total_allocation_limit(env):
     out = review_strategy(s, Wants())
     assert out["action"] == "increase"
     assert db.q1("SELECT allocation FROM strategies WHERE id=?", (sid,))["allocation"] <= 5000 + 1e-6  # 30k - 25k
+
+
+def test_waiting_replay_cannot_undo_operator_retirement(env, monkeypatch):
+    from quantdesk import db
+    from quantdesk.research import deployment
+    from quantdesk.trading import live
+    big = make_strategy(allocation=80000.)
+    sid = _approve()
+    db.ex("UPDATE strategies SET status='retired' WHERE id=?", (big,))
+    replay = deployment.evaluate
+
+    def retire_during_replay(*args):
+        assert not db.connect().in_transaction
+        live.retire_strategy({"id": sid}, "operator", origin="operator")
+        return replay(*args)
+
+    monkeypatch.setattr(deployment, "evaluate", retire_during_replay)
+    assert not live.activate_waiting()
+    assert db.q1("SELECT status FROM strategies WHERE id=?", (sid,))[0] == "retired"
+    assert not db.q1("SELECT 1 FROM forward_books WHERE strategy_id=?", (sid,))
+
+
+def test_new_and_waiting_replays_recheck_room_before_funding(env, monkeypatch):
+    from quantdesk import db
+    from quantdesk.research import deployment
+    from quantdesk.trading import live
+    replay = deployment.evaluate
+
+    def fill_room_during_replay(*args):
+        assert not db.connect().in_transaction
+        make_strategy(allocation=80000.)
+        return replay(*args)
+
+    monkeypatch.setattr(deployment, "evaluate", fill_room_during_replay)
+    sid = _approve()
+    assert db.q1("SELECT allocation FROM strategies WHERE id=?", (sid,))[0] == 0
+    db.ex("UPDATE strategies SET status='retired' WHERE id<>?", (sid,))
+    assert not live.activate_waiting()
+    assert not db.q1("SELECT 1 FROM forward_books WHERE strategy_id=?", (sid,))
