@@ -50,7 +50,8 @@ def liquidity_arrays(panel: dict, venue: str, lookback: int | None = None):
 
 def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end: int,
         capital: float = 100_000.0, delay: int = 0, liquidity=None,
-        max_participation: float = 0.01, events: list | None = None, usable_after: int = 0, policy=None, execution=None, checkpoint=None) -> BTResult:
+        max_participation: float = 0.01, events: list | None = None, usable_after: int = 0, policy=None, execution=None, checkpoint=None,
+        until: float | None = None) -> BTResult:
     """A signal on bar t is usable ``usable_after`` seconds after the bar closes (the venue's data delay;
     see ``freshness.signal_usable_after``) and fills at the first bar OPEN at or after that moment, which
     crosses session and weekend gaps. ``delay`` adds whole bars on top (the +1-bar stress test).
@@ -210,6 +211,10 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
             if events is not None:
                 events.append({"t": t, "kind": "skip", "side": "buy", "col": col, "reason": "entry invalidated"})
         due = int(eligible[t]) + delay
+        # In an as-of replay the proxy open may have happened while the
+        # order is still waiting for the session buffer or latency.
+        if until is not None and due_times[t] > until:
+            due = end
         if events is not None:
             for k, reason in res.exit:
                 events.append({"t": t, "kind": "signal", "side": "sell", "col": cols[k], "reason": reason,

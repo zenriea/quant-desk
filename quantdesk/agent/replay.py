@@ -123,7 +123,7 @@ def replay(strat: dict, until: float | None = None) -> dict:
     r = B.run(spec, panel, sig, settings.get("costs")[venue], start, stop, capital=strat["allocation"] or 1.0,
               policy=sizing.policy(venue, account_ledger.equity_breakdown()["equity"]),
               execution=settings.get("execution"), usable_after=signal_usable_after(venue), max_participation=settings.get("risk")["max_participation"],
-              events=events)
+              events=events, until=end_at)
     # Shadow decisions keyed by (signal bar, symbol, side); fills follow their signal in order.
     shadow: dict[tuple, dict] = {}
     open_signal: dict[tuple, tuple] = {}
