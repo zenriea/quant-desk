@@ -65,3 +65,35 @@ def test_late_split_cannot_multiply_new_purchases(env):
     assert ledger.sleeve_qty(sid,"AAPL") == 10
     assert db.get_meta("basis_hold:AAPL")
     assert not db.get_meta("basis_hold:MSFT")
+
+
+def test_inferred_split_respects_late_announcement_hold(env):
+    sid = make_strategy()
+    ex, opening = _session_after(clock.now())
+    clock.set_fixed(opening + 60)
+    _hold(sid, "AAPL", 10, 50.)
+    corporate.reconcile_split(base.Split("AAPL", ex, 2, 1, "late"))
+    event = corporate.on_history_readjusted("AAPL", "NASDAQ", 2., 100)
+    assert ledger.sleeve_qty(sid, "AAPL") == 10
+    assert not event["ok"] and db.get_meta("basis_hold:AAPL")
+    assert not db.q1("SELECT 1 FROM corporate_actions WHERE kind='split'")
+
+
+def test_staged_split_detects_intervening_fills_before_announcement(env):
+    from conftest import put_bars
+    from quantdesk.marketdata import freshness
+    sid = make_strategy()
+    previous = freshness.expected_last_bar("NASDAQ", clock.now())
+    put_bars("AAPL", [100.], start=previous)
+    _, opening = _session_after(clock.now())
+    clock.set_fixed(opening + 60)
+    _hold(sid, "AAPL", 10, 50.)
+
+    class Adjusted:
+        def history_page(self, *args):
+            return [base.Bar(previous, 50, 51, 49, 50, 100)], None
+
+    event, = ingest._refresh_page(Adjusted(), "NASDAQ", "AAPL", "15m", 2., clock.now())
+    assert ledger.sleeve_qty(sid, "AAPL") == 10
+    assert not event["ok"] and db.get_meta("basis_hold:AAPL")
+    assert ledger.integrity_check()["ok"]

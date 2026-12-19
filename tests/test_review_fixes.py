@@ -352,7 +352,7 @@ def test_strategy_records_the_dsl_version_its_test_ran_under(env, tested, stored
         spec["dsl_version"] = tested  # 1: a probe of an experiment that ran before the rank() change
     res = {"test": {"sharpe": 1.0}, "validation": {}, "windows": {}, "chosen_params": {}}
     dec = {"allocation_pct": 0.1, "thesis": "t", "exit_plan": "e", "invalidation": {}}
-    sid = create_strategy(1, 1, {"rationale": "r"}, spec, res, dec, "rules", None, probe=True)
+    sid = create_strategy(1, 1, {"rationale": "r"}, spec, res, dec, "operator", None, probe=True)
     assert db.loads(db.q1("SELECT spec FROM strategies WHERE id=?", (sid,))["spec"])["dsl_version"] == stored
 
 

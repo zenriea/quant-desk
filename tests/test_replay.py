@@ -147,3 +147,15 @@ def test_an_open_paper_order_is_pending_not_a_match(env):
     assert first["match"] == "pending" and first["shadow"]["fill"]
     assert out["summary"]["pending"] == 1 and out["summary"]["matched"] == 0
     assert out["first_divergence"] != 0                               # pending is not a divergence either
+
+
+def test_replay_does_not_book_before_order_latency(env):
+    from quantdesk import db
+    from quantdesk.agent.replay import replay
+    sid, bars = _setup()
+    strategy = dict(db.q1("SELECT * FROM strategies WHERE id=?", (sid,)))
+    before = replay(strategy, until=bars[21] + 1)
+    assert before["rows"][0]["shadow"]["fill"] is None
+    assert before["summary"]["shadow_return"] == 0
+    after = replay(strategy, until=bars[21] + 2)
+    assert after["rows"][0]["shadow"]["fill"]["ts"] == bars[21]

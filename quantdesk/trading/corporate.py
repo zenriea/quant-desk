@@ -74,7 +74,12 @@ def on_history_readjusted(symbol: str, venue: str, ratio: float, bars: int) -> d
     if venue == "NASDAQ" and abs(ratio - 1) > SPLIT_THRESHOLD:
         f = snap_split_ratio(ratio)
         if f is not None:
-            n = apply_split(symbol, f, f"inferred from re-adjusted history (stored/fresh = {ratio:.4f})")
+            hold = db.get_meta(f"basis_hold:{symbol}")
+            if not hold:
+                n = apply_split(symbol, f, f"inferred from re-adjusted history (stored/fresh = {ratio:.4f})")
+                hold = db.get_meta(f"basis_hold:{symbol}")
+            if hold:
+                return dict(ev, ok=False, error=hold, kind="basis_hold")
             journal.write("data", f"{symbol}: {f.numerator}-for-{f.denominator} split detected",
                           f"Alpaca re-adjusted {symbol}'s price history by a factor of {ratio:.4f}, consistent with a "
                           f"{f.numerator}-for-{f.denominator} stock split. I replaced the stored history ({bars} bars) and "

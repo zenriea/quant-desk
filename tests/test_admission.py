@@ -53,3 +53,17 @@ def test_unexecutable_replay_spends_no_probe_slot(env):
     assert db.q1("SELECT COUNT(*) n FROM strategies")["n"] == 0
     row = _pipeline(clock.now())["candidates"][0]
     assert row["id"] == eid and row["probe_blocker"]
+
+
+def test_automatic_probe_checks_actual_funded_replay(env, monkeypatch):
+    from quantdesk.research import deployment
+    eid = _experiment()
+    returns = iter([.02, -.01])
+
+    def replay(*args):
+        return dict(feasible=True, metrics={"total_return": next(returns)})
+    monkeypatch.setattr(deployment, "evaluate", replay)
+    assert loop.reconsider("CRYPTO") is None
+    assert not db.q1("SELECT 1 FROM strategies")
+    assert not db.q1("SELECT 1 FROM decisions WHERE kind='probe'")
+    assert not db.q1("SELECT 1 FROM forward_books")

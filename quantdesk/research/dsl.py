@@ -121,6 +121,13 @@ def _roll_sum(x: np.ndarray, n: int) -> np.ndarray:
     out = np.full_like(x, np.nan)
     if n > x.shape[0]:
         return out
+    # Each column is independent. Limit the temporary prefix arrays to
+    # about 2 MiB each on large grids without truncating the time axis.
+    if x.ndim == 2 and x.shape[1] > 1 and x.size > 262144:
+        width = max(1, 262144 // x.shape[0])
+        for j in range(0, x.shape[1], width):
+            out[:, j:j+width] = _roll_sum(x[:, j:j+width], n)
+        return out
     valid = ~np.isnan(x)
     xs = np.where(valid, x, 0.0)
     c = np.cumsum(xs, axis=0)

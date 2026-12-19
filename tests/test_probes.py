@@ -17,7 +17,7 @@ def _experiment(ret=0.05, status="failed", venue="CRYPTO", trades=40, created_at
     test = {"total_return": ret, "sharpe": 1.1, "n_trades": trades, "max_drawdown": -0.04}
     gates = {"passed": status == "passed", "checks": [{"name": f, "pass": False} for f in failed], "failed": list(failed)}
     bar_seconds = bar_seconds or (900 if venue == "CRYPTO" else 4800)   # calendar time per 15m bar
-    w = {"test": {"start": int(now) - bar_seconds * 2000, "end": int(now), "bars": 2000}}
+    w = {"test": {"start": int(now) - bar_seconds * 2000, "end": int(now), "bars": 2001}}
     if venue == "CRYPTO" and bar_seconds == 900:
         from conftest import put_bars
         for symbol in spec["universe"]:
@@ -27,6 +27,19 @@ def _experiment(ret=0.05, status="failed", venue="CRYPTO", trades=40, created_at
                  "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                  (hid, now, venue, "dsl", json.dumps(spec), "h", status, now, json.dumps(w), "{}", "{}", "{}",
                   json.dumps(test), "{}", json.dumps(gates), "{}", now))
+
+
+def _fundable_stock_experiment():
+    from conftest import put_bars
+    from quantdesk import db
+    from test_execution_delay import WED_OPEN
+    eid = _experiment(venue="NASDAQ")
+    spec = db.loads(db.q1("SELECT spec FROM experiments WHERE id=?", (eid,))["spec"])
+    spec["universe"] = ["AAPL"]
+    put_bars("AAPL", [100. + i for i in range(26)], start=WED_OPEN)
+    window = {"test": dict(start=WED_OPEN, end=WED_OPEN + 25 * 900, bars=26)}
+    db.ex("UPDATE experiments SET spec=?, windows=? WHERE id=?", (db.dumps(spec), db.dumps(window), eid))
+    return eid
 
 
 def test_gates_passing_cannot_be_vetoed_by_the_analyst(env, monkeypatch):
@@ -88,7 +101,7 @@ def test_probe_limits_per_day_and_active(env):
     from quantdesk.agent.research_loop import auto_probe
     assert auto_probe("CRYPTO", _experiment()) is not None
     assert auto_probe("CRYPTO", _experiment()) is None            # one per venue per day
-    assert auto_probe("NASDAQ", _experiment(venue="NASDAQ")) is not None
+    assert auto_probe("NASDAQ", _fundable_stock_experiment()) is not None
     settings.operator_update("probe", {"per_venue_per_day": 5, "max_active": 2})
     assert auto_probe("CRYPTO", _experiment()) is None            # two already active
     settings.operator_update("probe", {"enabled": False, "max_active": 9})
@@ -298,8 +311,8 @@ def test_rerun_retired_probe_does_not_duplicate_experiments_and_allows_rejudge(e
 def test_manual_probe_does_not_consume_automatic_daily_quota(env):
     from quantdesk.agent.research_loop import auto_probe, start_probe
     assert start_probe(_experiment(venue="NASDAQ"), origin="operator") is not None
-    assert auto_probe("NASDAQ", _experiment(venue="NASDAQ")) is not None
-    assert auto_probe("NASDAQ", _experiment(venue="NASDAQ")) is None  # automatic daily cap still enforced
+    assert auto_probe("NASDAQ", _fundable_stock_experiment()) is not None
+    assert auto_probe("NASDAQ", _fundable_stock_experiment()) is None  # automatic daily cap still enforced
 
 
 def test_rejudge_promotes_active_probe_to_full_strategy(env):

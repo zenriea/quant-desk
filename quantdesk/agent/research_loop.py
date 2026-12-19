@@ -552,15 +552,14 @@ def reconsider(venue: str, only: int | None = None) -> int | None:
     if size < lim["min_order_usd"]:
         return None
     eligible = []
-    for row in db.q("SELECT e.*,p.report FROM experiments e LEFT JOIN probe_reports p ON e.id=p.experiment_id "
+    for row in db.q("SELECT e.* FROM experiments e "
                     "WHERE e.venue=? AND e.kind='dsl' AND e.status='failed' AND e.created_at>=?",
                     (venue, clock.now() - 7 * 86400)):
         e = dict(row)
         if (only is not None and e["id"] != only) or probe_blocker(e):
             continue
         spec = dict(db.loads(e["spec"]), fixed_params=db.loads(e["chosen_params"]))
-        report = deployment.evaluate(spec, {"windows": db.loads(e["windows"]),
-                                             "deployment": db.loads(e["report"])}, size, equity)
+        report = deployment.evaluate(spec, {"windows": db.loads(e["windows"])}, size, equity)
         db.ex("INSERT OR REPLACE INTO probe_reports VALUES(?,?,?)", (e["id"], clock.now(), db.dumps(report)))
         if report["feasible"] and report["metrics"]["total_return"] > 0:
             eligible.append((report["metrics"]["total_return"], db.loads(e["test"])["total_return"], e["id"]))
@@ -603,6 +602,8 @@ def start_probe(eid: int, origin: str = "operator") -> int | None:
     prop = {k: h[k] for k in ("title", "rationale", "prediction", "falsification")}
     sid = create_strategy(h["id"], eid, prop, spec, res, dec, "operator" if origin == "operator" else "rules", None,
                           probe=True)
+    if sid is None:
+        return None
     db.ex("INSERT INTO decisions(ts, kind, subject_type, subject_id, rationale, details, author, llm_call_id) "
           "VALUES(?,?,?,?,?,?,?,?)", (clock.now(), "probe", "experiment", eid,
                                       f"{who} to paper-trade this idea as a probe. Sealed test: {t.get('total_return', 0):+.2%} "
@@ -725,7 +726,7 @@ def _save_beliefs(beliefs: list, venue: str, author: str, call_id) -> None:
         db.ex("UPDATE beliefs SET status='superseded' WHERE id=?", (r["id"],))
 
 
-def create_strategy(hid, eid, prop, spec, res, dec, author, call_id, probe: bool = False) -> int:
+def create_strategy(hid, eid, prop, spec, res, dec, author, call_id, probe: bool = False) -> int | None:
     lim = settings.get("risk")
     rs = settings.get("research")
     eq = ledger.equity_breakdown()["equity"]
@@ -747,6 +748,11 @@ def create_strategy(hid, eid, prop, spec, res, dec, author, call_id, probe: bool
                     "bars_per_year": None, "chosen_params": res["chosen_params"]}
     from ..research import deployment
     report = expectations["deployment"] = deployment.evaluate(fixed, expectations, start_alloc, eq)
+    # Room, prices or operator settings may have changed since reconsider().
+    # Never consume a slot or queue an automatic probe on a failed replay.
+    if probe and author == "rules" and (not report["feasible"] or not report["metrics"]["total_return"] > 0):
+        db.ex("INSERT OR REPLACE INTO probe_reports VALUES(?,?,?)", (eid, clock.now(), db.dumps(report)))
+        return None
     blocked = start_alloc > 0 and report["feasible"] is False
     if blocked:
         start_alloc = 0.
@@ -759,17 +765,24 @@ def create_strategy(hid, eid, prop, spec, res, dec, author, call_id, probe: bool
         limit_note = (f"\nThe analyst's drawdown limit ({raw!r}) is not a usable fraction, so the rules engine's "
                       f"default applies: {inval['max_live_drawdown_pct']:.1%} (1.5x the sealed test's max drawdown, "
                       "within 5-25%).")
-    now = clock.now()
-    sid = db.ex("INSERT INTO strategies(hypothesis_id, experiment_id, name, version, venue, spec, spec_hash, status, "
-                "approved_allocation, allocation, thesis, exit_plan, expectations, invalidation, created_at, activated_at, "
-                "probe) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (hid, eid, spec["name"], v, spec["venue"], db.dumps(fixed), spec_hash(fixed),
-                 "active" if start_alloc > 0 else "incubating", approved, start_alloc, dec.get("thesis") or prop["rationale"],
-                 dec.get("exit_plan") or "", db.dumps(expectations), db.dumps(inval), now, now, int(probe)))
-    from ..marketdata import freshness
-    db.ex("UPDATE strategies SET last_signal_bar=? WHERE id=?", (freshness.expected_last_bar(spec["venue"], now), sid))
-    from ..trading import forward
-    forward.start(sid)
+    # Replay can take seconds. Commit only the exact size tested, and
+    # serialize the room check with activation on the market thread.
+    with db.tx():
+        if start_alloc > allocation_room():
+            if probe and author == "rules":
+                return None
+            start_alloc = 0.
+        now = clock.now()
+        sid = db.ex("INSERT INTO strategies(hypothesis_id, experiment_id, name, version, venue, spec, spec_hash, status, "
+                    "approved_allocation, allocation, thesis, exit_plan, expectations, invalidation, created_at, activated_at, "
+                    "probe) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (hid, eid, spec["name"], v, spec["venue"], db.dumps(fixed), spec_hash(fixed),
+                     "active" if start_alloc > 0 else "incubating", approved, start_alloc, dec.get("thesis") or prop["rationale"],
+                     dec.get("exit_plan") or "", db.dumps(expectations), db.dumps(inval), now, now, int(probe)))
+        from ..marketdata import freshness
+        db.ex("UPDATE strategies SET last_signal_bar=? WHERE id=?", (freshness.expected_last_bar(spec["venue"], now), sid))
+        from ..trading import forward
+        forward.start(sid)
     note = ""
     if approved < req_pct * eq - 1:
         note = f" Requested {req_pct:.1%} of equity; operator limits capped approval at ${approved:,.0f}."

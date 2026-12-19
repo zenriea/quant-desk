@@ -40,5 +40,20 @@ node --check web/app.js && node --check web/ui-model.mjs
 - Railway SSH isn't set up, so commands can't be run inside the container. Use the Railway logs and `/api/health` instead.
 
 ## Status (2026-12-19)
-- The review overhaul (PR #76, 19 commits) is merged and live. The database is fresh and still downloading about 3 years of history.
-- Off-platform backups to R2 are configured. The upload succeeds, but `rclone copyto` exits 1 right after it, so the backup is marked failed and retries hourly. PR #77 logs rclone's last error line. Diagnose the failure from that log line.
+
+Production runs schema 8. The owner confirmed that R2 backups work in production since PR #79.
+
+The desk audit found and fixed ten issues. See `docs/DECISIONS.md` for the regressions and memory measurements.
+
+1. Size new orders using opening marks so unpublished stock closes cannot affect fills.
+2. Respect corporate-action holds and quarantine ambiguous splits with intervening trades.
+3. Require a feasible, profitable final replay before starting an automatic probe.
+4. Keep discarded peaks out of post-reset drawdown history during compaction.
+5. Check deployment replay length against the frozen test bar count.
+6. Suspend mixed-basis stock valuations during large staged adjustments.
+7. Respect order latency and the opening buffer in historical review cutoffs.
+8. Stream SQLite bars into NumPy and align timestamps without per-symbol Python sets.
+9. Compute rolling sums in column batches to limit temporary memory.
+10. Retry rejected deployment sizes against repaired history even when equity is unchanged.
+
+A follow-up concurrency fix rechecks available capital and retirement status under the writer lock after replay. No migration or settings change is required.

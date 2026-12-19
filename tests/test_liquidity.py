@@ -100,3 +100,24 @@ def test_unpublished_sip_bars_cannot_change_fill(env):
         outcomes.append((liquidity("AAPL", "NASDAQ"), B.liquidity_arrays(panel, "NASDAQ")[0][13, 0],
                          [e for e in events if e["kind"] == "fill"]))
     assert outcomes[0] == outcomes[1] == ((2600, 0), 2600, [])
+
+
+def test_stock_room_does_not_use_unpublished_holding_close():
+    import numpy as np
+    from quantdesk.research import backtest, strategy
+    from test_execution_delay import WED_OPEN, _session
+
+    prices = np.full((26, 2), 100.)
+    panel = dict(symbols=["AAPL", "MSFT"], ts=np.array(_session(WED_OPEN)),
+                 open=prices, close=prices.copy(), volume=prices)
+    spec = dict(venue="NASDAQ", universe=panel["symbols"], sizing={"weight": .4})
+    entries = np.zeros_like(prices, dtype=bool)
+    entries[0, 0] = entries[4, 1] = True
+    sig = strategy.Signals(entries, np.zeros_like(entries), None, prices)
+    costs = dict(backtest_half_spread_bps=0, base_slippage_bps=0, unknown_liquidity_bps=0)
+    for close in (100., 150.):
+        panel["close"][6, 0] = close  # unavailable at bar 7, whose opening prices stay fixed
+        events = []
+        backtest.run(spec, panel, sig, costs, 0, 8, capital=10000, usable_after=960,
+                     policy=dict(minimum=25, gross=6000, order=6000, decimals=0), events=events)
+        assert [e["qty"] for e in events if e["kind"] == "fill"] == [40, 20]

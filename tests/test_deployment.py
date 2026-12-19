@@ -13,7 +13,7 @@ def create(price, weight=.2):
     res = dict(test={"total_return": .01}, validation={}, chosen_params={},
                windows={"test": dict(start=stamps[0], end=stamps[-1], bars=26)})
     sid = research_loop.create_strategy(1, 1, {"rationale":"test"}, spec, res,
-                                        {"allocation_pct":.03}, "rules", None, probe=True)
+                                        {"allocation_pct":.03}, "operator", None, probe=True)
     return dict(db.q1("SELECT * FROM strategies WHERE id=?", (sid,)))
 
 
@@ -53,3 +53,21 @@ def test_feasible_size(env):
     report = db.loads(s["expectations"])["deployment"]
     assert s["allocation"] == report["capital"] == 3000
     assert report["entries"] == 1 and report["exposure"] > 0
+
+
+def test_deployment_requires_the_whole_frozen_timeline(env):
+    from quantdesk.research import deployment
+    s = create(100.)
+    db.ex("DELETE FROM bars WHERE symbol='AAPL' AND ts=?", (WED_OPEN + 9000,))
+    result = deployment.evaluate(db.loads(s["spec"]), db.loads(s["expectations"]), 2900., 100000.)
+    assert not result["feasible"]
+    assert result["reason"] == "incomplete historical window"
+
+
+def test_rejected_deployment_retries_after_history_is_repaired(env):
+    from quantdesk.research import deployment
+    s = create(800.)
+    spec, expectations = db.loads(s["spec"]), db.loads(s["expectations"])
+    put_bars("AAPL", [100.] * 26, start=WED_OPEN)
+    result = deployment.evaluate(spec, expectations, s["approved_allocation"], 100000.)
+    assert result["feasible"]
