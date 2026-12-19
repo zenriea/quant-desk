@@ -204,7 +204,7 @@ def test_api_pipeline_and_probe_control(env, monkeypatch):
     p = c.get("/api/state").json()["pipeline"]
     assert p["experiments"] == 2 and p["profitable"] == 1
     assert {r["id"]: r["holdout_reuse_count"] for r in p["review_candidates"]} == {good: 29, bad: None}
-    assert p["gate_failures"][0] == {"gate": "deflated_psr", "n": 2}
+    assert p["gate_failures"][0] == {"gate": "deflated_psr", "n": 2, "latest": max(good, bad)}
     assert p["candidates"][0]["id"] == good and p["candidates"][0]["probe_blocker"] is None
     h = {"X-QD": "1"}
     assert c.post(f"/api/control/probe_{bad}", headers=h).status_code == 200

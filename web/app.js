@@ -591,7 +591,7 @@ function renderPipeline(s) {
              `<button class="btn small cand-action ${c.test_return > 0 && !c.probe_blocker ? "primary" : ""}" data-probe="${c.id}" title="${esc(c.probe_blocker ? "Automatic probe skipped: " + c.probe_blocker : "Start a manual probe now with a small paper allocation")}">Start manual probe…</button>`}</li>`).join("")}</ul>`
           : `<p class="muted">No recent experiments are available for a new manual probe.</p>`}</div>
       <div><h3>What blocks ideas</h3>
-        ${p.gate_failures.length ? `<ul class="bars">${p.gate_failures.slice(0, 6).map((g) => `<li><span>${esc(gateLabel(g.gate))}</span>
+        ${p.gate_failures.length ? `<ul class="bars">${p.gate_failures.slice(0, 6).map((g) => `<li><span>${g.latest ? `<a href="#" data-exp="${g.latest}" title="Open the latest experiment that failed this gate (#${g.latest})">${esc(gateLabel(g.gate))}</a>` : esc(gateLabel(g.gate))}</span>
           <span class="bar" aria-hidden="true"><i style="width:${(g.n / maxFail * 100).toFixed(0)}%"></i></span><span class="num">${g.n}<span class="sr-only"> experiments</span></span></li>`).join("")}</ul>`
           : `<p class="muted">No gate failures recorded.</p>`}
         <p class="probe-rule">${probe.enabled ? `<b>Automatic probes on.</b> An idea with at least ${probe.min_test_trades} closed trades and ${probe.min_test_return <= 0 ? "a positive sealed-test return" : `a sealed-test return above ${pct(probe.min_test_return)}`} may get ${pct(probe.allocation_pct, 0, false)} of equity for up to ${probe.lifetime_days} days (max ${probe.max_active} at once, ${probe.per_venue_per_day} per market per day).`
@@ -607,6 +607,8 @@ function renderCheckin(s = state.s, v = s && tradingVerdict(s)) {
   $("#checkin").innerHTML = `<div class="verdict ${esc(v.tone)}"><span class="verdict-dot" aria-hidden="true"></span><p>${esc(text)}</p></div>
     <dl class="checkin-rows">
       ${last ? `<div><dt>Latest</dt><dd><a href="#journal" data-nav="journal">${rich(journalPresentation(last).title)}</a> <span class="muted num">${ago(last.ts)}</span></dd></div>` : ""}
+      ${v.exp ? `<div><dt>Evidence</dt><dd><a href="#" data-exp="${esc(v.exp)}">Experiment #${esc(v.exp)}</a>${v.gates?.length ?
+        ` <span class="muted">· failed ${v.gates.map((g) => esc(gateLabel(g))).join(", ")}</span>` : ""}</dd></div>` : ""}
       ${next ? `<div><dt>${esc(nextLabel)}</dt><dd>${esc(next.what)} ${actionTime(next)}</dd></div>` : ""}
     </dl>`;
 }

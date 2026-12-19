@@ -237,15 +237,18 @@ export function tradingVerdict(s) {
   }
   if (!p.finished) return { tone: "info", text: "No finished experiment in the last 7 days yet. The first research cycle needs market data." };
   const top = (p.gate_failures || [])[0];
-  if (idlePass) return { tone: "warn", text: `Experiment #${idlePass.id} passed every gate (test ${fmt(idlePass.test_return)}, Sharpe ${Number(idlePass.sharpe ?? 0).toFixed(2)}) but was not allocated, so nothing trades.` };
+  // exp/gates point the check-in at the record behind the sentence.
+  if (idlePass) return { tone: "warn", exp: idlePass.id, gates: [], text: `Experiment #${idlePass.id} passed every gate (test ${fmt(idlePass.test_return)}, Sharpe ${Number(idlePass.sharpe ?? 0).toFixed(2)}) but was not allocated, so nothing trades.` };
   if (current && current.test_return > 0) {
-    if (current.probe_blocker) return { tone: "warn", text: `Best idea #${current.id} made ${fmt(current.test_return)} on its sealed test, but no probe started: ${current.probe_blocker}.` };
-    return { tone: "info", text: `Best idea #${current.id} made ${fmt(current.test_return)} on test; a probe starts after the next research decision.` };
+    const ev = { exp: current.id, gates: current.failed || [] };
+    if (current.probe_blocker) return { tone: "warn", ...ev, text: `Best idea #${current.id} made ${fmt(current.test_return)} on its sealed test, but no probe started: ${current.probe_blocker}.` };
+    return { tone: "info", ...ev, text: `Best idea #${current.id} made ${fmt(current.test_return)} on test; a probe starts after the next research decision.` };
   }
   const stale = (p.profitable || 0) - (p.profitable_current_bar ?? p.profitable ?? 0);
-  if (stale > 0) return { tone: "warn", text: `No experiment on the current bar size made money on its sealed test. ${stale} profitable one${stale === 1 ? " was" : "s were"} tested on another bar size and cannot trade.` +
+  const topEv = top ? { exp: top.latest, gates: [top.gate] } : {};
+  if (stale > 0) return { tone: "warn", ...topEv, text: `No experiment on the current bar size made money on its sealed test. ${stale} profitable one${stale === 1 ? " was" : "s were"} tested on another bar size and cannot trade.` +
     (top ? ` Most common failure: ${gateLabel(top.gate)} (${top.n}×).` : "") };
-  return { tone: "warn", text: `None of the ${p.finished} experiment${p.finished === 1 ? "" : "s"} made money on its sealed test (after costs), so nothing qualifies.` +
+  return { tone: "warn", ...topEv, text: `None of the ${p.finished} experiment${p.finished === 1 ? "" : "s"} made money on its sealed test (after costs), so nothing qualifies.` +
     (top ? ` Most common failure: ${gateLabel(top.gate)} (${top.n}×).` : "") };
 }
 
