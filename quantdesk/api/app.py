@@ -279,7 +279,7 @@ def _state() -> dict:
         "data": {"problems": bad, "count": len(data_status)},
         "budget": budget_status(),
         "limits": settings.get("risk"),
-        "pipeline": _pipeline(now),
+        "pipeline": _pipeline(now), "storage": db.storage(),
         "strategies": [dict(r) | {"spec": None} for r in db.q("SELECT id, name, version, venue, status, allocation, "
                                                                  "approved_allocation, created_at, probe FROM strategies "
                                                                  "WHERE status IN ('active','incubating') ORDER BY id")],
@@ -301,11 +301,12 @@ async def state():
 @app.get("/api/equity", dependencies=[Depends(require_auth)])
 async def equity(points: int = Query(600, ge=2, le=3000)):
     def f():
-        rows = db.q("SELECT ts, equity, benchmark_equity, crypto_benchmark_equity, gross, crypto_gross, cash FROM equity_snapshots ORDER BY ts")
-        if len(rows) > points:
-            step = (len(rows) - 1) / (points - 1)
-            idx = sorted({int(round(i * step)) for i in range(points)})
-            rows = [rows[i] for i in idx]
+        rows = db.q("""
+            WITH ranked AS (SELECT ts, row_number() OVER (ORDER BY ts)-1 AS i,
+                count(*) OVER () AS n FROM equity_snapshots),
+            sampled AS (SELECT ts FROM ranked WHERE n<=? OR i=round(round(i*(?-1.0)/(n-1))*(n-1)/(?-1.0)))
+            SELECT ts, equity, benchmark_equity, crypto_benchmark_equity, gross, crypto_gross, cash
+            FROM sampled JOIN equity_snapshots USING(ts) ORDER BY ts""", (points,points,points))
         return [dict(r) for r in rows]
     return await run_in_threadpool(f)
 
@@ -363,7 +364,7 @@ async def experiments(limit: int = Query(100, ge=1, le=500)):
                      "LEFT JOIN strategies s ON s.id = (SELECT id FROM strategies WHERE experiment_id=e.id ORDER BY id DESC LIMIT 1) "
                      "ORDER BY e.id DESC LIMIT ?", (limit,),
                      ("chosen_params", "test", "gates", "leakage"))
-        lifetime = lifetime_reuse_counts()
+        lifetime = lifetime_reuse_counts([r["id"] for r in rows])
         for r in rows:
             r["holdout_reuse_lifetime"] = lifetime.get(r["id"])
         return rows
@@ -389,7 +390,7 @@ async def experiment(eid: int):
         e["analysis"] = analysis_record(eid)
         e["revisions_left"] = revisions_left(eid)
         e["parent_id"] = parent_experiment_id(eid, e["hypothesis"])
-        e["holdout_reuse_lifetime"] = lifetime_reuse_counts().get(eid)
+        e["holdout_reuse_lifetime"] = lifetime_reuse_counts([eid]).get(eid)
         return e
     return await run_in_threadpool(f)
 

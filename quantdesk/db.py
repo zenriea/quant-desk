@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -262,7 +262,64 @@ def _shadows(conn):
         frozen TEXT NOT NULL, state TEXT NOT NULL, summary TEXT NOT NULL, PRIMARY KEY(venue,name))""")
 
 
-MIGRATIONS = {2: _order_state, 3: _forward, 4: _probe_reports, 5: _units, 6: _shadows}
+def _reuse(conn):
+    conn.execute("""CREATE TABLE IF NOT EXISTS holdout_windows(
+        experiment_id INTEGER PRIMARY KEY, venue TEXT NOT NULL, start INTEGER NOT NULL,
+        end INTEGER NOT NULL, reuse INTEGER NOT NULL)""")
+    conn.execute("CREATE INDEX IF NOT EXISTS holdout_start ON holdout_windows(venue,start,end)")
+    conn.execute("CREATE INDEX IF NOT EXISTS holdout_end ON holdout_windows(venue,end)")
+    conn.execute("CREATE INDEX IF NOT EXISTS experiment_created ON experiments(created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS hypothesis_parent ON hypotheses(parent_id)")
+    insert = """INSERT OR IGNORE INTO holdout_windows
+        SELECT id,venue,a,b,(SELECT count(*) FROM holdout_windows w WHERE w.venue=t.venue
+            AND w.experiment_id<t.id AND w.start<=t.b AND w.end>=t.a)
+        FROM (SELECT id,venue,json_extract(windows,'$.test.start') a,json_extract(windows,'$.test.end') b
+            FROM experiments WHERE id=? AND test IS NOT NULL AND frozen_at IS NOT NULL AND json_valid(windows)) t
+        WHERE a IS NOT NULL AND b IS NOT NULL"""
+    for r in conn.execute("SELECT id FROM experiments WHERE test IS NOT NULL ORDER BY id"):
+        conn.execute(insert,(r[0],))
+    for action, clause in (("added","INSERT"),("finished","UPDATE OF test,windows,frozen_at")):
+        conn.execute(f"""CREATE TRIGGER IF NOT EXISTS holdout_{action} AFTER {clause} ON experiments
+            WHEN NEW.test IS NOT NULL AND NEW.frozen_at IS NOT NULL
+            AND NOT EXISTS(SELECT 1 FROM holdout_windows WHERE experiment_id=NEW.id)
+            BEGIN {insert.replace('id=?','id=NEW.id')}; END""")
+
+
+def storage():
+    def size(path):
+        try:
+            return Path(path).stat().st_size
+        except FileNotFoundError:
+            return 0
+    return dict(database_bytes=size(_db_path), wal_bytes=size(str(_db_path)+"-wal"))
+
+
+def compact_equity():
+    """Process bounded slices. Preserve inception, bucket closes and risk peaks."""
+    from . import clock
+    now = int(clock.now())
+    origin = q1("SELECT min(ts) t FROM equity_snapshots")["t"]
+    if origin is None:
+        return
+    for width, age in ((3600,30),(86400,365)):
+        key = f"retention:{width}"
+        cutoff = (now-86400*age)//width*width
+        start = int(float(get_meta(key) or origin))//width*width
+        stop = min(cutoff, start+7*86400)
+        if stop <= start:
+            continue
+        with tx():
+            for row in q("""SELECT CAST(ts/? AS INTEGER)*? bucket,max(ts) last,max(peak_equity) peak
+                            FROM equity_snapshots WHERE ts>=? AND ts<? GROUP BY bucket HAVING count(*)>1""",
+                         (width,width,start,stop)):
+                ex("UPDATE equity_snapshots SET peak_equity=? WHERE ts=?", (row["peak"],row["last"]))
+                ex("DELETE FROM equity_snapshots WHERE ts>=? AND ts<? AND ts<>?",
+                   (row["bucket"],row["last"],origin))
+            next_row = q1("SELECT min(ts) t FROM equity_snapshots WHERE ts>=?",(stop,))["t"]
+            set_meta(key,str(min(cutoff, int(next_row or cutoff)//width*width)))
+
+
+MIGRATIONS = {2: _order_state, 3: _forward, 4: _probe_reports, 5: _units, 6: _shadows, 7: _reuse}
 
 
 def _migrate(conn: sqlite3.Connection) -> None:

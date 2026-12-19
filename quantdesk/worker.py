@@ -299,6 +299,8 @@ class AnalystThread(threading.Thread):
                 run_job("rejudge", lambda: research_loop.rejudge_experiment(int(rejudge)))
             finally:
                 self.busy = False
+        if job_due("retention", 3600):
+            run_job("retention", db.compact_equity)
         from .trading import shadow
         for market in ("NASDAQ", "CRYPTO"):
             if job_due(f"shadow:{market}", 300):

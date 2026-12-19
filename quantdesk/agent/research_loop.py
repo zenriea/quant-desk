@@ -73,13 +73,16 @@ def _prior_test_windows(venue: str, days: int) -> list[tuple[int, int]]:
     return out
 
 
-def lifetime_reuse_counts() -> dict[int, int]:
-    """For every experiment: how many EARLIER experiments on its venue tested overlapping dates, over the whole
-    history. The deflation count only looks back ``research.deflation_window_days``; this is the full reuse."""
-    rows = [(r["id"], r["venue"], db.loads(r["windows"], {}) or {}) for r in db.q(
-        "SELECT id, venue, windows FROM experiments WHERE frozen_at IS NOT NULL AND test IS NOT NULL ORDER BY id")]
-    tests = [(i, v, w["test"]["start"], w["test"]["end"]) for i, v, w in rows if "test" in w]
-    return {i: sum(1 for j, v2, a2, b2 in tests if j < i and v2 == v and a2 <= b and b2 >= a) for i, v, a, b in tests}
+def lifetime_reuse_counts(ids=None) -> dict[int, int]:
+    """Read immutable overlap counts recorded when a holdout is first completed."""
+    if ids is None:
+        rows = db.q("SELECT experiment_id,reuse FROM holdout_windows")
+    elif not ids:
+        return {}
+    else:
+        rows = db.q("SELECT experiment_id,reuse FROM holdout_windows WHERE experiment_id IN ("
+                    + ",".join("?" for _ in ids) + ")", ids)
+    return {r["experiment_id"]: r["reuse"] for r in rows}
 
 
 _PARENT = re.compile(r"\brevision of (?:exp(?:eriment)?)\s*[:#]?\s*(\d+)", re.I)
@@ -503,7 +506,7 @@ def ranked_candidates(since: float) -> list[dict]:
     then passed but not allocated, then probe-eligible, then the rest; ties by test return.
     The API pipeline, the UI verdict and the worker status all read this one order."""
     out = []
-    lifetime = lifetime_reuse_counts()
+    lifetime = lifetime_reuse_counts([r["id"] for r in db.q("SELECT id FROM experiments WHERE created_at>=?", (since,))])
     for r in db.q("SELECT e.*, h.title FROM experiments e JOIN hypotheses h ON h.id=e.hypothesis_id "
                   "WHERE e.created_at>=? ORDER BY e.id DESC", (since,)):
         e = dict(r)
