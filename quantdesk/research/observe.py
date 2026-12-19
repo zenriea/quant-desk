@@ -6,6 +6,7 @@ import math
 import numpy as np
 
 from ..marketdata import store
+from .. import db
 from ..venues import VENUES
 from . import dsl
 
@@ -23,8 +24,17 @@ def observe(venue: str, symbols: list[str], benchmark: str, end_ts: int | None =
     """
     v = VENUES[venue]
     syms = list(dict.fromkeys(symbols + [benchmark]))
-    panel = store.load_panel(syms, v.timeframe, end=end_ts)
-    T = len(panel["ts"])
+    # Indexed timestamp-only scans avoid allocating OHLCV for years of observations.
+    timeline = np.empty(0, dtype=np.int64)
+    for symbol in syms:
+        rows = db.connect().execute("SELECT ts FROM bars WHERE symbol=? AND timeframe=? AND ts<=? ORDER BY ts",
+                                    (symbol, v.timeframe, end_ts if end_ts is not None else 2**63-1))
+        stamps = np.fromiter((r[0] for r in rows), dtype=np.int64)
+        if symbol == benchmark:
+            benchmark_ts = stamps
+        if not np.array_equal(timeline, stamps):
+            timeline = np.union1d(timeline, stamps)
+    T = len(timeline)
     if T < 30:
         return {"venue": venue, "error": f"only {T} bars stored", "symbols": {}, "notable": []}
     if blind_frac:
@@ -34,7 +44,7 @@ def observe(venue: str, symbols: list[str], benchmark: str, end_ts: int | None =
         # rather than blinding a fixed fraction of the full panel (which can expose a
         # shorter subset's test). Two rows cover the two split-rounding operations;
         # ignoring warmup only makes this boundary more conservative.
-        benchmark_bars = np.isfinite(panel["close"][:, syms.index(benchmark)])
+        benchmark_bars = np.isin(timeline, benchmark_ts, assume_unique=True)
         suffix = np.r_[np.cumsum(benchmark_bars[::-1])[::-1], 0]
         prefix = np.arange(T + 1)
         safe = prefix <= blind_frac * (prefix + suffix) - 2
@@ -42,9 +52,11 @@ def observe(venue: str, symbols: list[str], benchmark: str, end_ts: int | None =
         if cut < 2:
             return {"venue": venue, "error": "not enough benchmark history for a blinded context",
                     "symbols": {}, "notable": [], "blinded": True}
-        for k in ("ts", "open", "high", "low", "close", "volume"):
-            panel[k] = panel[k][:cut]
         T = cut
+    count = T
+    lookback = 1800 if venue == "NASDAQ" else 9600
+    panel = store.load_panel(syms, v.timeframe, start=int(timeline[max(0,T-lookback)]), end=int(timeline[T-1]))
+    T = len(panel["ts"])
     c = panel["close"]
     ppy = v.periods_per_year
     # one day, one week, one month of bars
@@ -101,6 +113,6 @@ def observe(venue: str, symbols: list[str], benchmark: str, end_ts: int | None =
                             "text": f"{benchmark} crossed {'above' if above[-1] else 'below'} its long moving average"})
     rets = [out[s].get(f"ret_{mid}") for s in symbols if s in out and out[s].get(f"ret_{mid}") is not None]
     disp = float(np.std(rets)) if len(rets) > 2 else None
-    return {"venue": venue, "bars": T, "as_of": int(panel["ts"][-1]), "horizons": [short, mid, long_],
+    return {"venue": venue, "bars": count, "as_of": int(panel["ts"][-1]), "horizons": [short, mid, long_],
             "timeframe": v.timeframe, "benchmark": benchmark, "symbols": out, "notable": notable,
             "cross_sectional_dispersion": _f(disp), "blinded": bool(blind_frac)}

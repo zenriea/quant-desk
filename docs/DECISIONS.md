@@ -82,3 +82,9 @@ Full synthetic suite — 486 passed, 2 skipped, 5 warnings in 59.06s
 Give holdings, pending orders and recent bars priority. Production providers checkpoint each page and cursor atomically, rotate across symbols and stage replacement data separately until complete. Resume Alpaca tokens and Coinbase 299-interval requests. The original overlap regression discarded a missing bar. The restart tests cover interrupted pages and atomic replacement.
 
 Full synthetic suite — 490 passed, 2 skipped, 5 warnings in 61.90s (0:01:01)
+
+## M9 — Bound observation memory and parameter search retention
+
+Resolve the safe blinding boundary with timestamp-only scans, then materialize just 1,800 stock or 9,600 crypto rows. Use causal full-window rolling extrema and retain one parameter signal panel. Original tests loaded the complete history and expanded windows. Synthetic SQLite observation benchmark, both full and blind calls combined, 77 × 26,208 equity bars took 1.97 s and 80.3 MiB peak process RSS. 33 × 105,120 crypto bars took 5.99 s and 106.5 MiB. These are isolated observation processes, excluding server and other workers.
+
+Full synthetic suite — 493 passed, 2 skipped, 5 warnings in 68.12s (0:01:08)

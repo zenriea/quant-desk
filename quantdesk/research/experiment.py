@@ -192,6 +192,8 @@ def run_experiment(spec: dict, costs_cfg: dict, research_cfg: dict, benchmark: s
     def sig_for(p):
         key = tuple(sorted(p.items()))
         if key not in sig_cache:
+            # One full-panel signal grid at a time. Recompute the chosen point after neighbors.
+            sig_cache.clear()
             sig_cache[key] = compute_signals(spec, p, panel, sandbox_runner)
         return sig_cache[key]
 
