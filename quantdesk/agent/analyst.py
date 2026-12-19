@@ -242,7 +242,14 @@ def memory(venue: str, limit: int = 15) -> list[dict]:
     for e in db.q("SELECT e.*, h.title, h.status AS hstatus FROM experiments e JOIN hypotheses h ON h.id=e.hypothesis_id "
                   "WHERE e.venue=? ORDER BY e.id DESC LIMIT ?", (venue, limit)):
         spec = db.loads(e["spec"], {})
-        out.append({"experiment_id": e["id"], "title": e["title"], "template": spec.get("template"),
+        from .research_loop import revisions_left
+        left = revisions_left(e["id"])
+        validation = db.loads(e["validation"]) or {}
+        hint = ("Use a distinct mechanism." if not left else
+                "Check trade frequency on validation." if not validation.get("n_trades") else
+                "Explain weak validation before revising." if (validation.get("sharpe") or 0) < 0 else
+                "Change one assumption, with a pre-test rationale.")
+        out.append({"revisions_left": left, "revision_hint": hint, "experiment_id": e["id"], "title": e["title"], "template": spec.get("template"),
                     "entry": spec.get("entry"), "exit": spec.get("exit"), "rank_by": spec.get("rank_by"),
                     "mechanism": sorted(mechanism_tags(spec)), "bar_seconds": e["bar_seconds"],
                     "universe": spec.get("universe"), "chosen_params": db.loads(e["chosen_params"]),

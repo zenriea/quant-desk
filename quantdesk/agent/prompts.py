@@ -154,7 +154,7 @@ def hypothesis_prompt(ctx: dict) -> str:
     return (
         "TASK: Propose at most ONE hypothesis worth testing now on the venue below, or decide there is none.\n"
         "Build on the research memory: do not repeat a rejected idea unless you change something specific "
-        "and say why; revisions should cite the parent experiment id. Testing is cheap and the gates decide, so "
+        "and say why; cite the parent experiment id for revisions. A family has two revisions total. Respect revisions_left. Testing is cheap and the gates decide, so "
         "propose the most promising idea you have. Answer decision='no_idea' only if every distinct mechanism you can "
         "think of (including alternative DSL signals such as volume/liquidity, ATR/range, volatility contraction or "
         "expansion, relative strength and cross-sectional rank/dispersion) would repeat a recorded failure. "

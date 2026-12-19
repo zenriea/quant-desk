@@ -88,13 +88,41 @@ _PARENT = re.compile(r"\brevision of (?:exp(?:eriment)?)\s*[:#]?\s*(\d+)", re.I)
 def parent_experiment_id(eid: int, hyp: dict | None) -> int | None:
     """The experiment this one revises: the recorded link, else the "(revision of exp:47)" the analyst wrote."""
     hyp = hyp or {}
-    pid = hyp.get("parent_experiment_id")
+    pid = hyp.get("parent_experiment_id") or hyp.get("parent_id")
     if not pid:
         m = _PARENT.search(hyp.get("title") or "") or _PARENT.search(hyp.get("rationale") or "")
         pid = int(m.group(1)) if m else None
     if pid and pid < eid and db.q1("SELECT 1 FROM experiments WHERE id=?", (pid,)):
         return pid
     return None
+
+
+def analysis_record(eid):
+    """The analyst's original judgement survives probes and operator re-judgements."""
+    row = db.q1("SELECT * FROM decisions WHERE subject_type='experiment' AND subject_id=? "
+                "AND kind IN ('allocate','reject','revise') ORDER BY id LIMIT 1", (eid,))
+    return db.row_dict(row, ["details"]) if row else None
+
+
+def revisions_left(eid):
+    # parent_id is the experiment id, not the hypothesis id. Count siblings too.
+    root = eid
+    for _ in range(3):
+        row = db.q1("SELECT h.parent_id,h.title,h.rationale FROM hypotheses h JOIN experiments e "
+                    "ON e.hypothesis_id=h.id WHERE e.id=?", (root,))
+        if not row:
+            return 0
+        parent = parent_experiment_id(root, dict(row))
+        if not parent:
+            break
+        root = parent
+    else:
+        return 0
+    n = db.q1("""WITH RECURSIVE family(id) AS (
+        VALUES (?) UNION SELECT e.id FROM family f JOIN hypotheses h ON h.parent_id=f.id
+        JOIN experiments e ON e.hypothesis_id=h.id WHERE e.id>f.id LIMIT 3)
+        SELECT count(*) n FROM family""", (root,))["n"]
+    return max(0, 3 - n)
 
 
 def bar_clock(venue: str) -> dict:
@@ -234,6 +262,14 @@ def research_cycle(venue: str, analyst=None) -> dict:
     spec = spec_from_llm(prop["spec"], venue) if author == "llm" else prop["spec"]
     for attempt in range(2):
         try:
+            parent = parent_experiment_id(2**63-1, prop)
+            if prop.get("parent_experiment_id") and not parent:
+                raise SpecError("Unknown parent experiment. Propose a new idea.")
+            if parent:
+                row = db.q1("SELECT venue FROM experiments WHERE id=?", (parent,))
+                if row["venue"] != venue or not revisions_left(parent):
+                    raise SpecError("Revision unavailable. Use a distinct mechanism with no parent.")
+                prop["parent_experiment_id"] = parent
             validate_research_spec(spec, allowed, rs["max_param_combos"])
             if spec.get("kind") == "code" and not ctx["python_strategies_allowed"]:
                 raise SpecError("Python strategy execution is unavailable. Use kind='dsl'.")
@@ -346,6 +382,9 @@ def _decide(venue, eid, hid, prop, spec, res, gres, obs, bench, rs, analyst) -> 
         journal.write("system", "Decision made by rules engine", f"LLM unavailable for the decision step ({e}); "
                       "the deterministic rules made it instead.", author="system")
     decision = dec["decision"]
+    if decision == "revise" and not gres["passed"] and not revisions_left(eid):
+        decision = "reject"
+        dec["journal"] += "\nTwo revisions already tested. Retaining the analyst suggestion for review only."
     if decision == "allocate" and not gres["passed"]:
         decision = "reject"
         dec["journal"] += "\n\n[Risk/gate engine] Allocation refused: gates failed (" + ", ".join(gres["failed"]) + ")."
@@ -361,7 +400,7 @@ def _decide(venue, eid, hid, prop, spec, res, gres, obs, bench, rs, analyst) -> 
         decision = "allocate"
     did = db.ex("INSERT INTO decisions(ts, kind, subject_type, subject_id, rationale, details, author, llm_call_id) "
                 "VALUES(?,?,?,?,?,?,?,?)", (clock.now(), decision, "experiment", eid, dec["journal"],
-                                            db.dumps({"lessons": dec.get("lessons", []), "revision_idea": dec.get("revision_idea"),
+                                            db.dumps({"analyst_choice": dec["decision"], "lessons": dec.get("lessons", []), "revision_idea": dec.get("revision_idea"),
                                                       "requested_allocation_pct": dec.get("allocation_pct")}),
                                             dauthor, dcall))
     _save_beliefs(dec.get("beliefs", []), venue, dauthor, dcall)

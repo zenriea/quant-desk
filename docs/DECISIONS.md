@@ -70,3 +70,9 @@ Full synthetic suite — 482 passed, 2 skipped, 5 warnings in 61.26s (0:01:01)
 Three independent $100,000 controls per venue share the execution engine with the paper desk. Freeze the initial universe, cost assumptions, optional speculative_symbols and benchmark. Store subsequent membership observations separately. Use 20 completed session/day closes for trend, and weekly top-five trailing momentum. Compare from each control's own inception. State resumes in bounded chunks and never records funded fills or research trials. An initial continuous-versus-resumed replay and isolation test failed before this change.
 
 Full synthetic suite — 484 passed, 2 skipped, 5 warnings in 58.75s
+
+## M7 — Preserve analyst revisions and limit hypothesis families
+
+Cap each linked family at two revisions including siblings, before backtesting. Preserve original judgement, lessons and revision text separately from the operator's probe and subsequent decisions. Generate future hints from validation only. The family counter and original decision lookup were missing in the regressions.
+
+Full synthetic suite — 486 passed, 2 skipped, 5 warnings in 59.06s

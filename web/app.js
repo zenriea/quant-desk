@@ -1283,6 +1283,8 @@ async function openExperiment(id) {
         <p class="muted cell-sub">By ${authorLabel(dec.author)}${dec.llm_call_id && isOperator() ? ` · <a href="#" data-llm="${dec.llm_call_id}">Model inputs</a>` : ""}</p>
         <div class="pre">${rich(dec.rationale)}</div>
         ${(dec.details?.lessons || []).length ? `<h4>Recorded lessons</h4><ul class="notes">${dec.details.lessons.map((l) => `<li>${rich(l)}</li>`).join("")}</ul>` : ""}
+        ${e.analysis?.details?.revision_idea ? `<h4>Original revision suggestion · ${e.revisions_left} revisions left</h4>
+          <div class="pre">${rich(e.analysis.details.revision_idea)}</div>` : ""}
         ${probeDecision && probeDecision !== dec ? `<h4>Separate probe decision</h4><div class="pre">${rich(probeDecision.rationale)}</div>` : ""}</details></div>` : ""}
     ${e.error ? `<div class="alert critical section"><span class="icon">${icon.alert}</span><div>${esc(e.error)}</div></div>` : ""}
     ${e.test ? `<div class="section"><h3>Historical screen · net of costs</h3>

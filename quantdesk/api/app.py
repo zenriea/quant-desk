@@ -385,6 +385,9 @@ async def experiment(eid: int):
                                (eid,), ("details",))
         e["strategy"] = db.row_dict(db.q1("SELECT id, name, version, status, probe FROM strategies WHERE experiment_id=? ORDER BY id DESC", (eid,)))
         e["operator_probe_blocker"] = probe_blocker(dict(raw), operator=True)
+        from ..agent.research_loop import analysis_record, revisions_left
+        e["analysis"] = analysis_record(eid)
+        e["revisions_left"] = revisions_left(eid)
         e["parent_id"] = parent_experiment_id(eid, e["hypothesis"])
         e["holdout_reuse_lifetime"] = lifetime_reuse_counts().get(eid)
         return e
