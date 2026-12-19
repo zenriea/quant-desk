@@ -339,6 +339,17 @@ def _refresh_page(provider, venue, symbol, tf, ratio, now):
         n = db.q1("SELECT COUNT(*) n FROM bars WHERE symbol=? AND timeframe=?", (symbol,stage))["n"]
         if not n:
             raise DataError("No adjusted history available")
+        if venue == "NASDAQ" and abs(work["ratio"] - 1) > corporate.SPLIT_THRESHOLD:
+            # The last old-basis session bounds when the split could have
+            # occurred. US regular sessions never cross UTC midnight.
+            changed = db.q1("""
+                SELECT max(old.ts) FROM bars old JOIN bars new USING(symbol, ts)
+                WHERE old.symbol=? AND old.timeframe=? AND new.timeframe=?
+                  AND abs(old.close / new.close - 1) > ?
+            """, (symbol, tf, stage, corporate.SPLIT_THRESHOLD))[0]
+            cutoff = (changed // 86400 + 1) * 86400 if changed is not None else 0
+            if db.q1("SELECT 1 FROM fills WHERE symbol=? AND ts>=?", (symbol, cutoff)):
+                corporate.quarantine(symbol, "Possible split with intervening trades. Reconcile quantities before resuming.")
         db.ex("DELETE FROM bars WHERE symbol=? AND timeframe=?", (symbol,tf))
         db.ex("UPDATE bars SET timeframe=? WHERE symbol=? AND timeframe=?", (tf,symbol,stage))
         db.set_meta(key, "")
