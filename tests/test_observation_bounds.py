@@ -42,3 +42,17 @@ def test_panel_streams_bar_rows_without_fetchall(env, monkeypatch):
     monkeypatch.setattr(db, "q", bounded)
     panel = store.load_panel(["BTC-USD", "ETH-USD", "MISSING"], "15m")
     np.testing.assert_equal(panel["close"], [[10, np.nan, np.nan], [20, 40, np.nan], [30, 50, np.nan]])
+
+
+def test_large_rolling_sums_bound_temporary_arrays(monkeypatch):
+    x = np.ones((50000, 12))
+    x[2000, 2] = np.nan
+    expected = dsl.sma(x, 20)
+    original = np.cumsum
+
+    def bounded(arr, *args, **kwargs):
+        assert arr.size < x.size
+        return original(arr, *args, **kwargs)
+
+    monkeypatch.setattr(np, "cumsum", bounded)
+    np.testing.assert_equal(dsl.sma(x, 20), expected)
