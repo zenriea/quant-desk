@@ -94,3 +94,9 @@ Full synthetic suite — 493 passed, 2 skipped, 5 warnings in 68.12s (0:01:08)
 Retain minute data for 30 days, hourly through one year and daily thereafter, preserving inception, bucket closes and risk peaks. Compact at most one week per tier per hourly run. Downsample charts inside SQLite. Report database and WAL sizes in state. Version 7 materializes historical venue overlap counts once and on first completion, independent of the seven-day deflation count. Both retention and overlap index tests failed before implementation.
 
 Full synthetic suite — 495 passed, 2 skipped, 5 warnings in 68.15s (0:01:08)
+
+## L2 — Fence stale workers at SQLite transaction boundaries
+
+Increment the ownership generation at each acquisition, even if holder names coincide. Bind only the standalone worker process and all its threads. Verify ownership after taking the SQLite writer lock and before commit. A delayed job loses write access on takeover while independent operator transactions remain available. The stale-worker regressions originally lacked generation binding.
+
+Full synthetic suite — 497 passed, 2 skipped, 5 warnings in 75.35s (0:01:15)

@@ -29,7 +29,7 @@ class LockHeld(RuntimeError):
     pass
 
 
-def acquire_lock(holder: str) -> float | None:
+def acquire_lock(holder: str, *, bind=False) -> float | None:
     """Take the single-worker lock. Returns the previous holder's last heartbeat (for
     downtime reporting) or None on first start. Raises LockHeld if another live worker owns it."""
     now = clock.now()
@@ -38,15 +38,23 @@ def acquire_lock(holder: str) -> float | None:
         if r and r["holder"] != holder and now - r["heartbeat_at"] < LOCK_STALE:
             raise LockHeld(f"worker {r['holder']} is alive (heartbeat {now - r['heartbeat_at']:.0f}s ago)")
         prev = r["heartbeat_at"] if r else None
-        db.ex("INSERT INTO worker_lock(id, holder, heartbeat_at, started_at) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE "
-              "SET holder=excluded.holder, heartbeat_at=excluded.heartbeat_at, started_at=excluded.started_at",
+        db.ex("INSERT INTO worker_lock(id, holder, heartbeat_at, started_at,generation) VALUES(1,?,?,?,1) ON CONFLICT(id) DO UPDATE "
+              "SET holder=excluded.holder, heartbeat_at=excluded.heartbeat_at, started_at=excluded.started_at, generation=generation+1",
               (holder, now, now))
+        generation = db.q1("SELECT generation FROM worker_lock WHERE id=1")["generation"]
+    if bind:
+        db.worker_identity = (holder, generation)
+        db.check_owner()
     return prev
 
 
 def heartbeat(holder: str) -> bool:
-    n = db.connect().execute("UPDATE worker_lock SET heartbeat_at=? WHERE id=1 AND holder=?", (clock.now(), holder)).rowcount
-    return n == 1
+    try:
+        with db.tx() as conn:
+            return conn.execute("UPDATE worker_lock SET heartbeat_at=? WHERE id=1 AND holder=?",
+                                (clock.now(), holder)).rowcount == 1
+    except db.OwnershipLost:
+        return False
 
 
 DIVIDEND_CHECK_SEC = 6 * 3600  # announced dividends change rarely; credits land on the ex-date
@@ -62,9 +70,12 @@ def run_job(name: str, fn, *args):
     db.ex("INSERT INTO jobs(name, last_started_at, last_status, run_count) VALUES(?,?,'running',1) ON CONFLICT(name) DO UPDATE SET "
           "last_started_at=excluded.last_started_at, last_status='running', run_count=jobs.run_count+1", (name, now))
     try:
+        db.check_owner()
         out = fn(*args)
         db.ex("UPDATE jobs SET last_finished_at=?, last_status='ok', last_error=NULL WHERE name=?", (clock.now(), name))
         return out
+    except db.OwnershipLost:
+        raise
     except Exception as e:
         log.error("job %s failed: %s", name, traceback.format_exc())
         db.ex("UPDATE jobs SET last_finished_at=?, last_status='error', last_error=? WHERE name=?",
@@ -484,7 +495,7 @@ def main() -> None:
     holder = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
     while True:
         try:
-            prev = acquire_lock(holder)
+            prev = acquire_lock(holder, bind=True)
             break
         except LockHeld as e:
             log.warning("%s; waiting", e)
@@ -526,6 +537,7 @@ def main() -> None:
         sch = settings.get("schedule")
         if time.time() - last_tick >= sch["quote_poll_sec"]:
             last_tick = time.time()
+            db.check_owner()
             run_job("market_tick", market_tick)
             run_job("bars_tick", bars_tick)
             run_job("signals_tick", signals_tick)
@@ -534,7 +546,8 @@ def main() -> None:
             ready.set()
         stop.wait(2)
     analyst.join(timeout=30)
-    db.ex("UPDATE worker_lock SET heartbeat_at=? WHERE id=1 AND holder=?", (clock.now() - LOCK_STALE, holder))
+    if not lost.is_set():
+        db.ex("UPDATE worker_lock SET heartbeat_at=? WHERE id=1 AND holder=?", (clock.now() - LOCK_STALE, holder))
     log.info("worker stopped")
 
 

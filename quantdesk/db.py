@@ -14,7 +14,21 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
+# Only the standalone worker opts in. All its threads share this immutable lease.
+worker_identity: tuple[str, int] | None = None
+
+
+class OwnershipLost(RuntimeError):
+    pass
+
+
+def check_owner():
+    if worker_identity is not None:
+        row = q1("SELECT holder,generation FROM worker_lock WHERE id=1")
+        if not row or tuple(row) != worker_identity:
+            raise OwnershipLost("Superseded worker generation")
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -319,7 +333,12 @@ def compact_equity():
             set_meta(key,str(min(cutoff, int(next_row or cutoff)//width*width)))
 
 
-MIGRATIONS = {2: _order_state, 3: _forward, 4: _probe_reports, 5: _units, 6: _shadows, 7: _reuse}
+def _generation(conn):
+    if "generation" not in {r[1] for r in conn.execute("PRAGMA table_info(worker_lock)")}:
+        conn.execute("ALTER TABLE worker_lock ADD COLUMN generation INTEGER NOT NULL DEFAULT 0")
+
+
+MIGRATIONS = {2: _order_state, 3: _forward, 4: _probe_reports, 5: _units, 6: _shadows, 7: _reuse, 8: _generation}
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
@@ -376,7 +395,9 @@ def tx():
         return
     conn.execute("BEGIN IMMEDIATE")
     try:
+        check_owner()
         yield conn
+        check_owner()
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")
@@ -392,6 +413,9 @@ def q1(sql: str, params: Iterable[Any] = ()) -> sqlite3.Row | None:
 
 
 def ex(sql: str, params: Iterable[Any] = ()) -> int:
+    if worker_identity is not None and not connect().in_transaction:
+        with tx() as conn:
+            return conn.execute(sql, tuple(params)).lastrowid
     cur = connect().execute(sql, tuple(params))
     return cur.lastrowid
 
