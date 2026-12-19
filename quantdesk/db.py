@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -254,7 +254,15 @@ def _units(conn):
             positions[key] = after
 
 
-MIGRATIONS = {2: _order_state, 3: _forward, 4: _probe_reports, 5: _units}
+def _shadows(conn):
+    conn.execute("""CREATE TABLE IF NOT EXISTS universe_history(
+        id INTEGER PRIMARY KEY, venue TEXT NOT NULL, observed_at REAL NOT NULL, membership TEXT NOT NULL)""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS shadow_books(
+        venue TEXT NOT NULL, name TEXT NOT NULL, started REAL NOT NULL, last INTEGER NOT NULL,
+        frozen TEXT NOT NULL, state TEXT NOT NULL, summary TEXT NOT NULL, PRIMARY KEY(venue,name))""")
+
+
+MIGRATIONS = {2: _order_state, 3: _forward, 4: _probe_reports, 5: _units, 6: _shadows}
 
 
 def _migrate(conn: sqlite3.Connection) -> None:

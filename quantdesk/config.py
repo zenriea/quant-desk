@@ -282,6 +282,7 @@ GATE_PRESETS = {
 }
 
 DEFAULT_SETTINGS: dict = {
+    "speculative_symbols": {"NASDAQ": [], "CRYPTO": []},
     "universe": {
         # US equities (the venue is named NASDAQ but any Alpaca-listed stock/ETF works, NYSE too)
         # Defaults only: liquid large caps and broad unleveraged ETFs; crypto majors. No single-name

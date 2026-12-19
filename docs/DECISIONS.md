@@ -64,3 +64,9 @@ Full synthetic suite — 477 passed, 2 skipped, 5 warnings in 63.12s (0:01:03)
 The regressions missed a 0.1% adjustment, lost half the benchmark on a split and lacked an explicit split path. Reconcile forward and reverse announcements with history-derived splits. Hold the symbol for manual reconciliation on conflicts or late trades. Inspect corporate_actions, fills and adjusted bars before clearing basis_hold:<symbol> while stopped. Benchmarks keep distributions in cash and fold rate revisions at the ex-date. Provider tests used fixtures only.
 
 Full synthetic suite — 482 passed, 2 skipped, 5 warnings in 61.26s (0:01:01)
+
+## M6 — Track prospective membership and isolated forward controls
+
+Three independent $100,000 controls per venue share the execution engine with the paper desk. Freeze the initial universe, cost assumptions, optional speculative_symbols and benchmark. Store subsequent membership observations separately. Use 20 completed session/day closes for trend, and weekly top-five trailing momentum. Compare from each control's own inception. State resumes in bounded chunks and never records funded fills or research trials. An initial continuous-versus-resumed replay and isolation test failed before this change.
+
+Full synthetic suite — 484 passed, 2 skipped, 5 warnings in 58.75s

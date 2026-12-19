@@ -404,6 +404,7 @@ def _distinct_beliefs(limit: int = 10) -> list[dict]:
 def _pipeline(now: float) -> dict:
     """Why the desk is or is not trading: recent research outcomes and the closest candidates."""
     from ..agent.research_loop import ranked_candidates
+    from ..trading import shadow
     since = now - 7 * 86400
     rows = [dict(r) for r in db.q("SELECT status, gates FROM experiments WHERE created_at>=?", (since,))]
     fails: dict[str, int] = {}
@@ -443,7 +444,7 @@ def _pipeline(now: float) -> dict:
                 blockers[why] = blockers.get(why, 0) + 1
         venues[venue] = dict(counts_by_stage, failures=failures, sole_blockers=sole, probe_blockers=blockers,
                              waiting=sum(c["waiting"] for c in subset))
-    return {"venues": venues, "window_days": 7, "experiments": len(rows), "finished": len(finished),
+    return {"forward": shadow.summary(), "venues": venues, "window_days": 7, "experiments": len(rows), "finished": len(finished),
             "passed": sum(r["status"] == "passed" for r in rows),
             "passed_unallocated": sum(1 for c in cands if c["passed"] and not c["allocated"] and not c["bar_size_mismatch"]),
             "profitable": sum(1 for c in cands if c["test_return"] > 0),

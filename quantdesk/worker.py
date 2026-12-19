@@ -294,6 +294,10 @@ class AnalystThread(threading.Thread):
                 run_job("rejudge", lambda: research_loop.rejudge_experiment(int(rejudge)))
             finally:
                 self.busy = False
+        from .trading import shadow
+        for market in ("NASDAQ", "CRYPTO"):
+            if job_due(f"shadow:{market}", 300):
+                run_job(f"shadow:{market}", shadow.update, market)
         # research: each venue on its own clock
         requested = db.get_meta("research_requested") or ""
         if settings.get("agent").get("paused") and not requested:

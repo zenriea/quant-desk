@@ -551,6 +551,15 @@ function renderPipeline(s) {
   renderCheckin(s, v);
   $("#pipeline-body").innerHTML = `
     <div class="funnels">${funnel(`Research · last ${p.window_days} days`, research)}${funnel("Trading · now", trading, true)}</div>
+    <details><summary>Forward paper results and independent $100,000 controls</summary>
+      <p class="muted">Each series starts on its own date. Shadow controls use frozen membership and simulated fills. Excess compares the control with its venue benchmark.</p>
+      <ul>${(p.forward?.baselines || []).map(b => `<li><b>${esc(b.venue)} · ${esc(b.name)}</b> since ${dt(b.started)}
+        · ${b.bars} bars · ${pct(b.total_return)} · excess ${pct(b.excess)} · worst drawdown ${pct(b.drawdown)}
+        · exposure ${pct(b.exposure)} · fees and slippage ${money(b.fees+b.slippage)} · ${b.completed} closed trades
+        · ${b.symbols.length} symbols · ${(b.speculative || []).length} marked speculative</li>`).join("")}</ul>
+      <ul>${(p.forward?.sleeves || []).map(b => `<li><b>${b.probe ? "PROBE" : "Validated"} · ${esc(b.name)}</b> since ${dt(b.started_at)}
+        · ${b.unit_return == null ? "awaiting observations" : pct(b.unit_return)+" · "+money(b.pnl)}</li>`).join("")}</ul>
+    </details>
     <details><summary>Admission and sole blockers by market · last 7 days</summary>
       ${Object.entries(p.venues || {}).map(([venue, d]) => `<h3>${esc(venue)}</h3>
         <p>${d.proposals} proposals · ${d.tested} tested · ${d.funded} funded · ${d.ordered} ordered · ${d.filled} filled · ${d.waiting} waiting</p>
