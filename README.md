@@ -1,5 +1,7 @@
 # QuantDesk: an autonomous AI research and paper-trading desk
-https://quantdesk-trade.up.railway.app/
+
+Live desk: https://quantdesk-trade.up.railway.app/ (sign-in required)
+
 An AI analyst that researches NASDAQ equities and liquid crypto on its own. It forms testable
 hypotheses, backtests them with realistic costs on a sealed chronological test window, challenges
 the results, and allocates **virtual** money only when deterministic gates pass. It then trades
@@ -13,15 +15,48 @@ virtual money.
 
 ---
 
-## What I learned
+## Where it's going
+
+I froze the desk in late November after its first run, then picked it up again in December. It has
+been running since December 19, 2026 with an empty database and a fresh $100,000 of virtual money,
+and I'm adding features again. The first run's database is gone; its results are summarised under
+[What I learned](#what-i-learned-from-the-first-run).
+
+**What I want from it**
+
+* **An honest answer to one question:** can an AI analyst find a trading edge that survives costs, a
+  sealed test and forward paper trading? It stays paper only, with no real money, ever.
+* **A livelier desk that trades more often.** That should come from better ideas, probes and new kinds
+  of strategies, not from loosening a gate to let through an idea that already failed it.
+* **Close to $0 to run:** free market data, one small server and AI spending capped at $5 a month.
+
+**Added in December:** Discord alerts with a daily recap, plain-language explanations of closed trades,
+a strategy graveyard, an idea box for testing my own ideas, a short case for and against each strategy
+before it starts, and a league of rule-based rivals.
+
+**Planned, in rough order.** None of this is built yet, and the order may change.
+
+| Next: smarter trading | The catch |
+|---|---|
+| Hold idle cash in QQQ | Its profit has to be shown apart from the strategies' profit |
+| Market regimes: tell calm, trending and panicking markets apart and switch strategies | |
+| Crash simulator: replay 2008 or the COVID crash on today's portfolio | Needs older price history from a free source |
+| Earnings dates, Fed days and news as signals | Needs a free data source |
+| Strategy evolution: combine and mutate the best rules | Every variant has to count as a trial, or lucky winners look real |
+| Shorting and pairs trades | Changes the accounting, risk checks and fills; the desk is long-only today |
+
+After that, for fun: a time machine that shows what the desk knew at any past moment, a one-minute
+voice briefing, and a pixel-art trading floor.
+
+---
+
+## What I learned from the first run
 
 I built this to learn how quantitative research works and to see whether an AI could find a
 trading edge on its own. Over its first nine days live (Nov 15–23, 2026) it didn't find one, and
-how it failed taught me more than a profit would have. The desk is now frozen: it keeps running and
-journaling on the [public site](https://quantdesk-trade.up.railway.app/), but I'm not adding
-features.
+how it failed taught me more than a profit would have.
 
-**What the records show**
+**What the records showed**
 
 * **80 experiments, no edge that survived honest testing.** 44 crypto and 36 NASDAQ ideas were
   backtested with costs on a sealed test window. None passed the gates in force when it ran. The
@@ -76,7 +111,8 @@ end, and treat paper results as the only evidence that counts.
 | Research | Every experiment: hypothesis, frozen rules, train/validation/test split, metrics, stress tests, gate checklist, leakage notes, decision, lessons; test-window reuse in the deflation lookback and over the whole history; re-judge, start a probe or compare a revision with the experiment it revises (rules, test dates, costs, gates that flipped) from the drawer |
 | Idea box | Operator only, on the Research tab: type a trading idea in plain words (3 a day). The analyst turns it into rules and it takes the same sealed test and gates as every other experiment, or it says why it cannot |
 | Strategies | Live strategies and probes: allocation, live return vs. expectation, slippage, reviews, and a bar-by-bar replay of paper trading against the frozen rules' backtest |
-| Orders & fills | Intents (with rationale and risk-engine checks) kept separate from simulated fills (with the quote they hit) |
+| Graveyard | Retired strategies, retired probes and rejected ideas, with how each one ended and the recorded lesson |
+| Orders & fills | Intents (with rationale and risk-engine checks) kept separate from simulated fills (with the quote they hit), and why each closed trade was bought and sold, its result and its costs, built from records without an AI call |
 | Market | Candles with your fills marked, plus the live quote |
 | Limits & system | Operator-only limits grouped as risk, probes, gates and AI budget/schedule, controls, ledger integrity, sandbox isolation, LLM call audit (prompt and response), jobs, audit log |
 | Journal + Ask | Live feed (server-sent events), filterable, searchable across the full history (words, names or `#ID`); repeated waits for one bar collapse into one row; questions are answered only from records, with citations |
@@ -452,7 +488,7 @@ strategies in the DSL. Use the dedicated Compose sandbox for model-written Pytho
 
 ### 3b. Railway (no server to manage)
 
-See the [upgrade, backup and rollback checklist](docs/RAILWAY.md) and [implementation decisions](docs/DECISIONS.md).
+See the [upgrade, backup, Discord alerts and rollback guide](docs/RAILWAY.md) and [implementation decisions](docs/DECISIONS.md).
 
 The repo includes `railway.json`, which builds the Dockerfile and starts `python -m quantdesk.run_all`:
 web UI and worker in **one** container, with the worker restarted automatically if it crashes. Monitor peak memory during backfills, research and backups. Railway enforces DSL-only strategies. Existing Python strategies there
@@ -517,7 +553,7 @@ runs.
 These notes come from the original build, when research ran on hourly bars (and daily bars for
 NASDAQ). Research and live decisions now use 15-minute bars; see [US stocks vs. crypto](#us-stocks-vs-crypto).
 
-* **Automated tests: 353 pass** on the current revision (103 at the original build), plus 4 Playwright
+* **Automated tests: 564 pass** as of December 22, 2026 (103 at the original build), plus 7 Playwright
   browser tests that skip locally without Playwright and run in their own CI job. They cover:
   * ledger math and integrity checks, including split replay
   * split, dividend and unexplained re-adjustment of price history
@@ -565,9 +601,10 @@ NASDAQ). Research and live decisions now use 15-minute bars; see [US stocks vs. 
   environment's proxy; it is *not* in the repo and isn't needed on a normal server.)
 * **UI** in Chromium: light, dark, 390 px phone width (no horizontal scroll), no console errors.
 
-**Not verified**, so check these on first deployment:
-* **Claude.** No Anthropic key was available, so the Claude path is tested only against a fake client
-  mimicking the SDK's responses.
+**Since then:** my own desk has run on Railway with Claude Haiku as its analyst since December 19, 2026,
+with encrypted off-platform backups to Cloudflare R2.
+
+**Not verified** during the original build, so check these on first deployment:
 * **NASDAQ execution.** No live NASDAQ session was observed (it was a weekend, and there were no
   keys). Session logic is covered by calendar-based tests.
 * **Promotion to live trading with real research results.** On the live desk (Nov 15–23, 2026),
@@ -577,8 +614,6 @@ NASDAQ). Research and live decisions now use 15-minute bars; see [US stocks vs. 
   Most ideas lost money on the sealed test: 36 of 44 crypto tests had negative Sharpe, with a median
   cost drag of 13.6 %, and a live stock probe saw ~16 bp spreads against 2 bp modelled.
 * Multi-day unattended operation, the Caddy TLS profile and the systemd units were not run.
-* Railway itself was not used; the single-container mode was tested locally in Docker as Railway runs it
-  (root user, volume at `/data`, `PORT`, `run_all`): health, sandbox, worker crash-restart and graceful stop.
 
 ## License
 
