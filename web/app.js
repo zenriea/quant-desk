@@ -524,6 +524,33 @@ function renderNow(s) {
 const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
 
 // ---------------------------------------------------------------- pipeline: why the desk is (not) trading
+// Keep native disclosures mounted. Skip unchanged sections so a storage update
+// doesn't disturb text selection or keyboard focus on a candidate or gate.
+const pipelineMarkup = new WeakMap();
+function updatePipelineSection(selector, html) {
+  const section = $(selector);
+  // A submitted manual probe temporarily disables its button until refresh.
+  if (pipelineMarkup.get(section) === html && !section.querySelector("[data-probe]:disabled")) return;
+  section.innerHTML = html;
+  pipelineMarkup.set(section, html);
+}
+
+function marketAdmission(venue, d) {
+  const failures = Object.entries(d.failures);
+  return `<section>
+    <h3>${esc(venue)}</h3>
+    <p>${d.proposals}&nbsp;proposed · ${d.tested}&nbsp;tested · ${d.waiting}&nbsp;waiting<br>
+      ${d.funded}&nbsp;funded · ${d.ordered}&nbsp;ordered · ${d.filled}&nbsp;filled</p>
+    ${failures.length ? `<table>
+      <caption class="sr-only">${esc(venue)} admission checks</caption>
+      <thead><tr><th scope="col">Gate</th><th scope="col">Failures</th><th scope="col">Sole blockers</th></tr></thead>
+      <tbody>${failures.map(([key, n]) => `<tr><th scope="row">${esc(gateLabel(key))}</th>
+        <td class="num">${n}</td><td class="num">${d.sole_blockers[key] || 0}</td></tr>`).join("")}</tbody>
+    </table>` : `<p class="muted">No gate failures recorded.</p>`}
+    <p><b>Probe blockers</b> · ${Object.entries(d.probe_blockers).map(([k,n]) => esc(k)+" ("+n+")").join(" · ") || "none"}</p>
+  </section>`;
+}
+
 function renderPipeline(s) {
   const p = s.pipeline;
   if (!p) return;
@@ -549,32 +576,29 @@ function renderPipeline(s) {
   const activeProbes = s.strategies.filter((strategy) => strategy.probe);
   const review = p.review_candidates ?? p.candidates.filter((c) => !c.operator_blocker);
   renderCheckin(s, v);
-  $("#pipeline-body").innerHTML = `
+  updatePipelineSection("#pipeline-totals", `
     <div class="funnels">${funnel(`Research · last ${p.window_days} days`, research)}${funnel("Trading · now", trading, true)}</div>
     <p class="muted">SQLite ${num((s.storage?.database_bytes || 0)/1048576,1)} MiB · WAL ${num((s.storage?.wal_bytes || 0)/1048576,1)} MiB
       · Off-platform backups ${s.backups?.enabled ? esc(s.backups.result || "scheduled") : "disabled"}
-      ${s.backups?.last_verified ? " · last verified " + dt(s.backups.last_verified) : ""}</p>
-    <details><summary>Forward paper results and independent $100,000 controls</summary>
+      ${s.backups?.last_verified ? " · last verified " + dt(s.backups.last_verified) : ""}</p>`);
+  updatePipelineSection("#pipeline-forward", `
       <p class="muted">Each series starts on its own date. Shadow controls use frozen membership and simulated fills. Excess compares the control with its venue benchmark.</p>
       <ul>${(p.forward?.baselines || []).map(b => `<li><b>${esc(b.venue)} · ${esc(b.name)}</b> since ${dt(b.started)}
         · ${b.bars} bars · ${pct(b.total_return)} · excess ${pct(b.excess)} · worst drawdown ${pct(b.drawdown)}
         · exposure ${pct(b.exposure)} · fees and slippage ${money(b.fees+b.slippage)} · ${b.completed} closed trades
         · ${b.symbols.length} symbols · ${(b.speculative || []).length} marked speculative</li>`).join("")}</ul>
       <ul>${(p.forward?.sleeves || []).map(b => `<li><b>${b.probe ? "PROBE" : "Validated"} · ${esc(b.name)}</b> since ${dt(b.started_at)}
-        · ${b.unit_return == null ? "awaiting observations" : pct(b.unit_return)+" · "+money(b.pnl)}</li>`).join("")}</ul>
-    </details>
-    <details><summary>Admission and sole blockers by market · last 7 days</summary>
-      ${Object.entries(p.venues || {}).map(([venue, d]) => `<h3>${esc(venue)}</h3>
-        <p>${d.proposals} proposals · ${d.tested} tested · ${d.funded} funded · ${d.ordered} ordered · ${d.filled} filled · ${d.waiting} waiting</p>
-        <ul>${Object.entries(d.failures).map(([key,n]) => `<li>${esc(gateLabel(key))} · ${n} failures · ${d.sole_blockers[key] || 0} sole blockers</li>`).join("")}</ul>
-        <p>Probe blockers · ${Object.entries(d.probe_blockers).map(([k,n]) => esc(k)+" ("+n+")").join(" · ") || "none"}</p>`).join("")}
-      <p>Top five wins divided by net closed profit can exceed 100%. Concentration is informational for probes.</p>
-      ${p.candidates.map(c => `<p>#${c.id} · execution ${esc(String(c.execution_version || "legacy"))} · ${c.deployment ?
+        · ${b.unit_return == null ? "awaiting observations" : pct(b.unit_return)+" · "+money(b.pnl)}</li>`).join("")}</ul>`);
+  $("#pipeline-days").textContent = p.window_days;
+  updatePipelineSection("#pipeline-admission", `
+      <p>A sole blocker is the only gate an experiment failed.</p>
+      <div class="admission-markets">${Object.entries(p.venues || {}).map(([venue, d]) => marketAdmission(venue, d)).join("")}</div>
+      <p class="muted">Top five wins divided by net closed profit can exceed 100%. Concentration is informational for probes.</p>
+      ${p.candidates.map(c => `<p><a href="#" data-exp="${c.id}">Experiment #${c.id}</a> · execution ${esc(String(c.execution_version || "legacy"))} · ${c.deployment ?
         money(c.deployment.capital) + " replay · " + (c.deployment.reason ? esc(c.deployment.reason) :
         c.deployment.entries + " entries · exposure " + pct(c.deployment.exposure) + " · net " + pct(c.deployment.metrics.total_return)) +
-        " · skips " + esc(JSON.stringify(c.deployment.skips || {})) : "size unchecked"}</p>`).join("")}
-    </details>
-    <div class="pipeline-grid">
+        " · skips " + kv(c.deployment.skips) : "size unchecked"}</p>`).join("")}`);
+  updatePipelineSection("#pipeline-body .pipeline-grid", `
       <div><h3>Active paper probes</h3>
         ${activeProbes.length ? `<ul class="cands">${activeProbes.map((s) => `<li><div class="cand-main">
           <a href="#" data-strat="${s.id}">${esc(s.name)}</a>
@@ -596,7 +620,8 @@ function renderPipeline(s) {
           : `<p class="muted">No gate failures recorded.</p>`}
         <p class="probe-rule">${probe.enabled ? `<b>Automatic probes on.</b> An idea with at least ${probe.min_test_trades} closed trades and ${probe.min_test_return <= 0 ? "a positive sealed-test return" : `a sealed-test return above ${pct(probe.min_test_return)}`} may get ${pct(probe.allocation_pct, 0, false)} of equity for up to ${probe.lifetime_days} days (max ${probe.max_active} at once, ${probe.per_venue_per_day} per market per day).`
           : `<b>Automatic probes off.</b> Eligible experiments can still be started manually.`}${isOperator() ? ` <a href="#limits" data-nav="system">Change</a>` : ""}</p></div>
-    </div>`;
+    `);
+  $("#pipeline-body").classList.remove("hidden");
 }
 // Phone check-in: is it trading, why, what happened last, what happens next. Shown above the KPIs on narrow screens.
 function renderCheckin(s = state.s, v = s && tradingVerdict(s)) {

@@ -85,7 +85,18 @@
 
         <section class="card pipeline-card" id="pipeline" tabindex="-1" aria-labelledby="pipeline-heading">
           <div class="card-h"><h2 id="pipeline-heading">Trading pipeline</h2></div>
-          <div class="card-b" id="pipeline-body"></div>
+          <div class="card-b hidden" id="pipeline-body">
+            <div id="pipeline-totals"></div>
+            <details class="record-details">
+              <summary>Forward paper results and independent $100,000 controls</summary>
+              <div id="pipeline-forward"></div>
+            </details>
+            <details class="record-details">
+              <summary>Admission and sole blockers by market · last <span id="pipeline-days"></span> days</summary>
+              <div id="pipeline-admission"></div>
+            </details>
+            <div class="pipeline-grid"></div>
+          </div>
         </section>
 
         <section class="card">
