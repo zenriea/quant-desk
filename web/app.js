@@ -162,7 +162,7 @@ compactNav.addEventListener("change", () => {
   setDeskMenu(false);
 });
 // Every records tab has its own address (#limits opens Limits & system), so a tab can be bookmarked or sent.
-const TAB_HASH = { research: "research", strategies: "strategies", orders: "orders", market: "market", system: "limits" };
+const TAB_HASH = { research: "research", strategies: "strategies", graveyard: "graveyard", orders: "orders", market: "market", system: "limits" };
 const HASH_TAB = Object.fromEntries(Object.entries(TAB_HASH).map(([k, v]) => [v, k]));
 function setHash(hash, replace = false) {
   const url = hash ? `#${hash}` : location.pathname + location.search;
@@ -746,6 +746,7 @@ async function renderTab({ quiet = false } = {}) {
   try {
     if (state.tab === "research") await renderResearch(body, version, quiet);
     if (state.tab === "strategies") await renderStrategies(body, version, quiet);
+    if (state.tab === "graveyard") await renderGraveyard(body, version, quiet);
     if (state.tab === "orders") await renderOrders(body, version, quiet);
     if (state.tab === "market") await renderMarket(body, version);
     if (state.tab === "system") await renderSystem(body, version);
@@ -854,10 +855,38 @@ function holdingCell(syms) {
   return held.map((x) => `<div><b>${esc(x.symbol)}</b> <span class="num muted">${qty(x.qty)} · ${money(x.value)}</span></div>`).join("") +
     pend.filter((x) => !(x.qty > 0 && x.pending === "buy")).map((x) => `<div class="muted">${esc(x.pending)} ${esc(x.symbol)} pending</div>`).join("");
 }
+const GRAVE_TYPE = { strategy: "Strategy", probe: "Probe", experiment: "Rejected idea" };
+async function renderGraveyard(body, version, quiet) {
+  const rows = await api("/api/graveyard");
+  if (version !== state.tabVersion || unchanged(rows, version, quiet)) return;
+  if (!rows.length) { body.innerHTML = emptyState("Nothing buried yet.", "Retired strategies and probes, and tested ideas that missed the gates, are listed here with how they ended and the lesson recorded."); return; }
+  const count = (type) => rows.filter((r) => r.type === type).length;
+  body.innerHTML = `<div class="research-summary"><span class="summary-count">${count("strategy")} retired strategies</span><span class="summary-count">${count("probe")} retired probes</span><span class="summary-count">${count("experiment")} rejected ideas</span></div>
+    <ul class="story-list">${rows.map((r) => {
+      const idea = r.type === "experiment", link = `href="#" data-${idea ? "exp" : "strat"}="${r.id}"`;
+      const ending = idea ? `Missed ${r.failed_gates.length === 1 ? "one gate" : `${r.failed_gates.length} gates`}: ${r.failed_gates.map((g) => esc(gateLabel(g))).join(", ")}` : rich(r.ending);
+      const results = [`sealed test <span class="${signCls(r.test_return)}">${pct(r.test_return)}</span>`,
+        idea ? "" : r.live_return == null ? "never traded live" : `live <span class="${signCls(r.live_return)}">${pct(r.live_return)}</span> over ${num(r.days_live, 1)} days, ${r.closed_trades} closed ${r.closed_trades === 1 ? "trade" : "trades"}`];
+      return `<li><div class="story-head"><a ${link}>${esc(r.name || r.title)}</a></div>
+        <div class="muted cell-sub">${GRAVE_TYPE[r.type]} · ${r.name && r.title ? `${esc(r.title)} · ` : ""}${esc(r.venue)} · ended ${dt(r.ended_at)} · ${results.filter(Boolean).join(" · ")}</div>
+        <dl class="story"><dt>How it ended</dt><dd>${ending}</dd>
+        <dt>Lesson</dt><dd>${r.lessons.length ? r.lessons.map(rich).join("<br>") : '<span class="muted">None recorded</span>'}</dd></dl></li>`; }).join("")}</ul>`;
+}
+// One closed trade per entry, explained by the server from stored orders and fills.
+function tradeStories(trades) {
+  if (!trades.length) return `<div class="empty compact">No closed trades yet. Each one gets an explanation here once its holding is sold.</div>`;
+  const why = (w) => `${rich(w.text)} <a href="#" data-order="${w.order_id}">Order #${w.order_id}</a>${w.rules.length ? `<div class="muted cell-sub">${w.rules.map((x) => `<code>${esc(x)}</code>`).join("<br>")}</div>` : ""}`;
+  return `<ul class="story-list">${trades.map((t) => `<li><div class="story-head"><b>${esc(t.symbol)}</b> <span class="num ${signCls(t.pnl)}">${money(t.pnl, 2)} (${pct(t.return)})</span></div>
+    <div class="muted cell-sub"><a href="#" data-strat="${t.strategy_id}">${esc(t.strategy)}</a>${t.probe ? " · probe" : ""} · ${dt(t.opened_at)} to ${dt(t.closed_at)}</div>
+    <dl class="story"><dt>Why it bought</dt><dd>${why(t.entry)}</dd><dt>Why it sold</dt><dd>${why(t.exit)}</dd>
+    <dt>Costs</dt><dd>${money(t.fees, 2)} fees, about ${money(t.slippage, 2)} spread and slippage${t.dividends ? `; ${money(t.dividends, 2)} dividends included in the result` : ""}</dd>
+    <dt>Against the test</dt><dd>${esc(t.verdict)}</dd></dl></li>`).join("")}</ul>`;
+}
 async function renderOrders(body, version, quiet) {
-  const [orders, fills] = await Promise.all([api("/api/orders?limit=100"), api("/api/fills?limit=100")]);
-  if (version !== state.tabVersion || unchanged([orders, fills], version, quiet)) return;
-  body.innerHTML = `<div class="secondary" style="font-size:13px;margin-bottom:8px">An <b>intent</b> is recorded with its rationale before risk checks;
+  const [orders, fills, trades] = await Promise.all([api("/api/orders?limit=100"), api("/api/fills?limit=100"), api("/api/trades?limit=20")]);
+  if (version !== state.tabVersion || unchanged([orders, fills, trades], version, quiet)) return;
+  body.innerHTML = `<h4 class="muted" style="margin:0 0 6px">Closed trades explained</h4>${tradeStories(trades)}
+    <div class="secondary" style="font-size:13px;margin-bottom:8px">An <b>intent</b> is recorded with its rationale before risk checks;
     a <b>fill</b> is a simulated execution against a live quote. They are never the same row.</div>
     <h4 class="muted" style="margin:6px 0">Orders</h4>
     ${orders.length ? `<div class="tbl-scroll"><table class="tbl"><thead><tr><th>#</th><th>Created</th><th>Side</th><th>Symbol</th><th class="r">Qty</th><th class="r">Filled</th>
@@ -1187,10 +1216,10 @@ $("#tab-body").addEventListener("click", async (e) => {
 let closeDrawer = null, drawerRequest = 0, drawerOrigin = null;
 const recordRoute = /^#(experiment|strategy|order|llm|compare|replay)-(\d+)(?:-(\d+))?$/;
 
-async function drawerRecord(path) {
+async function drawerRecord(path, ...more) {
   const request = ++drawerRequest, hash = location.hash;
   try {
-    const record = await api(path);
+    const record = more.length ? await Promise.all([path, ...more].map((p) => api(p))) : await api(path);
     return request === drawerRequest && hash === location.hash && !$("#app").classList.contains("hidden") ? record : null;
   } catch (err) {
     if (request === drawerRequest && hash === location.hash) throw err;
@@ -1399,8 +1428,9 @@ async function openExperiment(id) {
   });
 }
 async function openStrategy(id) {
-  const s = await drawerRecord(`/api/strategies/${encodeURIComponent(id)}`);
-  if (!s) return;
+  const both = await drawerRecord(`/api/strategies/${encodeURIComponent(id)}`, `/api/trades?strategy_id=${encodeURIComponent(id)}`);
+  if (!both) return;
+  const [s, trades] = both;
   const sp = s.spec || {};
   drawer(`Strategy ${s.name} v${s.version}`, `
     <div class="section"><span class="status ${esc(s.status)}">${esc(s.status)}</span>${s.probe ? ' <span class="probe-chip">probe</span>' : ""} <span class="muted">· ${esc(s.venue)} · approved ${dt(s.created_at)} · from <a href="#" data-exp="${s.experiment_id}">experiment #${s.experiment_id}</a></span></div>
@@ -1418,6 +1448,7 @@ async function openStrategy(id) {
        ? `<p>No fills yet. The ${money(s.allocation)} allocation is a trading budget.</p>`
        : `<div class="secondary">Paper return: ${pct(s.live.return)} over ${s.live.days_live} days on ${money(s.allocation)} · realised ${money(s.live.realized, 2)} ·
       unrealised ${money(s.live.unrealized, 2)} · fees ${money(s.live.fees, 2)} · avg slippage ${s.live.avg_slippage_bps ?? "-"} bp · avg spread ${s.live.avg_spread_bps ?? "-"} bp</div>`}</div>
+     <div class="section"><h4>Closed trades explained</h4>${tradeStories(trades)}</div>
      <div class="section"><h4>Historical sealed test</h4>${metricsTable([["Sealed test", s.expectations?.test, s.expectations?.windows?.test]], { cagr: showAnnualizedReturn(s.expectations?.windows?.test) })}</div>
     <div class="section"><h4>Reviews</h4>${(s.reviews || []).map((r) => `<div style="padding:8px 0;border-top:1px solid var(--border)"><b>${esc(r.kind)}</b> <span class="muted">${dt(r.ts)} · ${authorLabel(r.author)}</span> · <a href="#replay-${s.id}-${Math.floor(r.ts)}">Replay to this review</a>
       <div class="pre secondary" style="font-size:13px">${rich(r.rationale)}</div></div>`).join("") || `<div class="muted">No reviews yet (daily).</div>`}</div>`, `#strategy-${s.id}`);
@@ -1890,10 +1921,10 @@ window.addEventListener("hashchange", openFromHash);
 
 // ---------------------------------------------------------------- keyboard shortcuts
 // Shortcuts navigate or change presentation only. Desk controls are explicit buttons.
-const TAB_KEYS = ["research", "strategies", "orders", "market", "system"];
+const TAB_KEYS = ["research", "strategies", "graveyard", "orders", "market", "system"];
 const shortcutList = () => [
   ["?", "Show this list"], ["/", isOperator() ? "Ask the desk" : null], ["O", "Overview"], ["J", "Analyst journal"],
-  [`1–${isOperator() ? 5 : 4}`, `Views: ${TAB_KEYS.filter((k) => k !== "system" || isOperator()).map((k) => $(`#tabs [data-tab="${k}"]`).textContent).join(", ")}`],
+  [`1–${isOperator() ? 6 : 5}`, `Views: ${TAB_KEYS.filter((k) => k !== "system" || isOperator()).map((k) => $(`#tabs [data-tab="${k}"]`).textContent).join(", ")}`],
   ["T", "Switch light / dark theme"], ["Esc", "Close a drawer or dialog"],
 ].filter(([, what]) => what);
 function showShortcuts() {
@@ -1933,7 +1964,7 @@ document.addEventListener("keydown", (e) => {
   else if (k === "/" && isOperator()) { $("#ask-input").focus(); $("#ask-input").scrollIntoView({ block: "nearest" }); }
   else if (k === "o") goTo("overview");
   else if (k === "j") goTo("journal");
-  else if (/^[1-5]$/.test(k) && tabs[+k - 1]) goTo(tabs[+k - 1]);
+  else if (/^[1-6]$/.test(k) && tabs[+k - 1]) goTo(tabs[+k - 1]);
   else if (k === "t") $("#btn-theme").click();
   else return;
   e.preventDefault();

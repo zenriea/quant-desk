@@ -523,6 +523,51 @@ async def strategy_replay(sid: int, until: float | None = Query(None, gt=0)):
     return await run_in_threadpool(f)
 
 
+@app.get("/api/trades", dependencies=[Depends(require_auth)])
+async def trades(limit: int = Query(50, ge=1, le=200), strategy_id: int | None = Query(None, ge=1)):
+    """Closed trades, each with a rules-written explanation."""
+    from ..trading.autopsy import autopsies
+    return await run_in_threadpool(autopsies, limit, strategy_id)
+
+
+@app.get("/api/graveyard", dependencies=[Depends(require_auth)])
+async def graveyard(limit: int = Query(200, ge=1, le=500)):
+    """Retired strategies and probes, and tested ideas that never traded, newest ending first."""
+    def lessons(raw):
+        return (db.loads(raw, {}) or {}).get("lessons") or []
+
+    def f():
+        from ..agent.review import live_stats
+        out = []
+        for s in db.q("SELECT s.*, h.title, "
+                      "(SELECT details FROM decisions WHERE subject_type='strategy' AND subject_id=s.id "
+                      " AND json_array_length(details,'$.lessons')>0 ORDER BY id DESC LIMIT 1) AS review, "
+                      "(SELECT details FROM decisions WHERE subject_type='experiment' AND subject_id=s.experiment_id "
+                      " AND json_array_length(details,'$.lessons')>0 ORDER BY id DESC LIMIT 1) AS decision "
+                      "FROM strategies s LEFT JOIN hypotheses h ON h.id=s.hypothesis_id "
+                      "WHERE s.status='retired' ORDER BY s.retired_at DESC LIMIT ?", (limit,)):
+            live_result = live_stats(dict(s))
+            reason = s["retire_reason"] or "not recorded"
+            out.append({"type": "probe" if s["probe"] else "strategy", "id": s["id"], "name": f"{s['name']} v{s['version']}",
+                        "title": s["title"], "venue": s["venue"], "ended_at": s["retired_at"],
+                        "ending": "Retired by the operator." if reason == "operator" else reason,
+                        "test_return": ((db.loads(s["expectations"], {}) or {}).get("test") or {}).get("total_return"),
+                        "live_return": live_result["return"] if live_result["fills"] else None,
+                        "closed_trades": live_result["closed_trades"], "days_live": live_result["days_live"],
+                        "lessons": lessons(s["review"]) or lessons(s["decision"])})
+        for e in db.q("SELECT e.id, e.venue, e.completed_at, e.gates, h.title, json_extract(e.test,'$.total_return') AS test_return, "
+                      "(SELECT details FROM decisions WHERE subject_type='experiment' AND subject_id=e.id "
+                      " AND kind IN ('reject','revise') ORDER BY id DESC LIMIT 1) AS decision "
+                      "FROM experiments e JOIN hypotheses h ON h.id=e.hypothesis_id WHERE e.status='failed' "
+                      "AND NOT EXISTS(SELECT 1 FROM strategies WHERE experiment_id=e.id) ORDER BY e.completed_at DESC LIMIT ?",
+                      (limit,)):
+            out.append({"type": "experiment", "id": e["id"], "title": e["title"], "venue": e["venue"],
+                        "ended_at": e["completed_at"], "failed_gates": (db.loads(e["gates"], {}) or {}).get("failed") or [],
+                        "test_return": e["test_return"], "lessons": lessons(e["decision"])})
+        return sorted(out, key=lambda r: -(r["ended_at"] or 0))[:limit]
+    return await run_in_threadpool(f)
+
+
 @app.get("/api/orders", dependencies=[Depends(require_auth)])
 async def orders(limit: int = Query(200, ge=1, le=500)):
     return await run_in_threadpool(_rows, "SELECT * FROM orders ORDER BY id DESC LIMIT ?", (limit,), ("signal_snapshot", "risk_check"))
@@ -834,6 +879,8 @@ async def index():
 
 def main():
     import uvicorn
+    from .. import alerts
+    alerts.start()
     uvicorn.run(app, host=cfg.bind_host, port=cfg.bind_port,
                 proxy_headers=bool(cfg.admin_password and cfg.trusted_proxies),
                 forwarded_allow_ips=cfg.trusted_proxies)
