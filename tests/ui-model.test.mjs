@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { deskHealth, displayedActivity, equityComparison, equityInRange, journalMatches, journalPresentation, limitUsage, showAnnualizedReturn } from "../web/ui-model.mjs";
+import { deskHealth, displayedActivity, equityComparison, equityInRange, journalMatches, journalPresentation, leagueRows, limitUsage, showAnnualizedReturn } from "../web/ui-model.mjs";
 
 const normal = () => ({
   controls: { emergency_stop: false, system_halt: false, drawdown_halt: false, paused: false },
@@ -119,6 +119,16 @@ test("benchmark comparison uses both series' first and last chart snapshots", ()
   assert.ok(Math.abs(result.difference + 0.1) < 1e-12);
   assert.equal(equityComparison(snapshots.slice(0, 1)), null);
   assert.equal(equityComparison([{ ...snapshots[0], benchmark_equity: null }, snapshots[1]]), null);
+});
+
+test("the league ranks the desk and its rivals by return over their own benchmark", () => {
+  const account = { return: 0.05, benchmark_return: 0.03, initial: 100, drawdown: 0, tracking_since: 1 };
+  const equity = [{ ts: 1, equity: 100, gross: 0 }, { ts: 2, equity: 120, gross: 60 }, { ts: 3, equity: 105, gross: 105 }];
+  const rivals = [{ name: "New", excess: null }, { name: "Big return", total_return: 0.4, excess: -0.1 }, { name: "Best", total_return: 0.01, excess: 0.04 }];
+  const rows = leagueRows(rivals, account, equity), desk = rows[1];
+  assert.deepEqual(rows.map((r) => r.name), ["Best", "Your desk", "Big return", "New"]);
+  assert.ok(Math.abs(desk.excess - 0.02) < 1e-12 && Math.abs(desk.drawdown + 0.125) < 1e-12 && Math.abs(desk.exposure - 0.5) < 1e-12);
+  assert.equal(leagueRows([], { return: 0, benchmark_return: null, initial: 100 }).length, 1);
 });
 
 test("CAGR is never shown for an unknown window or one shorter than 90 days", () => {

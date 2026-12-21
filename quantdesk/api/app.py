@@ -477,6 +477,9 @@ def _strategy_model(s):
     d["symbols"] = _strategy_symbols(s["id"], (d["spec"] or {}).get("universe") or [])
     d["reviews"] = _rows("SELECT * FROM decisions WHERE subject_type='strategy' AND subject_id=? ORDER BY id DESC LIMIT 5",
                          (s["id"],), ("details",))
+    debate = db.q1("SELECT details FROM decisions WHERE subject_type='experiment' AND subject_id=? AND kind='debate' "
+                   "AND json_extract(details,'$.strategy_id')=?", (s["experiment_id"], s["id"]))
+    d["debate"] = db.loads(debate["details"]) if debate else None
     return d
 
 

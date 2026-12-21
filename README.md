@@ -68,7 +68,7 @@ end, and treat paper results as the only evidence that counts.
 |---|---|
 | Top bar | PAPER badge, analyst mode (AI model and provider, or **DEMO rules engine**), data mode, worker health, NASDAQ session and countdown, API spend vs. budget, Pause / Emergency stop |
 | KPIs | Equity, P&L **after costs**, exposure and drawdown vs. their limits |
-| Trading pipeline | One sentence on why the desk is or is not trading (naming a closed market when every live strategy is on it), research over the last 7 days (tested → profitable on test → passed gates) next to trading now (funded strategies, probes, open positions), the ideas closest to trading with a **Start manual probe** button, and which gates block ideas most often |
+| Trading pipeline | One sentence on why the desk is or is not trading (naming a closed market when every live strategy is on it), research over the last 7 days (tested → profitable on test → passed gates) next to trading now (funded strategies, probes, open positions), the ideas closest to trading with a **Start manual probe** button, which gates block ideas most often, and the rival league: your desk against six rule-based $100,000 books per market, which use no AI |
 | Positions | Click a row to see why it entered (written *before* the fill), the exact exit rules, and the exit plan; probe sleeves are labelled |
 | Equity chart | Account vs. QQQ and BTC buy-and-hold of the same $100k, plus excess return, the same comparison against benchmarks held at the account's own exposure (its stock share in QQQ, its crypto share in BTC, the rest in cash, from the previous snapshot; not shown when a needed benchmark price is missing), and fees |
 | Agent activity | Current activity, open orders and scheduled next actions |
@@ -123,6 +123,8 @@ Observe ─► Investigate ─► Test ─► Challenge ─► Decide ─► Tra
   **Default exploratory gates admit paper experiments; they do not establish a statistically
   validated edge.** Select strict gates in Limits & system for more selective screening. Allocations
   are capped by operator limits. New strategies start at an **incubation** size (50 % of approval).
+* **For and against**: before a strategy or probe starts, two separate AI calls write a short case for it
+  and a short case against it. This informs the reader; it cannot start, stop or resize anything.
 * **Probe**: an idea that missed a gate can enter a **probe** after five closed test trades
   and positive net returns at both the research and deployment sizes. Defaults are 3 % of equity, at most 3 at once and one per
   venue per day, retired automatically after 14 days. The operator can also start a probe from any

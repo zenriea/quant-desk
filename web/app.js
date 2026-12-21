@@ -1,6 +1,6 @@
 // QuantDesk UI. Vanilla JS; every server string is escaped before it touches the DOM.
 import { changeDirection, deskHealth, displayedActivity, equityComparison, equityInRange, formatLimit, friendlyGates, fromDisplay, gateCount, gateLabel,
-  checkinSummary, compareExperiments, groupJournal, holdoutLabel, journalMatches, journalPresentation, limitUsage, LIMIT_FIELDS, parseSymbols, sameValue, symbolDiff, showAnnualizedReturn, toDisplay, tradingVerdict, UNIT_SUFFIX } from "./ui-model.mjs?v=replay";
+  checkinSummary, compareExperiments, groupJournal, holdoutLabel, journalMatches, journalPresentation, leagueRows, limitUsage, LIMIT_FIELDS, parseSymbols, sameValue, symbolDiff, showAnnualizedReturn, toDisplay, tradingVerdict, UNIT_SUFFIX } from "./ui-model.mjs?v=replay";
 
 const $ = (s, el = document) => el.querySelector(s);
 // Viewers (read-only share) see results, never controls, prompts or limits.
@@ -439,6 +439,7 @@ async function loadEquity() {
   state.equityRows = await api("/api/equity");
   // A hidden chart is 0 px wide, which breaks its time range. goTo draws it when the overview opens.
   if ($("#dashboard").dataset.view === "overview") renderEquity();
+  if (state.s) renderPipeline(state.s);  // the rival league shows the desk's own line
 }
 function renderEquityComparison(rows) {
   if (!$("#equity-difference")) return;
@@ -547,18 +548,29 @@ function spark(points, label) {
     <path class="zero" d="M0 ${y(0)}H100"/><path d="M${points.map(([t, v]) => `${((t - x0) / w * 100).toFixed(1)} ${y(v)}`).join("L")}"/></svg>`;
 }
 const pp = (v) => pct(v).replace("%", " pp");
-function forwardTables({ sleeves = [], baselines = [] } = {}) {
+const RIVAL_STYLE = {
+  "Equal weight": "Holds everything in equal parts", "20-day trend": "Holds what is above its 20-day average",
+  "Weekly momentum": "Holds the 5 biggest 20-day risers", "Dip buyer": "Buys sharp drops, sells the recovery",
+  "Breakout chaser": "Buys new 20-day highs, sells 10-day lows", "Low volatility": "Holds the 5 calmest symbols",
+};
+function forwardTables(s) {
+  const { sleeves = [], baselines = [] } = s.pipeline.forward || {};
   const table = (caption, heads, rows) => `<div class="tbl-scroll"><table class="tbl forward-tbl"><caption>${caption}</caption>
     <thead><tr>${heads.map((h, i) => `<th scope="col"${i > 1 ? ' class="r"' : ""}>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
   const row = (name, sub, curve, label, cells) => `<tr><th scope="row">${name}<div class="muted cell-sub">${sub}</div></th>
     <td>${spark(curve || [], `${label}: return since the start`)}</td>${cells.map((c) => `<td class="r num">${c}</td>`).join("")}</tr>`;
   const ret = (v) => `<span class="${signCls(v)}">${pct(v)}</span>`;
-  return (sleeves.length ? table("Strategies and probes", ["Name", "Since start", "Return", "P&amp;L"], sleeves.map((b) => row(
+  const league = leagueRows(baselines, s.account, state.equityRows);
+  const place = league.findIndex((b) => b.desk), ranked = league.filter((b) => b.excess != null).length;
+  return { rank: !baselines.length ? "not started" : league[place].excess == null ? "too early to rank your desk" : `your desk is ${place + 1} of ${ranked}`,
+    sleeves: sleeves.length ? table("Strategies and probes", ["Name", "Since start", "Return", "P&amp;L"], sleeves.map((b) => row(
       `<a href="#" data-strat="${b.id}">${esc(b.name)}</a>`, `${b.probe ? "Probe" : "Validated"} · ${esc(b.venue)} · since ${dt(b.started_at)}`,
-      b.curve, b.name, b.unit_return == null ? ["waiting", "–"] : [ret(b.unit_return), money(b.pnl)]))) : "") +
-    (baselines.length ? table("Simple $100,000 controls", ["Name", "Since start", "Return", "Vs. benchmark", "Worst drawdown", "Exposure", "Costs", "Closed trades"],
-      baselines.map((b) => row(esc(b.name), `${esc(b.venue)} · ${b.symbols.length} symbols${b.speculative?.length ? ` (${b.speculative.length} speculative)` : ""} · since ${dt(b.started)}`,
-        b.curve, `${b.venue} ${b.name}`, [ret(b.total_return), pp(b.excess), pct(b.drawdown), pct(b.exposure, 0, false), money(b.fees + b.slippage), b.completed]))) : "");
+      b.curve, b.name, b.unit_return == null ? ["waiting", "–"] : [ret(b.unit_return), money(b.pnl)]))) : `<p class="muted">No strategy or probe has started yet.</p>`,
+    league: baselines.length ? table("Rival league", ["Name", "Since start", "Return", "Vs. benchmark", "Worst drawdown", "Exposure", "Costs", "Closed trades"],
+      league.map((b, i) => b.desk ? row(`${b.excess == null ? "" : `${i + 1}. `}<b>Your desk</b>`, `The AI analyst's account${b.started ? ` · since ${day(b.started)}` : ""}`, b.curve, b.name,
+        [ret(b.total_return), b.excess == null ? "–" : pp(b.excess), pct(b.drawdown), b.exposure == null ? "–" : pct(b.exposure, 0, false), "–", "–"]) :
+        row(`${b.excess == null ? "" : `${i + 1}. `}${esc(b.name)}`, `${esc(RIVAL_STYLE[b.name] || "")}<br>${esc(b.venue)} · ${b.symbols.length} symbols${b.speculative?.length ? ` (${b.speculative.length} speculative)` : ""} · since ${day(b.started)}`,
+        b.curve, `${b.venue} ${b.name}`, [ret(b.total_return), pp(b.excess), pct(b.drawdown), pct(b.exposure, 0, false), money(b.fees + b.slippage), b.completed]))) : `<p class="muted">The rivals start with the next market update.</p>` };
 }
 
 function marketAdmission(venue, d) {
@@ -607,9 +619,13 @@ function renderPipeline(s) {
     <p class="muted">SQLite ${num((s.storage?.database_bytes || 0)/1048576,1)} MiB · WAL ${num((s.storage?.wal_bytes || 0)/1048576,1)} MiB
       · Off-platform backups ${s.backups?.enabled ? esc(s.backups.result || "scheduled") : "disabled"}
       ${s.backups?.last_verified ? " · last verified " + dt(s.backups.last_verified) : ""}</p>`);
-  updatePipelineSection("#pipeline-forward", `
-      <p class="muted">Each series starts on its own date. Shadow controls use frozen membership and simulated fills. “Vs. benchmark” is the control's return minus its venue benchmark's.</p>
-      ${forwardTables(p.forward)}`);
+  const forward = forwardTables(s);
+  updatePipelineSection("#pipeline-forward", `<p class="muted">Each series starts on its own date.</p>${forward.sleeves}`);
+  $("#league-rank").textContent = forward.rank;
+  updatePipelineSection("#pipeline-league", `
+      <p class="muted">Each rival follows one fixed rule with its own simulated $100,000 and a symbol list frozen at its start. Rivals use no AI and never touch your account.
+        Books start on different days, so the ranking uses “Vs. benchmark”: a book's return minus its own benchmark's since it started.</p>
+      ${forward.league}`);
   $("#pipeline-days").textContent = p.window_days;
   updatePipelineSection("#pipeline-admission", `
       <p>A sole blocker is the only gate an experiment failed.</p>
@@ -1327,6 +1343,9 @@ async function openCompare(id) {
         <td>${gateMark(g.parent)} <span class="muted num">${g.parentValue == null ? "" : num(g.parentValue, 3)}</span></td>
         <td>${gateMark(g.child)} <span class="muted num">${g.childValue == null ? "" : num(g.childValue, 3)}</span></td></tr>`).join("")}</tbody></table></div></div>`, `#compare-${child.id}`);
 }
+const debateHTML = (d) => !d ? "" : `<div class="section"><h4>For and against (written before it started)</h4>
+  <dl class="story"><dt>For</dt><dd>${rich(d.for)}</dd><dt>Against</dt><dd>${rich(d.against)}</dd></dl>
+  <p class="muted cell-sub">Two separate AI calls. The gates and limits decide, not this debate.</p></div>`;
 async function openExperiment(id) {
   const e = await drawerRecord(`/api/experiments/${encodeURIComponent(id)}`);
   if (!e) return;
@@ -1339,7 +1358,7 @@ async function openExperiment(id) {
   const ch = e.challenge || {};
   const t = e.test || {};
   const g = e.gates;
-  const decisions = e.decisions || [];
+  const decisions = (e.decisions || []).filter((d) => d.kind !== "debate"), debate = e.decisions?.findLast((d) => d.kind === "debate");
   const promotion = decisions.findLast((d) => ["reject", "revise", "allocate"].includes(d.kind));
   const probeDecision = decisions.findLast((d) => d.kind === "probe");
   const dec = promotion || probeDecision || decisions.at(-1);
@@ -1368,6 +1387,7 @@ async function openExperiment(id) {
         ${e.analysis?.details?.revision_idea ? `<h4>Original revision suggestion · ${e.revisions_left} revisions left</h4>
           <div class="pre">${rich(e.analysis.details.revision_idea)}</div>` : ""}
         ${probeDecision && probeDecision !== dec ? `<h4>Separate probe decision</h4><div class="pre">${rich(probeDecision.rationale)}</div>` : ""}</details></div>` : ""}
+    ${debateHTML(debate?.details)}
     ${e.error ? `<div class="alert critical section"><span class="icon">${icon.alert}</span><div>${esc(e.error)}</div></div>` : ""}
     ${e.test ? `<div class="section"><h3>Historical screen · net of costs</h3>
       <p class="muted cell-sub">The rules were frozen before this experiment's test. The same dates may have informed earlier experiments, so this is not forward paper evidence.</p><dl class="test-headline">
@@ -1440,6 +1460,7 @@ async function openStrategy(id) {
         ${x.pending ? `<span class="sym-pend">${esc(x.pending)} order pending</span>` : ""}</div>`).join("")}</div>
        <div class="muted" style="font-size:12px;margin-top:8px">The rules are checked for every symbol on each 15-minute bar close; it buys whichever symbols signal, sized from its ${money(s.allocation)} allocation.</div></div>
     <div class="section"><h4>Thesis (recorded at approval)</h4><div class="pre">${rich(s.thesis)}</div></div>
+    ${debateHTML(s.debate)}
     <div class="section"><h4>Exit plan & invalidation</h4><div class="pre">${rich(s.exit_plan)}</div><div class="secondary small-text" style="margin-top:6px">Invalidation: ${esc(invalidationText(s.invalidation))}</div></div>
     <div class="section"><h4>Rules (frozen)</h4><div style="font-size:13px">Entry <code>${esc(sp.entry || "code")}</code><br>Exit <code>${esc(sp.exit || "code")}</code><br>
       <span class="secondary">params ${kv(sp.fixed_params)}</span></div></div>

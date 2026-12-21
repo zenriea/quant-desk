@@ -44,6 +44,19 @@ export function equityComparison(rows, lastFillTs = null) {
            matched: missing.size ? null : matched - 1, matchedDifference: missing.size ? null : account - (matched - 1) };
 }
 
+// The desk among its rule-based rivals. Books start on different days, so they are ranked by return minus
+// their own benchmark's return over their own life; a book without a benchmark yet comes last.
+export function leagueRows(rivals, account, equityRows = []) {
+  const rows = equityRows.filter((r) => r.equity > 0);
+  let peak = 0, worst = account.drawdown ?? 0;
+  for (const r of rows) { peak = Math.max(peak, r.equity); worst = Math.min(worst, r.equity / peak - 1); }
+  const desk = { desk: true, name: "Your desk", started: account.tracking_since, total_return: account.return,
+    excess: account.benchmark_return == null ? null : account.return - account.benchmark_return, drawdown: worst,
+    exposure: rows.length ? rows.reduce((sum, r) => sum + (r.gross || 0) / r.equity, 0) / rows.length : null,
+    curve: rows.map((r) => [r.ts, r.equity / account.initial - 1]) };
+  return [desk, ...rivals].sort((a, b) => (b.excess ?? -Infinity) - (a.excess ?? -Infinity) || 0);
+}
+
 export function showAnnualizedReturn(window) {
   return Number.isFinite(window?.start) && Number.isFinite(window?.end) && window.end - window.start >= 90 * 86400;
 }
