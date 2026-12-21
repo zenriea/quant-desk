@@ -158,3 +158,42 @@ def test_empty_readjustment_cannot_erase_history(env):
     events = ingest._handle_readjustment(prov, "NASDAQ", "AAPL", "15m", 4, clock.now())
     assert events[0]["ok"] is False
     assert store.load_bars("AAPL", "15m")["close"].tolist() == before
+
+
+class PagedProvider(AdjustingProvider):
+    """Serves replacement history in small pages, as Alpaca does (about 1,000 raw bars each)."""
+    pages = 0
+
+    def history_page(self, symbol, tf, start, end, token):
+        self.pages += 1
+        bars = self.fetch_bars([symbol], tf, start, end)[symbol]
+        i = int(token or 0)
+        return bars[i:i + 2], str(i + 2) if i + 2 < len(bars) else None
+
+
+@pytest.mark.parametrize("budget,ticks", [(60, 1), (0, None)])
+def test_paged_refresh_uses_its_budget_and_journals_transitions_once(env, monkeypatch, budget, ticks):
+    from quantdesk import db, worker
+    from quantdesk.marketdata import ingest, store
+    ts = _sessions()
+    prov = PagedProvider(ts)
+    ingest.set_provider("NASDAQ", prov)
+    ingest._backoff.clear()
+    monkeypatch.setattr(ingest.time, "sleep", lambda _: None)
+    monkeypatch.setattr(ingest, "REFRESH_BUDGET_SEC", budget, raising=False)
+    ingest.ingest_bars("NASDAQ", ["AAPL"])
+    prov.pages, prov.factor = 0, 1.004   # a dividend: the provider re-adjusts all history
+    used = 0
+    while not used or db.get_meta("refresh:AAPL:15m"):
+        before = prov.pages
+        worker._journal_data_events(ingest.ingest_bars("NASDAQ", ["AAPL"]), "bar", "NASDAQ")
+        assert prov.pages > before       # every tick makes progress, even with no time left
+        used += 1
+    worker._journal_data_events(ingest.ingest_bars("NASDAQ", ["AAPL"]), "bar", "NASDAQ")
+    assert prov.pages == -(-len(ts) // 2) and used == (ticks or prov.pages)
+    assert store.load_bars("AAPL", "15m")["close"][-1] == pytest.approx(prov.fetch_bars(["AAPL"], "15m", 0, 2**40)["AAPL"][-1].close)
+    titles = [r["title"] for r in db.q("SELECT title FROM journal WHERE kind='data' ORDER BY id")]
+    outage = ["NASDAQ bar data unavailable (1 symbol)"] if used > 1 else []
+    assert [t for t in titles if "unavailable" in t] == outage
+    assert [t for t in titles if "recovered" in t] == ["NASDAQ bar data recovered (1 symbol)"] * len(outage)
+    assert sum("re-adjusted" in t for t in titles) == 1

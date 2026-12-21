@@ -199,6 +199,7 @@ function goTo(key, { hash = true } = {}) {
   else { markNavigation(key); if (hash) setHash(key === "overview" ? "" : key); }
   // Sidebar items are views: the chosen one shows, the others hide (CSS keys off data-view).
   $("#dashboard").dataset.view = ["overview", "pipeline"].includes(key) ? "overview" : key === "journal" ? "journal" : "records";
+  if ($("#dashboard").dataset.view === "overview" && state.equityRows.length) renderEquity();
   const target = $(key === "overview" ? "#overview" : key === "journal" ? "#journal" : key === "pipeline" ? "#pipeline" : "#records");
   if (target) {
     if (key !== "pipeline") {
@@ -436,7 +437,8 @@ function ensureEquityChart() {
 }
 async function loadEquity() {
   state.equityRows = await api("/api/equity");
-  renderEquity();
+  // A hidden chart is 0 px wide, which breaks its time range. goTo draws it when the overview opens.
+  if ($("#dashboard").dataset.view === "overview") renderEquity();
 }
 function renderEquityComparison(rows) {
   if (!$("#equity-difference")) return;

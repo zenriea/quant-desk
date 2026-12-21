@@ -223,7 +223,7 @@ def market_tick() -> None:
 def _journal_data_events(events: list[dict], what: str, venue: str) -> None:
     """One journal entry per venue and direction, not one per symbol."""
     down = [e for e in events if not e["ok"]]
-    up = [e for e in events if e["ok"]]
+    up = [e for e in events if e["ok"] and not e.get("kind")]  # adjustments write their own entry
     if down:
         syms = ", ".join(e["symbol"] for e in down)
         errs = sorted({(e["error"] or "")[:200] for e in down})
