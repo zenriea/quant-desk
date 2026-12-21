@@ -8,20 +8,26 @@ from conftest import NASDAQ_OPEN_TS, make_strategy
 from quantdesk import alerts, clock, db
 
 URL = "https://discord.com/api/webhooks/123/secret-token"
+ONE = {"alerts": URL, "strategies": URL, "recap": URL}
+SPLIT = {"alerts": URL, "strategies": URL + "-s", "recap": URL + "-r"}
+
+
+def text(card):
+    return "\n".join([card["title"], card["description"], *(f"{f['name']}: {f['value']}" for f in card["fields"])])
 
 
 @pytest.fixture()
 def sent(env, monkeypatch):
     out = []
-    monkeypatch.setattr(alerts, "send", lambda url, text: out.append(text) or True)
-    alerts.tick(URL, {})
-    assert len(out) == 1 and "alerts are on" in out.pop()
+    monkeypatch.setattr(alerts, "send", lambda url, cards: out.append("\n---\n".join(map(text, cards))) or True)
+    alerts.tick(ONE, {})
+    assert len(out) == 1 and "alerts are on" in out[0] and "one recap a day" in out.pop()
     return out
 
 
 def poll(seconds=60, failing=None):
     clock.advance(seconds)
-    return alerts.tick(URL, {} if failing is None else failing)
+    return alerts.tick(ONE, {} if failing is None else failing)
 
 
 def test_start_and_retirement_are_sent_once(sent):
@@ -29,10 +35,10 @@ def test_start_and_retirement_are_sent_once(sent):
     clock.advance(30)
     sid = make_strategy()
     poll()
-    assert sent == ["🟢 Strategy started: t v1 (NASDAQ) with $20,000"]
+    assert sent == ["Strategy started\nt v1\nMoney: $20,000\nMarket: NASDAQ"]
     live.retire_strategy(dict(db.q1("SELECT * FROM strategies WHERE id=?", (sid,))), "probe period ended")
     poll()
-    assert sent[1:] == ["⚪ Strategy retired: t v1. Reason: probe period ended"]
+    assert sent[1:] == ["Strategy retired\nt v1\nReason: probe period ended"]
     poll()
     assert len(sent) == 2
 
@@ -49,10 +55,10 @@ def test_risk_halt_is_reported_when_it_starts_and_ends(sent):
     db.set_meta("drawdown_halt", "1")
     poll()
     poll()
-    assert len(sent) == 1 and sent[0].startswith("🔴 Risk halt: maximum drawdown")
+    assert len(sent) == 1 and sent[0].startswith("Risk halt: maximum drawdown") and "You need to: Reset" in sent[0]
     db.set_meta("drawdown_halt", "0")
     poll()
-    assert sent[1].startswith("✅ Over: Risk halt")
+    assert sent[1].startswith("Over: Risk halt")
 
 
 def test_worker_trouble_needs_to_last(sent):
@@ -63,18 +69,18 @@ def test_worker_trouble_needs_to_last(sent):
     assert sent == []
     db.ex("UPDATE jobs SET last_status='running'")  # a retry in progress is not a recovery
     poll(600, failing)
-    assert "🔴 Worker is not responding" in sent[0] and "Job market_tick keeps failing: boom" in sent[0]
+    assert "Worker is not responding" in sent[0] and "Job market_tick keeps failing\nboom" in sent[0]
     db.ex("UPDATE jobs SET last_status='ok', last_error=NULL")
     db.ex("UPDATE worker_lock SET heartbeat_at=?", (clock.now() + 60,))
     poll(failing=failing)
-    assert sent[1].count("✅ Over:") == 2
+    assert sent[1].count("Over:") == 2
 
 
 def test_failed_send_is_retried_with_nothing_lost(sent, monkeypatch):
     capture = alerts.send
     clock.advance(30)
     make_strategy()
-    monkeypatch.setattr(alerts, "send", lambda url, text: False)
+    monkeypatch.setattr(alerts, "send", lambda url, cards: False)
     assert poll() is False
     monkeypatch.setattr(alerts, "send", capture)
     assert poll() is True
@@ -90,7 +96,8 @@ def test_daily_recap_is_sent_once_a_day(sent):
     poll()
     poll()
     assert len(sent) == 1
-    assert "daily recap" in sent[0] and "Account: $100,000 (+0.00% in 24 hours" in sent[0] and "Closed trades: none" in sent[0]
+    assert sent[0].startswith("Daily recap") and "Nothing needs you" in sent[0] and "Closed trades: None" in sent[0]
+    assert "Account: $100,000\n24 hours: +0.00%\nSince start: +0.00%" in sent[0]
     poll(86400)
     assert len(sent) == 2
 
@@ -103,9 +110,11 @@ def test_send_never_raises_pings_or_logs_the_webhook(monkeypatch, caplog):
         raise requests.ConnectionError(f"cannot reach {url}")
     monkeypatch.setattr(alerts.requests, "post", post)
     with caplog.at_level(logging.DEBUG):
-        assert alerts.send(URL, "x" * 3000) is False
+        assert alerts.send(URL, [alerts._card(alerts.RED, "x" * 3000, "y" * 9000, Reason="z" * 9000, Empty="")]) is False
     assert "ConnectionError" in caplog.text and "secret-token" not in caplog.text
-    assert len(calls[0]["json"]["content"]) == 2000 and calls[0]["json"]["allowed_mentions"] == {"parse": []}
+    body = calls[0]["json"]
+    assert len(text(body["embeds"][0])) * 5 < 6000 and len(body["embeds"][0]["fields"]) == 1
+    assert body["allowed_mentions"] == {"parse": []} and body["username"] == "QuantDesk"
     assert calls[0]["timeout"]
 
 
@@ -121,5 +130,44 @@ def test_alerts_stay_off_without_a_discord_webhook(env, monkeypatch, caplog, val
     for t in alerts.threading.enumerate():
         if t.name == "alerts":
             t.join(5)
-    assert started == ([URL] if starts else [])
+    assert started == ([ONE] if starts else [])
     assert not value or value not in caplog.text
+
+
+def test_each_channel_gets_its_own_news_and_a_broken_one_holds_nothing_back(env, monkeypatch):
+    out, broken = [], {SPLIT["strategies"]}
+
+    def send(url, cards):
+        if url in broken:
+            return False
+        out.extend((url, c["title"]) for c in cards)
+        return True
+    monkeypatch.setattr(alerts, "send", send)
+    # A desk that already ran with one channel is greeted only in the new ones.
+    db.set_meta(alerts.STATE, db.dumps({"at": clock.now(), "active": {}, "recap": alerts._recap_day(clock.now())}))
+    clock.advance(30)
+    make_strategy()
+    db.set_meta("drawdown_halt", "1")
+    clock.advance(60)
+    assert alerts.tick(SPLIT, {}) is False
+    assert out == [(SPLIT["recap"], "QuantDesk alerts are on"), (URL, "Risk halt: maximum drawdown")]
+    broken.clear()
+    clock.advance(300)
+    assert alerts.tick(SPLIT, {}) is True
+    assert out[2:] == [(SPLIT["strategies"], "QuantDesk alerts are on"), (SPLIT["strategies"], "Strategy started")]
+
+
+def test_bad_extra_webhook_falls_back_to_the_main_channel(env, monkeypatch, caplog):
+    from quantdesk.config import load_config
+    monkeypatch.setenv("QD_DISCORD_WEBHOOK_URL", URL)
+    monkeypatch.setenv("QD_DISCORD_STRATEGIES_WEBHOOK_URL", "https://evil.example/secret")
+    monkeypatch.setenv("QD_DISCORD_RECAP_WEBHOOK_URL", SPLIT["recap"])
+    load_config(reload=True)
+    started = []
+    monkeypatch.setattr(alerts, "_run", started.append)
+    alerts.start()
+    for t in alerts.threading.enumerate():
+        if t.name == "alerts":
+            t.join(5)
+    assert started == [{**ONE, "recap": SPLIT["recap"]}]
+    assert "strategies" in caplog.text and "secret" not in caplog.text

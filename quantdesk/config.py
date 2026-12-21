@@ -85,6 +85,8 @@ class Config:
     trusted_proxies: str
     public_origin: str
     discord_webhook_url: str  # secret; empty = no alerts (quantdesk/alerts.py)
+    discord_strategies_webhook_url: str  # optional second and third channel; empty = the one above
+    discord_recap_webhook_url: str
     # --- sandbox ---
     sandbox_mode: str  # "disabled", "local" or "spool"
     sandbox_spool_dir: Path
@@ -252,6 +254,8 @@ def load_config(reload: bool = False, **overrides) -> Config:
         trusted_proxies=_trusted_proxies(),
         public_origin=_public_origin(),
         discord_webhook_url=_env("QD_DISCORD_WEBHOOK_URL"),
+        discord_strategies_webhook_url=_env("QD_DISCORD_STRATEGIES_WEBHOOK_URL"),
+        discord_recap_webhook_url=_env("QD_DISCORD_RECAP_WEBHOOK_URL"),
         sandbox_mode="disabled" if railway or _env_bool("QD_DSL_ONLY",False) else _env("QD_SANDBOX_MODE", "disabled").strip().lower(),  # DSL-only unless opted in
         sandbox_spool_dir=Path(_env("QD_SANDBOX_SPOOL", str(data_dir / "sandbox-spool"))),
         initial_capital=_env_float("QD_INITIAL_CAPITAL", 100_000.0),
