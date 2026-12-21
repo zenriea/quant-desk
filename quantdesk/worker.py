@@ -108,6 +108,7 @@ def recover(prev_heartbeat: float | None) -> dict:
                       "It was not completed and will not be resumed half-way (that could mix data snapshots). "
                       "The idea can be re-tested as a new experiment.", refs={"experiment_id": e["id"]}, author="system",
                       dedupe_key=f"interrupted:{e['id']}")
+    db.ex("UPDATE ideas SET status='failed', note='The worker restarted during the test. Send it again.' WHERE status='testing'")
     # Close worker-owned LLM calls and jobs killed mid-flight; leave API-owned 'question' calls untouched.
     db.ex("UPDATE llm_calls SET status='interrupted', error='worker restarted during the call' "
           "WHERE status='pending' AND purpose!='question'")
@@ -312,6 +313,11 @@ class AnalystThread(threading.Thread):
                 run_job("rejudge", lambda: research_loop.rejudge_experiment(int(rejudge)))
             finally:
                 self.busy = False
+        self.busy = True
+        try:
+            run_idea(now)
+        finally:
+            self.busy = False
         from . import offsite
         if offsite.configured() and offsite.due(now) and job_due("offsite_backup", 3600):
             run_job("offsite_backup", offsite.run)
@@ -394,12 +400,18 @@ def research_due_at(venue: str, now: float) -> float:
     return max(at, float(db.get_meta(f"research_retry_after:{venue}") or 0))
 
 
+def _has_history(venue: str) -> bool:
+    """False while bars are missing, incl. a one-time history extension still downloading."""
+    return venue_ready(venue) and not ingest.history_pending(venue, settings.get("universe")[venue])
+
+
 def research_blocker(venue: str, now: float) -> str | None:
     """Why a venue cannot be researched right now regardless of its clock (None = it can)."""
-    if not venue_ready(venue) or ingest.history_pending(venue, settings.get("universe")[venue]):
-        return "waiting for market data"  # incl. a one-time history extension still downloading
+    if not _has_history(venue):
+        return "waiting for market data"
     day0 = now - now % 86400
-    n = db.q1("SELECT COUNT(*) n FROM experiments WHERE venue=? AND created_at>=?", (venue, day0))["n"]
+    n = db.q1("SELECT COUNT(*) n FROM experiments WHERE venue=? AND created_at>=? "
+              "AND id NOT IN (SELECT experiment_id FROM ideas WHERE experiment_id IS NOT NULL)", (venue, day0))["n"]
     if n >= settings.get("schedule")["max_research_per_day"]:
         return "daily experiment limit reached"
     if _latest_bench_bar(venue) <= int(db.get_meta(f"research_bar:{venue}") or 0):
@@ -441,6 +453,26 @@ def run_research(venue: str) -> dict | None:
     else:
         db.set_meta(f"research_bar:{venue}", str(bar))
     return res
+
+
+def run_idea(now: float) -> None:
+    """Test the oldest idea waiting in the operator's idea box. Venue research clocks are not touched."""
+    from .agent import ideas, research_loop
+    idea = ideas.next_queued()
+    if not idea or now < float(db.get_meta("idea_retry_after") or 0) or not _has_history(idea["venue"]):
+        return
+    ideas.set_status(idea["id"], "testing")
+
+    def cycle():
+        try:
+            return research_loop.research_cycle(idea["venue"], idea=idea["text"])
+        except Exception as e:
+            research_loop.record_unexpected_failure(idea["venue"], e)
+            raise
+    res = run_job("idea", cycle) or {"status": "exception", "error": "A software error stopped the test. Details are in the journal."}
+    ideas.finish(idea["id"], res)
+    if res["status"] in ("budget", "no_data"):
+        db.set_meta("idea_retry_after", str(clock.now() + (BUDGET_RETRY_SEC if res["status"] == "budget" else LLM_RETRY_SEC)))
 
 
 def venue_ready(venue: str, min_bars: int = 300) -> bool:

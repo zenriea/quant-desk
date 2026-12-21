@@ -157,6 +157,10 @@ CREATE TABLE IF NOT EXISTS questions (
   id INTEGER PRIMARY KEY, ts REAL NOT NULL, question TEXT NOT NULL, answer TEXT,
   refs TEXT, author TEXT, llm_call_id INTEGER);
 
+CREATE TABLE IF NOT EXISTS ideas (
+  id INTEGER PRIMARY KEY, ts REAL NOT NULL, venue TEXT NOT NULL, text TEXT NOT NULL,
+  status TEXT NOT NULL, note TEXT, experiment_id INTEGER);
+
 CREATE TABLE IF NOT EXISTS corporate_actions (
   id INTEGER PRIMARY KEY, ts REAL NOT NULL, symbol TEXT NOT NULL, kind TEXT NOT NULL,
   ratio REAL NOT NULL, detail TEXT);

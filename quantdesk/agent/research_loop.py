@@ -153,9 +153,10 @@ def min_edge_bps(round_trip_bps: float) -> float:
     return round(EDGE_COST_MULTIPLE * round_trip_bps, 1)
 
 
-def validate_trade_economics(prop: dict, spec: dict, venue: str, round_trip_bps: float) -> None:
+def validate_trade_economics(prop: dict, spec: dict, venue: str, round_trip_bps: float, repeats_ok: bool = False) -> None:
     """Pre-experiment checks on an LLM proposal: a stated holding period, an edge per trade above the
-    round-trip cost, lookbacks explained in time, and no fourth test in a row of one mechanism."""
+    round-trip cost, lookbacks explained in time, and no fourth test in a row of one mechanism
+    (unless the operator asked for it)."""
     from .analyst import mechanism_tags
     hold, edge = prop.get("holding_period_bars"), prop.get("edge_bps_per_trade")
     if not isinstance(hold, int) or hold < 1:
@@ -167,6 +168,8 @@ def validate_trade_economics(prop: dict, spec: dict, venue: str, round_trip_bps:
                         "than modelled. Hold longer so each trade can earn that, or answer no_idea.")
     if not str(prop.get("lookbacks_in_time") or "").strip():
         raise SpecError(f"Explain each lookback in calendar time in lookbacks_in_time ({bar_clock(venue)}).")
+    if repeats_ok:
+        return
     tags = mechanism_tags(spec)
     recent = [mechanism_tags(db.loads(r["spec"], {})) for r in db.q(
         "SELECT spec FROM experiments WHERE venue=? AND status IN ('passed','failed') ORDER BY id DESC LIMIT ?",
@@ -209,7 +212,11 @@ def record_unexpected_failure(venue: str, exc: BaseException) -> None:
                   "and Limits & system > Jobs.", author="system")
 
 
-def _record_no_idea(venue: str, prop: dict, author: str, call_id, observation_id: int) -> dict:
+def _record_no_idea(venue: str, prop: dict, author: str, call_id, observation_id: int, idea: str | None = None) -> dict:
+    if idea:  # no 'no_trade' decision: it would slow down automatic research on this venue
+        journal.write("research", f"{venue}: your idea was not tested", prop["why"], author=author,
+                      llm_call_id=call_id, refs={"observation_id": observation_id})
+        return {"status": "no_idea", "why": prop["why"]}
     # Snapshot cited checks so later gate changes cannot rewrite the journal.
     ids: list[int] = []
     for m in re.finditer(r"\b(?:exps?|experiments?)(?:[:#]|\s+#?)(\d{1,18}(?:\s*,\s*(?:[:#]\s*)?\d{1,18})*)", prop["why"], re.I):
@@ -234,9 +241,12 @@ def _record_no_idea(venue: str, prop: dict, author: str, call_id, observation_id
     return {"status": "no_idea"}
 
 
-def research_cycle(venue: str, analyst=None) -> dict:
+def research_cycle(venue: str, analyst=None, idea: str | None = None) -> dict:
+    """One hypothesis from proposal to decision. ``idea`` is the operator's own (untrusted) text to turn into rules."""
     cfg = load_config()
     analyst = analyst or get_analyst()
+    if idea and analyst.author != "llm":  # the demo analyst would test one of its templates instead
+        return {"status": "no_analyst", "error": "No AI analyst is configured to turn ideas into rules."}
     rs = settings.get("research")
     allowed = settings.get("universe")
     bench = settings.get("benchmarks")[venue]
@@ -269,6 +279,8 @@ def research_cycle(venue: str, analyst=None) -> dict:
         "python_strategies_allowed": python_strategies_allowed(),
         "now": clock.now(),
     }
+    if idea:
+        ctx["operator_idea"] = idea
     journal.set_status("researching", f"{venue}: forming a hypothesis")
     try:
         prop, call_id = analyst.propose(ctx)
@@ -281,7 +293,7 @@ def research_cycle(venue: str, analyst=None) -> dict:
         return {"status": "llm_error"}
     author = analyst.author
     if prop["decision"] == "no_idea" or not prop.get("spec"):
-        return _record_no_idea(venue, prop, author, call_id, obs["observation_id"])
+        return _record_no_idea(venue, prop, author, call_id, obs["observation_id"], idea)
     spec = spec_from_llm(prop["spec"], venue) if author == "llm" else prop["spec"]
     for attempt in range(2):
         try:
@@ -294,17 +306,17 @@ def research_cycle(venue: str, analyst=None) -> dict:
                     raise SpecError("Revision unavailable. Use a distinct mechanism with no parent.")
                 prop["parent_experiment_id"] = parent
             validate_research_spec(spec, allowed, rs["max_param_combos"])
-            if spec.get("kind") == "code" and not ctx["python_strategies_allowed"]:
+            if spec.get("kind") == "code" and (idea or not ctx["python_strategies_allowed"]):  # no code from typed text
                 raise SpecError("Python strategy execution is unavailable. Use kind='dsl'.")
             if author == "llm":
-                validate_trade_economics(prop, spec, venue, round_trip)
+                validate_trade_economics(prop, spec, venue, round_trip, repeats_ok=bool(idea))
             break
         except SpecError as e:
             if attempt == 0 and author == "llm":
                 try:
                     prop, call_id = analyst.repair(ctx, prop, str(e))
                     if prop["decision"] == "no_idea" or not prop.get("spec"):
-                        return _record_no_idea(venue, prop, author, call_id, obs["observation_id"])
+                        return _record_no_idea(venue, prop, author, call_id, obs["observation_id"], idea)
                     spec = spec_from_llm(prop["spec"], venue)
                     continue
                 except (LLMError, BudgetExceeded) as e2:
@@ -323,7 +335,7 @@ def research_cycle(venue: str, analyst=None) -> dict:
                  prop.get("parent_experiment_id"), obs["observation_id"], author, call_id, now))
     rules = describe_rules(spec, {})
     journal.write("hypothesis", f"Investigating: {prop['title']}",
-                  f"{prop['why']}\n\nIdea: {prop['rationale']}\nPrediction: {prop['prediction']}\n"
+                  ("From the idea box. " if idea else "") + f"{prop['why']}\n\nIdea: {prop['rationale']}\nPrediction: {prop['prediction']}\n"
                   f"I'll drop it if: {prop['falsification']}\nRules: entry `{rules['entry']}`, exit `{rules['exit']}`"
                   + (f", rank by `{rules['rank_by']}` top {rules['top_k']}" if rules.get("rank_by") else "")
                   + f"; universe {', '.join(spec['universe'])}; parameter grid {spec.get('params') or {}}.",
@@ -343,6 +355,9 @@ def research_cycle(venue: str, analyst=None) -> dict:
         res = run_experiment(spec, settings.get("costs")[venue], rs, bench, _prior_test_windows(venue, days),
                              cfg.llm_knowledge_cutoff, on_freeze=on_freeze, llm_authored=(author == "llm"),
                              max_participation=settings.get("risk")["max_participation"])
+        if idea:
+            res["leakage"]["notes"].append("The operator suggested this idea and may know how markets moved during the test "
+                                           "window, so it can embed hindsight.")
         res["leakage"]["deflation_window_days"] = days
         res["leakage"]["execution_timing"] = res["execution_timing"]  # which fill rule these results ran under
     except (ExperimentError, Exception) as e:
@@ -351,7 +366,7 @@ def research_cycle(venue: str, analyst=None) -> dict:
         db.ex("UPDATE hypotheses SET status='abandoned', updated_at=? WHERE id=?", (clock.now(), hid))
         journal.write("test", f"Experiment {eid} could not run", f"{type(e).__name__}: {e}", refs={"experiment_id": eid},
                       author="rules")
-        return {"status": "error", "error": str(e)}
+        return {"status": "error", "error": str(e), "experiment_id": eid}
     gres = G.evaluate(res, settings.get("gates"))
     db.ex("UPDATE experiments SET grid_results=?, train=?, validation=?, test=?, challenge=?, gates=?, leakage=?, "
           "equity_curve=?, status=?, completed_at=? WHERE id=?",

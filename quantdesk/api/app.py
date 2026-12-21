@@ -21,6 +21,7 @@ import secrets
 import time
 from collections import defaultdict
 from pathlib import Path
+from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -144,6 +145,11 @@ class LoginBody(BaseModel):
 
 class AskBody(BaseModel):
     question: str = Field(min_length=1, max_length=1000, strict=True)
+
+
+class IdeaBody(BaseModel):
+    venue: Literal["NASDAQ", "CRYPTO"]
+    text: str = Field(min_length=10, max_length=1000, strict=True)
 
 
 @app.post("/api/login")
@@ -717,6 +723,35 @@ async def ask_stream(body: AskBody):
 async def questions(limit: int = Query(50, ge=1, le=200), before_id: int | None = Query(None, ge=1)):
     from ..agent.qa import history
     return await run_in_threadpool(history, limit, before_id)
+
+
+def _ideas() -> dict:
+    from ..agent import ideas
+    return {"ideas": ideas.listing(), "left": ideas.left_today(), "limit": ideas.PER_DAY}
+
+
+@app.get("/api/ideas", dependencies=[Depends(require_operator)])
+async def get_ideas():
+    return await run_in_threadpool(_ideas)
+
+
+@app.post("/api/ideas", dependencies=[Depends(require_write)])
+async def submit_idea(body: IdeaBody):
+    text = body.text.strip()
+    if len(text) < 10:
+        raise HTTPException(400, "describe the idea in a sentence")
+
+    def f():
+        from ..agent import ideas
+        try:
+            iid = ideas.submit(body.venue, text)
+        except ideas.LimitReached as e:
+            raise HTTPException(429, str(e))
+        _audit("idea.submit", {"id": iid})
+        journal.write("system", f"Operator added a {body.venue} idea to the idea box", "The analyst turns it into rules and "
+                      "it goes through the same sealed test and gates as any other experiment.", author="operator")
+        return _ideas()
+    return await run_in_threadpool(f)
 
 
 @app.post("/api/control/{action}", dependencies=[Depends(require_write)])
