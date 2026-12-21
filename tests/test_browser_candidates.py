@@ -122,3 +122,36 @@ def test_equity_chart_survives_updates_while_hidden(pipeline_page):
         chart.scroll_into_view_if_needed()
         page.wait_for_timeout(500)
         assert chart.screenshot() == before
+
+
+def test_forward_results_table_charts_controls_and_probes(pipeline_page):
+    from quantdesk import clock, db
+    from quantdesk.agent.research_loop import start_probe
+
+    page, pw = pipeline_page
+    now = clock.now()
+    for name, total in (("20-day trend", -0.0123), ("Equal weight", 0.021)):
+        curve = [[now - (40 - i) * 900, total * i / 40 + (i % 5) * 0.001 * (0 < i < 40)] for i in range(41)]
+        stats = dict(venue="NASDAQ", name=name, started=now - 36000, bars=40, symbols=["QQQ", "AAPL"], equity=1e5 * (1 + total),
+                     peak=1e5, drawdown=-0.015, fees=1.5, slippage=30., completed=6, exposure=0.54, total_return=total,
+                     excess=-0.004, speculative=[], curve=curve)
+        db.ex("INSERT INTO shadow_books VALUES(?,?,?,?,?,?,?)", ("NASDAQ", name, now - 36000, int(now), '{"symbols": ["QQQ"], "benchmark": "QQQ"}', "{}", db.dumps(stats)))
+    sid = start_probe(_experiment())
+    db.ex("INSERT OR REPLACE INTO forward_books VALUES(?,?,?,?)", (sid, now - 36000, 3000, "{}"))
+    for i in range(1, 41):
+        db.ex("INSERT INTO forward_samples(strategy_id,ts,equity,allocation,pnl,unit_return) VALUES(?,?,?,?,?,?)",
+              (sid, now - 36000 + i * 900, 3000 - i, 3000, -i, -i / 3000))
+    page.goto("http://desk.test/#pipeline", wait_until="networkidle")
+    page.locator("summary").filter(has_text="Forward paper results").click()
+    controls = page.get_by_role("table", name="Simple $100,000 controls")
+    row = controls.get_by_role("row", name="Equal weight")
+    pw.expect(row.get_by_role("cell")).to_have_text(["", "+2.10%", "−0.40 pp", "−1.50%", "54%", "$32", "6"])
+    pw.expect(row.get_by_role("img", name="NASDAQ Equal weight: return since the start")).to_be_visible()
+    probe = page.get_by_role("table", name="Strategies and probes").locator("tbody tr")
+    pw.expect(probe.get_by_role("cell")).to_have_text(["", "−1.33%", "−$40"])
+    assert probe.locator(".spark path").nth(1).get_attribute("d").count("L") == 40
+    for width in (1920, 390):
+        page.set_viewport_size({"width": width, "height": 960})
+        assert page.evaluate("document.documentElement.scrollWidth") == width
+        if os.getenv("QD_SHOT"):
+            page.locator("#pipeline-forward").screenshot(path=f"{os.environ['QD_SHOT']}/forward-{width}.png")

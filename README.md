@@ -126,7 +126,7 @@ Observe ─► Investigate ─► Test ─► Challenge ─► Decide ─► Tra
 * **Probe**: an idea that missed a gate can enter a **probe** after five closed test trades
   and positive net returns at both the research and deployment sizes. Defaults are 3 % of equity, at most 3 at once and one per
   venue per day, retired automatically after 14 days. The operator can also start a probe from any
-  finished experiment (Pipeline card or the experiment drawer). Probes exist to collect a forward
+  finished experiment that traded in its test (Pipeline card or the experiment drawer). Probes exist to collect a forward
   paper record; they are not evidence of an edge. All probe settings are under Limits & system.
 * **Trade** (`trading/live.py`): on every newly closed bar, the frozen rules run through the
   **same** `compute_signals` and `step()` code as the backtester. Each order becomes an *intent*
@@ -158,7 +158,7 @@ caps and broad unleveraged ETFs, plus crypto majors; saved operator settings are
 | | Stocks and ETFs (Alpaca data) | Crypto majors (Coinbase public data) |
 |---|---|---|
 | Research bars | 15-minute, regular session only, split- and dividend-adjusted, 4 years | 15-minute, 24/7, 3 years |
-| Research schedule | Every 2 h while new bars arrive | Every 2 h |
+| Research schedule | Every 2 h while new bars arrive; repeated cycles without an idea wait longer, up to 12 h | Every 2 h, with the same longer waits |
 | Decisions | Each 15-minute bar, ~16 min after it ends (free plan's SIP delay) | Each 15-minute bar |
 | Execution | Same session; orders decided outside it wait for the next open (+5 min), XNAS calendar with holidays and early closes | 24/7 |
 | Costs | $0 commission (configurable), SEC fee + FINRA TAF on sells, quoted spread, impact | 25 bp taker fee, quoted spread, impact |

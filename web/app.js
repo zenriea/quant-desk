@@ -537,6 +537,30 @@ function updatePipelineSection(selector, html) {
   pipelineMarkup.set(section, html);
 }
 
+// A return line over time, with a rule at zero. Points are [ts, return].
+function spark(points, label) {
+  if (points.length < 2) return `<span class="muted">–</span>`;
+  const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
+  const x0 = Math.min(...xs), w = Math.max(...xs) - x0 || 1, top = Math.max(0, ...ys), h = top - Math.min(0, ...ys) || 1;
+  const y = (v) => (2 + (top - v) / h * 24).toFixed(1);
+  return `<svg class="spark ${signCls(ys.at(-1))}" viewBox="0 0 100 28" preserveAspectRatio="none" role="img" aria-label="${esc(label)}">
+    <path class="zero" d="M0 ${y(0)}H100"/><path d="M${points.map(([t, v]) => `${((t - x0) / w * 100).toFixed(1)} ${y(v)}`).join("L")}"/></svg>`;
+}
+const pp = (v) => pct(v).replace("%", " pp");
+function forwardTables({ sleeves = [], baselines = [] } = {}) {
+  const table = (caption, heads, rows) => `<div class="tbl-scroll"><table class="tbl forward-tbl"><caption>${caption}</caption>
+    <thead><tr>${heads.map((h, i) => `<th scope="col"${i > 1 ? ' class="r"' : ""}>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+  const row = (name, sub, curve, label, cells) => `<tr><th scope="row">${name}<div class="muted cell-sub">${sub}</div></th>
+    <td>${spark(curve || [], `${label}: return since the start`)}</td>${cells.map((c) => `<td class="r num">${c}</td>`).join("")}</tr>`;
+  const ret = (v) => `<span class="${signCls(v)}">${pct(v)}</span>`;
+  return (sleeves.length ? table("Strategies and probes", ["Name", "Since start", "Return", "P&amp;L"], sleeves.map((b) => row(
+      `<a href="#" data-strat="${b.id}">${esc(b.name)}</a>`, `${b.probe ? "Probe" : "Validated"} · ${esc(b.venue)} · since ${dt(b.started_at)}`,
+      b.curve, b.name, b.unit_return == null ? ["waiting", "–"] : [ret(b.unit_return), money(b.pnl)]))) : "") +
+    (baselines.length ? table("Simple $100,000 controls", ["Name", "Since start", "Return", "Vs. benchmark", "Worst drawdown", "Exposure", "Costs", "Closed trades"],
+      baselines.map((b) => row(esc(b.name), `${esc(b.venue)} · ${b.symbols.length} symbols${b.speculative?.length ? ` (${b.speculative.length} speculative)` : ""} · since ${dt(b.started)}`,
+        b.curve, `${b.venue} ${b.name}`, [ret(b.total_return), pp(b.excess), pct(b.drawdown), pct(b.exposure, 0, false), money(b.fees + b.slippage), b.completed]))) : "");
+}
+
 function marketAdmission(venue, d) {
   const failures = Object.entries(d.failures);
   return `<section>
@@ -584,13 +608,8 @@ function renderPipeline(s) {
       · Off-platform backups ${s.backups?.enabled ? esc(s.backups.result || "scheduled") : "disabled"}
       ${s.backups?.last_verified ? " · last verified " + dt(s.backups.last_verified) : ""}</p>`);
   updatePipelineSection("#pipeline-forward", `
-      <p class="muted">Each series starts on its own date. Shadow controls use frozen membership and simulated fills. Excess compares the control with its venue benchmark.</p>
-      <ul>${(p.forward?.baselines || []).map(b => `<li><b>${esc(b.venue)} · ${esc(b.name)}</b> since ${dt(b.started)}
-        · ${b.bars} bars · ${pct(b.total_return)} · excess ${pct(b.excess)} · worst drawdown ${pct(b.drawdown)}
-        · exposure ${pct(b.exposure)} · fees and slippage ${money(b.fees+b.slippage)} · ${b.completed} closed trades
-        · ${b.symbols.length} symbols · ${(b.speculative || []).length} marked speculative</li>`).join("")}</ul>
-      <ul>${(p.forward?.sleeves || []).map(b => `<li><b>${b.probe ? "PROBE" : "Validated"} · ${esc(b.name)}</b> since ${dt(b.started_at)}
-        · ${b.unit_return == null ? "awaiting observations" : pct(b.unit_return)+" · "+money(b.pnl)}</li>`).join("")}</ul>`);
+      <p class="muted">Each series starts on its own date. Shadow controls use frozen membership and simulated fills. “Vs. benchmark” is the control's return minus its venue benchmark's.</p>
+      ${forwardTables(p.forward)}`);
   $("#pipeline-days").textContent = p.window_days;
   updatePipelineSection("#pipeline-admission", `
       <p>A sole blocker is the only gate an experiment failed.</p>
