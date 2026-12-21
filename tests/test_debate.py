@@ -22,6 +22,9 @@ def test_both_sides_are_recorded_before_the_probe_starts(env, monkeypatch):
     from quantdesk.api.app import _strategy_model
     fc = _script(monkeypatch, [{"case": "It made 5% on 40 trades."}, {"case": "It missed the deflated PSR gate."}])
     eid = _experiment()
+    test = db.loads(db.q1("SELECT test FROM experiments WHERE id=?", (eid,))["test"])
+    test.update(benchmark_symbol="BTC-USD", benchmark_venue={"total_return": 0.0975}, benchmark_universe={"total_return": 0.1254})
+    db.ex("UPDATE experiments SET test=? WHERE id=?", (db.dumps(test), eid))
     sid = start_probe(eid)
     d = db.q1("SELECT * FROM decisions WHERE kind='debate'")
     s = db.q1("SELECT * FROM strategies WHERE id=?", (sid,))
@@ -31,7 +34,10 @@ def test_both_sides_are_recorded_before_the_probe_starts(env, monkeypatch):
     prompts = [c["messages"][0]["content"] for c in fc.calls]
     assert len(prompts) == 2 and "case FOR" in prompts[0] and "case AGAINST" in prompts[1]
     assert "It made 5%" not in prompts[1]                     # the second side does not see the first
-    assert json.loads(prompts[0].split("RECORDS (JSON):\n", 1)[1])["gates_missed"] == ["deflated_psr"]
+    records = json.loads(prompts[0].split("RECORDS (JSON):\n", 1)[1])
+    assert records["gates_missed"] == ["deflated_psr"]
+    sealed = records["sealed_test"]                           # each figure is named, so the benchmarks cannot be swapped
+    assert (sealed["return_pct"], sealed["BTC-USD_return_pct"], sealed["return_pct_of_just_holding_the_same_symbols"]) == (5.0, 9.75, 12.54)
     assert analysis_record(eid) is None                       # a debate is not a judgement
 
 
