@@ -194,3 +194,24 @@ def test_status_during_a_cycle_does_not_show_stale_plan_for_that_venue(desk, mon
     actions = db.loads(plan, [])
     assert venue == "CRYPTO" and all("CRYPTO" not in a["what"] for a in actions)
     assert any(a.get("venue") == venue and a.get("kind") == "signal" for a in actions)
+
+
+def test_repeated_no_idea_cycles_wait_longer_until_an_experiment_runs(env, monkeypatch):
+    from quantdesk import clock, settings, worker
+    from quantdesk.agent.research_loop import _record_no_idea, no_idea_streak
+    from test_probes import _experiment
+    waits = []
+    for _ in range(6):
+        waits.append(worker._interval("CRYPTO") / H)
+        clock.advance(60)
+        _record_no_idea("CRYPTO", {"why": "nothing new"}, "llm", None, 1)
+    assert waits == [2, 2, 4, 8, 12, 12]                 # doubles from the second refusal, up to 12 h
+    assert worker._interval("NASDAQ") == 2 * H           # the other venue keeps its clock
+    monkeypatch.setattr(worker, "research_blocker", lambda *a: None)
+    assert "6 cycles without an idea" in worker._next_research_at("CRYPTO", clock.now())[0]
+    settings.operator_update("schedule", {"crypto_research_hours": 48})
+    assert worker._interval("CRYPTO") == 48 * H          # never sooner than the operator asked
+    settings.operator_update("schedule", {"crypto_research_hours": 2})
+    clock.advance(60)
+    _experiment()
+    assert no_idea_streak("CRYPTO") == 0 and worker._interval("CRYPTO") == 2 * H

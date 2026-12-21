@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 import traceback
 
 from .. import clock, db, settings
 from ..config import load_config
 from ..research import gates as G
+from ..research.dsl import FUNCS
 from ..research.experiment import ExperimentError, run_experiment, validate_research_spec
 from ..research.observe import observe
 from ..research.sandbox import python_strategies_allowed
@@ -176,6 +178,23 @@ def validate_trade_economics(prop: dict, spec: dict, venue: str, round_trip_bps:
                             "Propose a different mechanism or answer no_idea; a new window is not a new mechanism.")
 
 
+def no_idea_streak(venue: str) -> int:
+    """Cycles since the venue's last experiment in which the analyst declined to propose one."""
+    return db.q1("SELECT COUNT(*) n FROM decisions WHERE kind='no_trade' AND json_extract(details, '$.venue')=? "
+                 "AND ts > COALESCE((SELECT MAX(created_at) FROM experiments WHERE venue=?), 0)", (venue, venue))["n"]
+
+
+def unused_signals(venue: str) -> list[str]:
+    """Rule-language signals that no experiment on this venue has used yet."""
+    used = set()
+    for r in db.q("SELECT spec FROM experiments WHERE venue=?", (venue,)):
+        spec = db.loads(r["spec"], {})
+        for k in ("entry", "exit", "rank_by"):
+            used.update(re.findall(r"[a-z]\w*", spec.get(k) or ""))
+    plumbing = {"abs", "log", "min", "max", "lag"}
+    return [f for f in ("volume", *FUNCS) if f not in used | plumbing]
+
+
 def record_unexpected_failure(venue: str, exc: BaseException) -> None:
     """A research cycle crashed (a bug, not a provider outage): make it visible in the journal
     and close out any experiment it left half-done, so nothing fails silently."""
@@ -245,6 +264,7 @@ def research_cycle(venue: str, analyst=None) -> dict:
                          else "Unblinded current statistics (operator disabled blinding)."),
         "bar_clock": bar_clock(venue),
         "research_memory": memory(venue),
+        "no_idea_streak": no_idea_streak(venue), "unused_signals": unused_signals(venue),
         "limits": {"max_param_combos": rs["max_param_combos"]},
         "python_strategies_allowed": python_strategies_allowed(),
         "now": clock.now(),
@@ -478,11 +498,13 @@ def probe_blocker(e: dict, operator: bool = False) -> str | None:
             return f"already ran as a {kind} ({existing['status']})"
     if settings.get("agent").get("emergency_stop"):
         return "emergency stop is active"
+    t = db.loads(e["test"], {}) or {}
+    if t.get("n_trades") == 0:
+        return "it made no trades in its sealed test, so there is nothing to follow up"
     if operator:
         return None
     if not p["enabled"]:
         return "probes are switched off"
-    t = db.loads(e["test"], {}) or {}
     if t.get("total_return") is None or t["total_return"] <= max(0., p["min_test_return"]):
         return f"sealed-test return {t.get('total_return') or 0:+.2%} is not above {max(0., p['min_test_return']):+.2%}"
     if (t.get("n_trades") or 0) < p["min_test_trades"]:
@@ -592,8 +614,10 @@ def start_probe(eid: int, origin: str = "operator") -> int | None:
     t = res["test"]
     who = "You asked" if origin == "operator" else "The desk chose"
     failed = ", ".join(gates.get("failed") or []) or "none"
+    # The analyst writes the rationale without knowing the test dates and sometimes guesses them.
+    start, end = (time.strftime("%Y-%m-%d", time.gmtime(res["windows"]["test"][k])) for k in ("start", "end"))
     dec = {"allocation_pct": p["allocation_pct"],
-           "thesis": f"PROBE (forward paper test, not a validated edge). {h['rationale']}",
+           "thesis": f"PROBE (forward paper test, not a validated edge). Sealed test dates: {start} to {end}. {h['rationale']}",
            "exit_plan": (f"Exit per the tested rules. Retired automatically after {p['lifetime_days']} days; the daily "
                          "review can retire it earlier."),
            "invalidation": {"max_live_drawdown_pct": default_drawdown_limit(t.get("max_drawdown")),

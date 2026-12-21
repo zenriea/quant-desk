@@ -23,6 +23,9 @@ def test_shadow_baselines_isolated_and_restart_safe(env):
     books = shadow.summary()["baselines"]
     assert len(books) == 3
     assert all(b["exposure"] > 0 and b["fees"] > 0 and b["bars"] == 4 for b in books)
+    for b in books:
+        assert b["curve"][0] == [b["started"], 0] and len(b["curve"]) == 5
+        assert b["curve"][-1] == [b["last"], round(b["total_return"], 6)]
     assert ledger.cash() == cash
     for table in ("orders", "fills", "experiments","positions"):
         assert not db.q1(f"SELECT 1 FROM {table}")
@@ -45,3 +48,12 @@ def test_shadow_matches_continuous_replay(env):
         b = backtest.run(*args,i,i+1,usable_after=960,checkpoint=state)
         state = db.loads(db.dumps(state))
         assert b.equity[-1] == r.equity[i]
+
+
+def test_curve_stays_bounded_and_keeps_both_ends(env):
+    from quantdesk.trading.shadow import CURVE_POINTS, _extend_curve
+    curve = [[0, 0.]]
+    for i in range(1, 1000):
+        curve = _extend_curve(curve, i, i / 1000)
+        assert curve[0] == [0, 0.] and curve[-1] == [i, i / 1000] and len(curve) <= CURVE_POINTS
+    assert curve == sorted(curve)

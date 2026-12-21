@@ -18,7 +18,7 @@ def _g(name, value, op, threshold, why):
 def _top5(t: dict, threshold) -> dict:
     """Sealed-test profit share of the 5 best trades. Pre-test concentration stays in the record."""
     chk = _g("top5_concentration", t.get("top5_concentration"), "<=", threshold,
-             "Top five winning trades divided by net closed profit. Losses can push this above 100%.")
+             "Top five winning trades divided by net closed profit. Above 100%, the other closed trades lost money overall.")
     if chk["value"] is None and not (t.get("total_return") or 0) > 0:
         chk.update({"pass": True, "why": "No positive sealed-test profit to concentrate, so this check does not apply."})
     return chk

@@ -337,3 +337,25 @@ def test_rejudge_promotes_active_probe_to_full_strategy(env):
     assert full["probe"] == 0 and full["status"] == "active"
     # A second re-judge once a regular strategy exists must refuse.
     assert rejudge_experiment(eid)["status"] == "exists"
+
+
+def test_zero_trade_experiment_is_not_a_probe_candidate(env):
+    from quantdesk import clock, db
+    from quantdesk.agent.research_loop import probe_blocker, ranked_candidates, start_probe
+    idle, traded = _experiment(ret=0.0, trades=0), _experiment(ret=-0.02, trades=40)
+    row = dict(db.q1("SELECT * FROM experiments WHERE id=?", (idle,)))
+    assert "no trades" in probe_blocker(row, operator=True)
+    assert start_probe(idle) is None
+    assert [c["id"] for c in ranked_candidates(clock.now() - 60) if c["operator_blocker"] is None] == [traded]
+
+
+def test_probe_thesis_states_the_real_test_dates(env):
+    import time
+    from quantdesk import db
+    from quantdesk.agent.research_loop import start_probe
+    eid = _experiment()
+    w = db.loads(db.q1("SELECT windows FROM experiments WHERE id=?", (eid,))["windows"])["test"]
+    sid = start_probe(eid)
+    thesis = db.q1("SELECT thesis FROM strategies WHERE id=?", (sid,))["thesis"]
+    start, end = (time.strftime("%Y-%m-%d", time.gmtime(w[k])) for k in ("start", "end"))
+    assert f"Sealed test dates: {start} to {end}." in thesis

@@ -372,9 +372,16 @@ def research_job(venue: str) -> str:
     return f"research:{venue}"
 
 
+NO_IDEA_MAX_WAIT = 12 * 3600
+
+
 def _interval(venue: str) -> float:
+    from .agent.research_loop import no_idea_streak
     sch = settings.get("schedule")
-    return sch["crypto_research_hours" if venue == "CRYPTO" else "nasdaq_research_hours"] * 3600
+    base = sch["crypto_research_hours" if venue == "CRYPTO" else "nasdaq_research_hours"] * 3600
+    # Asking again soon after "nothing worth testing" gets the same answer: double the wait each time.
+    doublings = min(max(no_idea_streak(venue) - 1, 0), 10)
+    return max(base, min(NO_IDEA_MAX_WAIT, base * 2 ** doublings))
 
 
 def _latest_bench_bar(venue: str) -> int:
@@ -456,7 +463,9 @@ def _next_research_at(venue: str, now: float) -> tuple[str, float]:
         except Exception:  # calendar out of range: show the clock-based time only
             nxt = at
         at = max(at, nxt)
-    return f"Research cycle ({venue})", at
+    from .agent.research_loop import no_idea_streak
+    n = no_idea_streak(venue)
+    return f"Research cycle ({venue}{f', slower after {n} cycles without an idea' if n > 1 else ''})", at
 
 
 def _next_bar_at(venue: str, now: float) -> float:

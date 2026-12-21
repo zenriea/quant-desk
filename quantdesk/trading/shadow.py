@@ -9,6 +9,7 @@ from . import sizing
 
 NAMES = ("Equal weight", "20-day trend", "Weekly momentum")
 CAPITAL = 100_000.
+CURVE_POINTS = 120
 
 
 def _register(venue, now, last):
@@ -84,6 +85,12 @@ def _adjust_basis(panel, start, state):
             state["benchmark_start"] /= ratio
 
 
+def _extend_curve(curve, ts, value):
+    """Append a point. When full, drop every other inner one, so the whole period stays in view."""
+    curve = [*curve, [ts, value]]
+    return curve if len(curve) <= CURVE_POINTS else [curve[0], *curve[2:-1:2], curve[-1]]
+
+
 def update(venue):
     now = clock.now()
     last = freshness.expected_last_bar(venue, now)
@@ -132,6 +139,7 @@ def update(venue):
                      completed=stats["completed"]+len(r.trades), bars=stats["bars"]+len(r.ts),
                      drawdown=min(stats["drawdown"], float(np.min(r.equity/peaks-1))),
                      exposure=(stats["exposure"]*stats["bars"]+r.exposure*len(r.ts))/(stats["bars"]+len(r.ts)))
+        stats["curve"] = _extend_curve(stats.get("curve") or [[stats["started"], 0]], int(ts[-1]), round(stats["total_return"], 6))
         db.ex("UPDATE shadow_books SET last=?,state=?,summary=? WHERE venue=? AND name=? AND last=?",
               (int(ts[-1]),db.dumps(state),db.dumps(stats),venue,row["name"],row["last"]))
 
@@ -145,4 +153,9 @@ def summary():
         LEFT JOIN forward_samples f ON f.strategy_id=s.id AND f.ts=(
           SELECT max(ts) FROM forward_samples WHERE strategy_id=s.id)
         ORDER BY b.started_at DESC LIMIT 50""")]
+    for s in sleeves:
+        step = max(900, int(((s["ts"] or 0) - s["started_at"]) / CURVE_POINTS) + 1)
+        s["curve"] = [[s["started_at"], 0]] + [[r["t"], r["unit_return"]] for r in db.q(
+            "SELECT max(ts) t, unit_return FROM forward_samples WHERE strategy_id=? AND unit_return IS NOT NULL "
+            "GROUP BY CAST(ts/? AS INTEGER) ORDER BY t", (s["id"], step))]
     return dict(baselines=baselines, sleeves=sleeves)

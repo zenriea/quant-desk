@@ -132,3 +132,18 @@ Each regression below failed before its fix. The synthetic Linux suite ran after
 | d53d545 | Slow replays could undo retirement or exceed available room. Recheck room and waiting status under the writer lock and start forward tracking in the same transaction. Replay stays outside the transaction. |
 
 An isolated synthetic Linux worker with the exchange calendar loaded ran a two-parameter crypto experiment on 20 symbols plus a benchmark, 105,120 bars each. Peak process RSS fell from 412.5 to 339.5 MiB. Both runs returned 2,625 test trades and the same rounded net return. The API, concurrent signals, backups and container overhead are excluded. This is not a Railway capacity guarantee.
+
+## Top-five concentration gate kept at 1.0 (2026-12-21)
+
+It was the only failed gate for live experiments 8 (value 3.93, 335 closed trades averaging 0.02%) and 10 (3.12, 50 trades). A value above 1 means the closed trades outside the best five lost money in total, so the threshold is a real line, not a tuning choice.
+
+Simulation, 20,000 runs per row, right-skewed trades with about 40% winners. The edge is in standard errors of the mean trade:
+
+| Edge | Passes, 50 trades | Passes, 335 trades |
+| --- | --- | --- |
+| 0 | 3% | 10% |
+| 1 | 21% | 42% |
+| 2 | 67% | 82% |
+| 3 | 96% | 98% |
+
+It rejects most strategies without an edge and keeps those with a clear one. It does reject some modest real edges. Probes are the route for those ideas, since they need only a positive return. The threshold is unchanged. Known limit: it reads closed trades only, so profit still open at the end of the test does not count.

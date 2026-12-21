@@ -215,3 +215,20 @@ def test_hypothesis_prompt_explains_single_value_robustness_parameters():
     prompt = hypothesis_prompt({})
     assert "neighbor_positive_frac" in prompt
     assert "single" in prompt and "unused" in prompt
+
+
+def test_analyst_sees_declined_cycles_and_unused_signals(env):
+    from quantdesk.agent import research_loop
+    _seed()
+    for n in range(2):
+        client, analyst = _client([_no_idea()])
+        assert research_loop.research_cycle("NASDAQ", analyst=analyst)["status"] == "no_idea"
+        prompt = str(client.calls[0])
+        assert f'"no_idea_streak": {n}' in prompt.replace("\\", "")
+    assert "volume" in research_loop.unused_signals("NASDAQ")
+    from test_probes import _experiment
+    from quantdesk import db
+    eid = _experiment(venue="NASDAQ")
+    db.ex("UPDATE experiments SET spec=? WHERE id=?", (db.dumps({"entry": "volume > sma(volume, n)", "rank_by": "0 - rvol(20)"}), eid))
+    left = research_loop.unused_signals("NASDAQ")
+    assert not {"volume", "sma", "rvol"} & set(left) and "atr" in left
