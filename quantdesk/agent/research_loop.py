@@ -773,13 +773,30 @@ def record_debate(eid: int, prop: dict, spec: dict, res: dict, report: dict, pro
         return None
     row = db.q1("SELECT gates FROM experiments WHERE id=?", (eid,))
     gates = (db.loads(row["gates"], {}) if row else None) or {}
-    ctx = {"experiment_id": eid, "starting_as": "probe" if probe else "strategy",
-           "hypothesis": {k: prop.get(k) for k in ("title", "rationale", "prediction", "falsification")},
-           "rules": describe_rules(spec, res["chosen_params"]), "universe": spec["universe"],
-           **{k: res.get(k) for k in ("train", "validation", "test")},
-           "stress_tests": {k: v for k, v in (res.get("challenge") or {}).items() if k != "neighbors"},
-           "gates_missed": gates.get("failed") or [], "leakage_notes": (res.get("leakage") or {}).get("notes"),
-           "replay_at_starting_size": report.get("metrics")}
+    # A few figures under names that say what they are: from the raw records the model swapped QQQ with the stock
+    # basket and called pre-test periods test periods (experiment 12, 2026-12-22).
+    t, ch = res.get("test") or {}, res.get("challenge") or {}
+
+    def pct(source, key="total_return"):
+        v = (source or {}).get(key)
+        return None if v is None else round(v * 100, 2)
+    ctx = {"starting_as": "probe" if probe else "strategy", "idea": prop.get("title"), "why_it_might_work": prop.get("rationale"),
+           "rules": describe_rules(spec, res["chosen_params"]), "symbols": spec["universe"],
+           "sealed_test": {
+               "return_pct": pct(t), f"{t.get('benchmark_symbol') or 'benchmark'}_return_pct": pct(t.get("benchmark_venue")),
+               "return_pct_of_just_holding_the_same_symbols": pct(t.get("benchmark_universe")),
+               "average_share_of_money_invested_pct": pct(t, "exposure"), "worst_fall_pct": pct(t, "max_drawdown"),
+               "closed_trades": t.get("n_trades"), "winning_trades_pct": pct(t, "win_rate"),
+               "average_closed_trade_pct": pct(t, "avg_trade_return"), "positions_still_open_at_the_end": t.get("open_positions_at_end"),
+               "five_best_trades_as_pct_of_profit_from_closed_trades": pct(t, "top5_concentration"),
+               "return_pct_if_costs_doubled": pct(ch.get("test_cost_x2")),
+               "return_pct_if_every_trade_came_one_bar_later": pct(ch.get("test_delay_1bar")),
+               "confidence_it_is_not_luck_pct": pct(t, "deflated_psr")},
+           "before_the_test": {"return_pct_on_the_data_it_was_fitted_to": pct(res.get("train")),
+                               "return_pct_on_the_check_after_that": pct(res.get("validation")),
+                               "return_pct_by_period": [pct(p) for p in ch.get("subperiods") or []]},
+           "return_pct_of_the_test_at_starting_size": pct(report.get("metrics")),
+           "gates_missed": gates.get("failed") or [], "known_weaknesses_of_the_test": (res.get("leakage") or {}).get("notes")}
     try:
         cases = {side: analyst.argue(side, ctx) for side in ("for", "against")}
     except (BudgetExceeded, LLMError) as e:

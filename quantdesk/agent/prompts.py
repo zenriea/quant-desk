@@ -260,8 +260,11 @@ def case_prompt(side: str, ctx: dict) -> str:
     return (
         f"TASK: A paper {ctx['starting_as']} is about to start from the experiment below. Write the strongest honest case "
         f"{side.upper()} it, for the operator to read. Someone else writes the opposite case, so argue only your side. Use "
-        "only the records and quote the numbers that matter most. This text changes no gate, limit or size, so recommend "
-        "no allocation. 40-90 words of plain language, no heading.\n\n"
+        "only the records, mention no other experiment, and name each number for what the records say it is. If the test "
+        "return is behind the benchmark, do not hide it. The reader is not a trader: write two or three short sentences, at "
+        "most 60 words and three numbers, in everyday words. Do not use field or gate names or the terms Sharpe, PSR, "
+        "drawdown, concentration, validation or subperiod; say what they mean. This text changes no gate, limit or size, "
+        "so recommend no allocation. No heading.\n\n"
         f"RECORDS (JSON):\n{json.dumps(ctx, default=str)}")
 
 
