@@ -546,6 +546,19 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); 
 .card-note { font-size: 12px; }
 .nav-count.on { color: var(--live); background: var(--live-soft); }
 .pipeline-card { overflow: hidden; }
+.pipeline-card .record-details { margin-top: 8px; overflow-wrap: anywhere; }
+.pipeline-card summary { min-height: 44px; padding-block: 11px; }
+.pipeline-card summary:hover { color: var(--accent-2); }
+.pipeline-card .record-details p { margin: 8px 0; }
+.admission-markets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 16px 28px; }
+.admission-markets h3 { margin: 6px 0 0; font-size: 14px; }
+.admission-markets p { color: var(--text-secondary); }
+.admission-markets table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.admission-markets :is(th, td) { text-align: right; padding: 6px 4px; border-bottom: 1px solid var(--border); }
+.admission-markets th:first-child { text-align: left; padding-left: 0; }
+.admission-markets thead { color: var(--text-secondary); }
+.admission-markets tbody th { font-weight: 500; }
+.admission-markets tbody tr:hover { background: var(--surface-2); }
 .verdict { --v: var(--accent); display: flex; gap: 12px; align-items: flex-start; padding: 13px 16px; border-radius: 6px;
   background: color-mix(in srgb, var(--v) 10%, transparent); border: 1px solid color-mix(in srgb, var(--v) 28%, transparent); }
 .verdict p { margin: 0; font-size: 14px; font-weight: 550; line-height: 1.55; color: var(--text-primary); }
