@@ -63,6 +63,11 @@ class LLMAnalyst:
     def review(self, ctx: dict) -> tuple[dict, int]:
         return self.llm.call("review", prompts.SYSTEM, prompts.review_prompt(ctx), prompts.REVIEW_SCHEMA, max_tokens=8000)
 
+    def argue(self, side: str, ctx: dict) -> str:
+        """The case 'for' or 'against' starting something, from its own call that never sees the other side."""
+        return self.llm.call(f"case_{side}", prompts.SYSTEM, prompts.case_prompt(side, ctx), prompts.CASE_SCHEMA,
+                             max_tokens=6000)[0]["case"]
+
     def answer(self, question: str, records: dict, progress=None) -> tuple[dict, int]:
         if progress is None or not hasattr(self.llm, "notify"):
             return self.llm.call("question", prompts.SYSTEM, prompts.answer_prompt(question, records),

@@ -563,6 +563,8 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); 
 .forward-tbl :is(th, td) { padding: 8px 10px; vertical-align: middle; white-space: nowrap; }
 .forward-tbl tbody th { font-size: 13.5px; font-weight: 550; color: var(--text-primary); text-transform: none; letter-spacing: 0; border-bottom: 1px solid var(--border); white-space: normal; min-width: 130px; }
 .forward-tbl tbody tr:last-child th { border-bottom: 0; }
+@media (min-width: 641px) { #pipeline-league tbody th { min-width: 260px; } }
+@media (max-width: 640px) { #pipeline-league :is(th, td):nth-child(2) { display: none; } }  /* keep the ranking column on screen */
 .forward-tbl :is(th, td):first-child { padding-left: 0; }
 .spark { display: block; width: 110px; height: 28px; fill: none; stroke: var(--text-secondary); stroke-width: 1.5; }
 .spark path { vector-effect: non-scaling-stroke; }

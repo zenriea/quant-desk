@@ -135,6 +135,9 @@ REVIEW_SCHEMA = {
     },
 }
 
+CASE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["case"],
+               "properties": {"case": {"type": "string"}}}
+
 ANSWER_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["answer", "citations", "unknowns"],
     "properties": {"answer": {"type": "string"}, "citations": {"type": "array", "items": {"type": "string"}},
@@ -250,6 +253,16 @@ def review_prompt(ctx: dict) -> str:
         "'journal' whether the original thesis still holds and why. Small samples are noisy: say so rather "
         "than over-reacting, but respect the invalidation conditions.\n\n"
         f"CONTEXT (JSON):\n{json.dumps(ctx, default=str)}")
+
+
+def case_prompt(side: str, ctx: dict) -> str:
+    import json
+    return (
+        f"TASK: A paper {ctx['starting_as']} is about to start from the experiment below. Write the strongest honest case "
+        f"{side.upper()} it, for the operator to read. Someone else writes the opposite case, so argue only your side. Use "
+        "only the records and quote the numbers that matter most. This text changes no gate, limit or size, so recommend "
+        "no allocation. 40-90 words of plain language, no heading.\n\n"
+        f"RECORDS (JSON):\n{json.dumps(ctx, default=str)}")
 
 
 def answer_prompt(question: str, records: dict) -> str:

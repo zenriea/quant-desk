@@ -143,8 +143,10 @@ def test_forward_results_table_charts_controls_and_probes(pipeline_page):
               (sid, now - 36000 + i * 900, 3000 - i, 3000, -i, -i / 3000))
     page.goto("http://desk.test/#pipeline", wait_until="networkidle")
     page.locator("summary").filter(has_text="Forward paper results").click()
-    controls = page.get_by_role("table", name="Simple $100,000 controls")
-    row = controls.get_by_role("row", name="Equal weight")
+    page.locator("summary").filter(has_text="Rival league").click()
+    league = page.get_by_role("table", name="Rival league")
+    pw.expect(league.locator("tbody tr")).to_have_count(3)  # the desk and both rivals
+    row = league.get_by_role("row", name="Equal weight")
     pw.expect(row.get_by_role("cell")).to_have_text(["", "+2.10%", "−0.40 pp", "−1.50%", "54%", "$32", "6"])
     pw.expect(row.get_by_role("img", name="NASDAQ Equal weight: return since the start")).to_be_visible()
     probe = page.get_by_role("table", name="Strategies and probes").locator("tbody tr")
@@ -154,4 +156,4 @@ def test_forward_results_table_charts_controls_and_probes(pipeline_page):
         page.set_viewport_size({"width": width, "height": 960})
         assert page.evaluate("document.documentElement.scrollWidth") == width
         if os.getenv("QD_SHOT"):
-            page.locator("#pipeline-forward").screenshot(path=f"{os.environ['QD_SHOT']}/forward-{width}.png")
+            page.locator("#pipeline-body").screenshot(path=f"{os.environ['QD_SHOT']}/forward-{width}.png")

@@ -1,4 +1,4 @@
-"""Prospective controls. No OMS, account, analyst or experiment writes."""
+"""Rule-based rivals and controls, each with its own simulated account. No OMS, account, analyst or experiment writes."""
 import numpy as np
 
 from .. import clock, db, settings
@@ -7,7 +7,8 @@ from ..research import backtest, strategy
 from ..research.experiment import EXECUTION_TIMING
 from . import sizing
 
-NAMES = ("Equal weight", "20-day trend", "Weekly momentum")
+NAMES = ("Equal weight", "20-day trend", "Weekly momentum", "Dip buyer", "Breakout chaser", "Low volatility")
+WEEKLY = ("Weekly momentum", "Low volatility")  # hold the top five by score, picked once a week
 CAPITAL = 100_000.
 CURVE_POINTS = 120
 
@@ -19,7 +20,8 @@ def _register(venue, now, last):
     row = db.q1("SELECT membership FROM universe_history WHERE venue=? ORDER BY id DESC LIMIT 1", (venue,))
     if not row or row["membership"] != membership:
         db.ex("INSERT INTO universe_history(venue,observed_at,membership) VALUES(?,?,?)", (venue, now, membership))
-    if not symbols or db.q1("SELECT 1 FROM shadow_books WHERE venue=?", (venue,)):
+    books = db.q("SELECT name, frozen FROM shadow_books WHERE venue=?", (venue,))
+    if not symbols or {r["name"] for r in books} >= set(NAMES):
         return
     policy = sizing.policy(venue, CAPITAL)
     # Each control owns the entire isolated account, with no other sleeves.
@@ -27,6 +29,9 @@ def _register(venue, now, last):
     frozen = dict(symbols=symbols, speculative=speculative, costs=settings.get("costs")[venue],
                   execution=settings.get("execution"), timing=EXECUTION_TIMING, policy=policy,
                   participation=settings.get("risk")["max_participation"], benchmark=settings.get("benchmarks")[venue])
+    if books:  # a style added later plays by the terms its rivals on this venue were frozen with
+        frozen = db.loads(books[0]["frozen"])
+        symbols = frozen["symbols"]
     with db.tx():
         for name in NAMES:
             stats = dict(venue=venue, name=name, started=now, bars=0, symbols=symbols, equity=CAPITAL, peak=CAPITAL,
@@ -44,23 +49,30 @@ def _signals(name, venue, panel, start, traded, state):
         entry[:] = False
         days = panel["ts"] // 86400  # US regular sessions do not straddle UTC midnight
         ends = np.flatnonzero(np.diff(days))
-        if name == NAMES[2]:
+        if name not in ("20-day trend", *WEEKLY):
+            spec["sizing"] = {"weight": 1 / min(5, len(traded))}  # few signals at a time, so bigger positions
+        if name in WEEKLY:
             spec.update(rank_by="momentum", top_k=5, sizing={"weight": 1 / min(5, len(traded))})
             score = np.full_like(close, np.nan)
         for t in range(start, len(close)):
             prior = ends[ends < t][-20:]
             if len(prior) < 20:
                 continue
-            if name == NAMES[1]:
-                avg = close[prior].mean(axis=0)
+            avg = close[prior].mean(axis=0)
+            if name == "20-day trend":
                 entry[t], exit_[t] = close[t] > avg, close[t] <= avg
+            elif name == "Dip buyer":
+                entry[t], exit_[t] = close[t] < avg - 2 * close[prior].std(axis=0), close[t] >= avg
+            elif name == "Breakout chaser":
+                entry[t], exit_[t] = close[t] > close[prior].max(axis=0), close[t] < close[prior[-10:]].min(axis=0)
             else:
                 week = int((days[t] + 3) // 7)
                 if week == state.get("week"):
                     continue
-                returns = close[t] / close[prior[0]] - 1
-                if np.isfinite(returns[:len(traded)]).all():
-                    entry[t], score[t], state["week"] = valid[t], returns, week
+                rank = (close[t] / close[prior[0]] - 1 if name == "Weekly momentum" else
+                        -np.diff(np.log(close[prior]), axis=0).std(axis=0))
+                if np.isfinite(rank[:len(traded)]).all():
+                    entry[t], score[t], state["week"] = valid[t], rank, week
     return spec, strategy.Signals(entry, exit_, score, np.zeros_like(close))
 
 

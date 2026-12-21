@@ -1,3 +1,5 @@
+import numpy as np
+
 from conftest import put_bars
 from quantdesk import clock, db, settings
 from quantdesk.trading import ledger
@@ -12,7 +14,7 @@ def test_shadow_baselines_isolated_and_restart_safe(env):
         put_bars(s, [100.+i*.01 for i in range(2100)], start=now-2100*900)
     cash = ledger.cash()
     shadow.update("CRYPTO")
-    assert db.q1("SELECT count(*) n FROM shadow_books")["n"] == 3
+    assert db.q1("SELECT count(*) n FROM shadow_books")["n"] == len(shadow.NAMES)
     for i in range(4):
         for s in ("BTC-USD","ETH-USD"):
             put_bars(s, [121.+i], start=now+i*900)
@@ -21,7 +23,9 @@ def test_shadow_baselines_isolated_and_restart_safe(env):
         db.close_thread_connection()
         shadow.update("CRYPTO")
     books = shadow.summary()["baselines"]
-    assert len(books) == 3
+    assert len(books) == len(shadow.NAMES)
+    assert {b["name"] for b in books if not b["exposure"]} == {"Dip buyer"}  # prices only rise here
+    books = [b for b in books if b["exposure"]]
     assert all(b["exposure"] > 0 and b["fees"] > 0 and b["bars"] == 4 for b in books)
     for b in books:
         assert b["curve"][0] == [b["started"], 0] and len(b["curve"]) == 5
@@ -34,6 +38,45 @@ def test_shadow_baselines_isolated_and_restart_safe(env):
     shadow.update("CRYPTO")
     assert db.q1("SELECT count(*) n FROM universe_history")["n"] == 2
     assert all(len(b["symbols"]) == 2 for b in shadow.summary()["baselines"])
+
+
+def test_new_rivals_join_running_books_on_the_same_terms(env, monkeypatch):
+    from quantdesk.trading import shadow
+    settings.operator_update("universe", {"CRYPTO": ["BTC-USD", "ETH-USD"]})
+    now = int(clock.now() // 900) * 900
+    clock.set_fixed(now)
+    for s in ("BTC-USD", "ETH-USD"):
+        put_bars(s, [100.] * 2100, start=now - 2100 * 900)
+    names = shadow.NAMES
+    monkeypatch.setattr(shadow, "NAMES", names[:3])
+    shadow.update("CRYPTO")
+    old = [dict(r) for r in db.q("SELECT * FROM shadow_books ORDER BY name")]
+    monkeypatch.setattr(shadow, "NAMES", names)
+    settings.operator_update("universe", {"CRYPTO": ["BTC-USD"]})
+    clock.advance(1)
+    shadow.update("CRYPTO")
+    rows = [dict(r) for r in db.q("SELECT * FROM shadow_books ORDER BY name")]
+    assert [r for r in rows if r["name"] in names[:3]] == old          # running books are untouched
+    assert len(rows) == len(names) and len({r["frozen"] for r in rows}) == 1
+    assert all(db.loads(r["summary"])["symbols"] == ["BTC-USD", "ETH-USD"] for r in rows)
+
+
+def test_each_rival_style_buys_and_sells_what_it_says(env):
+    from quantdesk.trading import shadow
+    rng = np.random.default_rng(1)
+    days = 24
+    base = 100 + np.cumsum(rng.normal(0, .1, days))
+    closes = np.column_stack([base, base, base, 100 + np.cumsum(rng.normal(0, 3, days))])
+    closes[-2:, 0] = [80, 105]    # falls hard, then recovers
+    closes[-2:, 1] = [120, 90]    # breaks out, then falls through its 10-day low
+    ts = np.arange(days) * 86400 + 86400 * 4 + 900
+    panel = {"ts": ts, "close": closes, "symbols": list("ABCD")}
+    dip, chaser, calm = (shadow._signals(n, "CRYPTO", panel, days - 2, list("ABCD"), {})[1]
+                         for n in ("Dip buyer", "Breakout chaser", "Low volatility"))
+    assert dip.entry[-2].tolist()[:3] == [True, False, False] and dip.exit[-1, 0]
+    assert chaser.entry[-2].tolist()[:3] == [False, True, False] and chaser.exit[-1, 1]
+    row = calm.score[-2]
+    assert np.argmin(row) == 3                                          # the wildest one ranks last
 
 
 def test_shadow_matches_continuous_replay(env):

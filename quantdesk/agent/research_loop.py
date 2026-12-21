@@ -765,6 +765,34 @@ def _save_beliefs(beliefs: list, venue: str, author: str, call_id) -> None:
         db.ex("UPDATE beliefs SET status='superseded' WHERE id=?", (r["id"],))
 
 
+def record_debate(eid: int, prop: dict, spec: dict, res: dict, report: dict, probe: bool) -> int | None:
+    """Write down a short case for and against, just before trading starts. It is for the reader: no gate, size or
+    review reads it, and a failed call only means there is no debate."""
+    analyst = get_analyst()
+    if analyst.author != "llm":
+        return None
+    row = db.q1("SELECT gates FROM experiments WHERE id=?", (eid,))
+    gates = (db.loads(row["gates"], {}) if row else None) or {}
+    ctx = {"experiment_id": eid, "starting_as": "probe" if probe else "strategy",
+           "hypothesis": {k: prop.get(k) for k in ("title", "rationale", "prediction", "falsification")},
+           "rules": describe_rules(spec, res["chosen_params"]), "universe": spec["universe"],
+           **{k: res.get(k) for k in ("train", "validation", "test")},
+           "stress_tests": {k: v for k, v in (res.get("challenge") or {}).items() if k != "neighbors"},
+           "gates_missed": gates.get("failed") or [], "leakage_notes": (res.get("leakage") or {}).get("notes"),
+           "replay_at_starting_size": report.get("metrics")}
+    try:
+        cases = {side: analyst.argue(side, ctx) for side in ("for", "against")}
+    except (BudgetExceeded, LLMError) as e:
+        log.warning("no debate for experiment %s: %s", eid, e)
+        return None
+    body = f"For: {cases['for']}\n\nAgainst: {cases['against']}"
+    did = db.ex("INSERT INTO decisions(ts, kind, subject_type, subject_id, rationale, details, author, llm_call_id) "
+                "VALUES(?,?,?,?,?,?,?,?)", (clock.now(), "debate", "experiment", eid, body, db.dumps(cases), "llm", None))
+    journal.write("research", f"For and against: {prop.get('title') or spec['name']}",
+                  body + "\n\nThe gates and limits decide, not this debate.", refs={"experiment_id": eid}, author="llm")
+    return did
+
+
 def create_strategy(hid, eid, prop, spec, res, dec, author, call_id, probe: bool = False) -> int | None:
     lim = settings.get("risk")
     rs = settings.get("research")
@@ -804,6 +832,7 @@ def create_strategy(hid, eid, prop, spec, res, dec, author, call_id, probe: bool
         limit_note = (f"\nThe analyst's drawdown limit ({raw!r}) is not a usable fraction, so the rules engine's "
                       f"default applies: {inval['max_live_drawdown_pct']:.1%} (1.5x the sealed test's max drawdown, "
                       "within 5-25%).")
+    debate = record_debate(eid, prop, fixed, res, report, probe)
     # Replay can take seconds. Commit only the exact size tested, and
     # serialize the room check with activation on the market thread.
     with db.tx():
@@ -818,6 +847,7 @@ def create_strategy(hid, eid, prop, spec, res, dec, author, call_id, probe: bool
                     (hid, eid, spec["name"], v, spec["venue"], db.dumps(fixed), spec_hash(fixed),
                      "active" if start_alloc > 0 else "incubating", approved, start_alloc, dec.get("thesis") or prop["rationale"],
                      dec.get("exit_plan") or "", db.dumps(expectations), db.dumps(inval), now, now, int(probe)))
+        db.ex("UPDATE decisions SET details=json_set(details, '$.strategy_id', ?) WHERE id=?", (sid, debate))
         from ..marketdata import freshness
         db.ex("UPDATE strategies SET last_signal_bar=? WHERE id=?", (freshness.expected_last_bar(spec["venue"], now), sid))
         from ..trading import forward

@@ -133,6 +133,12 @@ Each regression below failed before its fix. The synthetic Linux suite ran after
 
 An isolated synthetic Linux worker with the exchange calendar loaded ran a two-parameter crypto experiment on 20 symbols plus a benchmark, 105,120 bars each. Peak process RSS fell from 412.5 to 339.5 MiB. Both runs returned 2,625 test trades and the same rounded net return. The API, concurrent signals, backups and container overhead are excluded. This is not a Railway capacity guarantee.
 
+## Bull vs. bear and the rival league (2026-12-22)
+
+Before a strategy or probe starts, two separate AI calls write a short case for it and a short case against it. They run after every gate, allocation and feasibility check has passed, and no gate, sizing, research or review step reads them: the text is for the reader and cannot start, stop or resize anything. (The analyst may see the journal entry when the operator asks it a question.) If a call fails or the budget is used up, the strategy starts without a debate. Two calls, so that neither side sees or softens the other.
+
+Rivals are rule-based because they cost no AI budget and `trading/shadow.py` already ran isolated $100,000 books. Three styles joined the first three: dip buyer, breakout chaser and low volatility. Their rules were written down before any forward result and are not tuned. A style added to running books copies their frozen terms and starts on its own day, and the running books are not reset. The league therefore ranks by return minus each book's own benchmark over its own life, not by raw return. Rivals are not candidates: they never feed the analyst, the gates or the trial count.
+
 ## Top-five concentration gate kept at 1.0 (2026-12-21)
 
 It was the only failed gate for live experiments 8 (value 3.93, 335 closed trades averaging 0.02%) and 10 (3.12, 50 trades). A value above 1 means the closed trades outside the best five lost money in total, so the threshold is a real line, not a tuning choice.
