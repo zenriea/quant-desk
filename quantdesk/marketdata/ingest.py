@@ -23,6 +23,7 @@ BACKFILL_DAYS = {"CRYPTO": 3 * 365, "NASDAQ": 4 * 365}
 EXTEND_TOLERANCE = 7 * 86400  # history starting within a week of the target counts as complete
 OVERLAP_SECONDS = {"CRYPTO": 3 * 3600, "NASDAQ": 4 * 86400}  # re-fetch recent stored bars to detect re-adjustment
 BACKFILL_BUDGET_SEC = 120  # first downloads per call; the rest resume next tick so quotes/fills keep flowing
+REFRESH_BUDGET_SEC = 6  # re-adjusted history per call, shared by all symbols; a stock's 4 years take 65-90 pages
 EXTEND_BUDGET_SEC = 30  # history extension per call; it resumes from the oldest stored bar next tick
 EXTEND_CHUNK_DAYS = 30  # one extension request span (~10 Coinbase pages of 15-minute bars)
 ADJUST_TOLERANCE = 0.003  # >0.3% change in an already-stored close = provider re-adjusted history
@@ -130,6 +131,7 @@ def ingest_bars(venue: str, symbols: list[str]) -> list[dict]:
     if _blocked(f"bars:{venue}"):
         return events
     began = time.monotonic()
+    refresh_stop = None
     for batch in batches:
         if batch[0] in new and time.monotonic() - began > (6 if paged else BACKFILL_BUDGET_SEC):
             continue
@@ -152,10 +154,13 @@ def ingest_bars(venue: str, symbols: list[str]) -> list[dict]:
                 staging = db.loads(db.get_meta(f"refresh:{s}:{tf}"))
                 adj = staging["ratio"] if staging else _detect_readjustment(s, tf, fresh)
                 if adj is not None:
-                    adjusted = _handle_readjustment(provider, venue, s, tf, adj, now)
-                    events += adjusted
-                    if any(not e["ok"] for e in adjusted):
-                        store.set_status(f"bars:{s}", False, adjusted[0]["error"])
+                    refresh_stop = refresh_stop or time.monotonic() + REFRESH_BUDGET_SEC
+                    adjusted = _handle_readjustment(provider, venue, s, tf, adj, now, refresh_stop)
+                    failed = any(not e["ok"] for e in adjusted)
+                    changed = failed and store.set_status(f"bars:{s}", False, adjusted[0]["error"])
+                    # A refresh still in progress is a data status, reported once; finished adjustments carry a kind.
+                    events += [e for e in adjusted if changed or e.get("kind")]
+                    if failed:
                         continue
                 else:
                     store.upsert_bars(s, tf, [b for b in fresh if b.ts >= fetch_from[s]])
@@ -296,11 +301,11 @@ def _detect_readjustment(symbol: str, tf: str, fresh: list) -> float | None:
     return r if abs(r - 1) > ADJUST_TOLERANCE else None
 
 
-def _handle_readjustment(provider, venue, symbol, tf, ratio, now) -> list[dict]:
+def _handle_readjustment(provider, venue, symbol, tf, ratio, now, stop=0.) -> list[dict]:
     """The provider changed already-stored history: replace it wholesale, and if the ratio
     is a stock split, adjust live positions so share counts match the new price basis."""
     if hasattr(provider, "history_page"):
-        return _refresh_page(provider, venue, symbol, tf, ratio, now)
+        return _refresh_page(provider, venue, symbol, tf, ratio, now, stop)
     try:
         full = provider.fetch_bars([symbol], tf, int(now - BACKFILL_DAYS[venue] * 86400), int(now)).get(symbol, [])
     except DataError as e:
@@ -317,7 +322,8 @@ def _handle_readjustment(provider, venue, symbol, tf, ratio, now) -> list[dict]:
         return [corporate.on_history_readjusted(symbol, venue, ratio, len(full))]
 
 
-def _refresh_page(provider, venue, symbol, tf, ratio, now):
+def _refresh_page(provider, venue, symbol, tf, ratio, now, stop=0.):
+    """Stage replacement pages until ``stop`` (always at least one), then swap the whole history in at once."""
     from ..trading import corporate
     key = f"refresh:{symbol}:{tf}"
     stage = tf + "-refresh"
@@ -326,16 +332,23 @@ def _refresh_page(provider, venue, symbol, tf, ratio, now):
         work = dict(start=int(now - BACKFILL_DAYS[venue]*86400),
                     end=int(now)-(960 if venue=="NASDAQ" else 0), ratio=ratio, token=None)
         db.set_meta(key,db.dumps(work))
-    bars, token = provider.history_page(symbol, tf, work["start"], work["end"], work["token"])
-    if token and token == work["token"]:
-        raise DataError("Repeated adjustment token")
-    bars = _usable(venue, bars, work["end"] + (960 if venue=="NASDAQ" else 0))
-    with db.tx():
-        store.upsert_bars(symbol, stage, bars)
-        if token:
+    while True:
+        bars, token = provider.history_page(symbol, tf, work["start"], work["end"], work["token"])
+        if token and token == work["token"]:
+            raise DataError("Repeated adjustment token")
+        bars = _usable(venue, bars, work["end"] + (960 if venue=="NASDAQ" else 0))
+        if not token:
+            break
+        with db.tx():
+            store.upsert_bars(symbol, stage, bars)
             work["token"] = token
             db.set_meta(key, db.dumps(work))
+        if venue == "NASDAQ":
+            time.sleep(.35)  # free plan: 200 requests/minute
+        if time.monotonic() >= stop:
             return [dict(key=f"bars:{symbol}", symbol=symbol, ok=False, error="Refreshing adjusted history")]
+    with db.tx():
+        store.upsert_bars(symbol, stage, bars)
         n = db.q1("SELECT COUNT(*) n FROM bars WHERE symbol=? AND timeframe=?", (symbol,stage))["n"]
         if not n:
             raise DataError("No adjusted history available")

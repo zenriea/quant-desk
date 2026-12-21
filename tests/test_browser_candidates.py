@@ -96,3 +96,29 @@ def test_pipeline_candidate_columns_align_with_different_gate_counts(pipeline_pa
         assert len(set(results)) == len(set(gates)) == len(set(map(tuple, buttons))) == 1
         assert results[0] < gates[0]
         assert page.evaluate("document.documentElement.scrollWidth") == width
+
+
+def test_equity_chart_survives_updates_while_hidden(pipeline_page):
+    from quantdesk import clock, db
+
+    page, pw = pipeline_page
+    now = int(clock.now())
+    for i in range(200):
+        db.ex("INSERT INTO equity_snapshots(ts,equity,cash,gross,crypto_gross,benchmark_equity,crypto_benchmark_equity,peak_equity) "
+              "VALUES(?,?,?,0,0,?,?,?)", (now - (200 - i) * 600, 100000 + i, 100000 + i, 100000 + 3 * i, 100000 - 5 * i, 100000 + i))
+    page.clock.install()
+    page.goto("http://desk.test/", wait_until="networkidle")
+    chart = page.locator("#equity-chart")
+    chart.scroll_into_view_if_needed()
+    page.wait_for_timeout(500)
+    before = chart.screenshot()
+    menu = page.locator("#desk-menu")
+    for hidden_for in (1_000, 61_000):  # without and with an equity update while the chart is hidden
+        menu.locator('[data-nav="market"]').click()
+        pw.expect(chart).to_be_hidden()
+        page.clock.fast_forward(hidden_for)
+        page.wait_for_timeout(300)
+        menu.locator('[data-nav="overview"]').click()
+        chart.scroll_into_view_if_needed()
+        page.wait_for_timeout(500)
+        assert chart.screenshot() == before
