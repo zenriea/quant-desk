@@ -11,6 +11,7 @@ QuantDesk is a solo, vibe-coded AI research and paper-trading desk. An LLM analy
 - `quantdesk/research/`: DSL (`dsl.py`, ast-parsed, no eval), backtester, gates, experiments, and the optional Python sandbox (disabled in production).
 - `quantdesk/trading/`: append-only ledger, independent risk engine, live signals, paper fills.
 - `quantdesk/agent/`: LLM calls, prompts, research loop, reviews, journal, Q&A.
+- `quantdesk/alerts.py`: Discord alerts and the daily recap, as a read-only thread in the API process. Off without `QD_DISCORD_WEBHOOK_URL`.
 - `quantdesk/marketdata/`: Alpaca (stocks, free IEX plan, about 16 minutes delayed) and Coinbase (crypto). All bars are 15-minute.
 - `quantdesk/db.py`: SQLite in WAL mode, a single-writer lock and startup migrations (schema 8). `quantdesk/backup.py` makes on-volume copies. `quantdesk/offsite.py` makes encrypted rclone backups to Cloudflare R2.
 

@@ -1056,3 +1056,12 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; font: 600 12px v
 .match-live_only, .match-shadow_only, .match-fill_differs { font-weight: 600; color: var(--text-primary); }
 .entry-main > .entry-more { display: block; margin-top: 4px; font-size: 12.5px; }
 .replay-until { margin: 0 0 10px; font-size: 13px; }
+/* closed trades explained, and the graveyard */
+.story-list { list-style: none; margin: 0 0 20px; padding: 0; overflow-wrap: anywhere; }
+.story-list > li { padding: 14px 0; border-top: 1px solid var(--border); }
+.story-list > li:first-child { border-top: 0; }
+.story-head { font-size: 14px; font-weight: 600; }
+.story { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 6px 14px; margin: 8px 0 0; font-size: 13px; line-height: 1.55; max-width: 90ch; }
+.story dt { color: var(--text-muted); }
+.story dd { margin: 0; color: var(--text-secondary); }
+@media (max-width: 640px) { .story { grid-template-columns: 1fr; gap: 2px; } .story dd { margin-bottom: 6px; } }

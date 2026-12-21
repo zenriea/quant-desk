@@ -45,8 +45,9 @@ def main() -> None:
     cfg = load_config(reload=True)
     cfg.check_api_bind()
     _check_data_dir()
-    from . import db
+    from . import alerts, db
     db.init(cfg.db_path)
+    alerts.start()
     db.close_thread_connection()
 
     stopping = threading.Event()

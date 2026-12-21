@@ -50,6 +50,14 @@ python -m quantdesk.offsite restore desk-YYYYMMDD.db.gz /tmp/verified.db
 
 Restore requires an unused destination without WAL, SHM or journal files. It checks the decrypted SQLite copy before publishing it. Verify its latest records and keep it private. The dashboard shows the last verification time and result. No cloud credentials are needed to run the ordinary on-volume backup command. A scheduled copy has no protection against deletion by a compromised bucket token, so keep the independent pre-upgrade copy.
 
+## Discord alerts
+
+1. In Discord, open your server's channel settings, then Integrations, Webhooks, New Webhook. Copy the webhook URL.
+2. In Railway, open the service's Variables and add `QD_DISCORD_WEBHOOK_URL` with that URL. Anyone who has the URL can post to the channel, so keep it only there.
+3. Deploy the change. "QuantDesk alerts are on" appears in the channel within about a minute.
+
+The desk then reports strategies and probes that start or retire, risk halts, a worker that stops responding for 10 minutes and jobs that keep failing for 10 minutes. The recap arrives 30 minutes after the daily review hour. A failed send is retried every 5 minutes. Alerts cannot be sent while the whole container is down. Remove the variable to turn them off.
+
 ## Roll back
 
 1. Pause, save a fresh emergency copy, stop the new worker and web service, and prevent automatic restarts. Use a maintenance service with the same volume and no running QuantDesk process. Keep the upgraded DB, WAL and SHM together under separate names.
