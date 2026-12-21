@@ -139,6 +139,7 @@ def test_without_an_ai_analyst_no_template_is_tested_in_its_place(env, monkeypat
     _seed_nasdaq()
     monkeypatch.setattr(ingest, "history_pending", lambda *a: False)
     ideas.submit("NASDAQ", IDEA)
+    monkeypatch.setattr(worker, "pick_research_venue", lambda now: None)  # the desk's own research stays out
     worker.AnalystThread(threading.Event(), threading.Event()).tick()
     assert ideas.listing()[0]["status"] == "failed"
     assert db.q1("SELECT COUNT(*) n FROM experiments")["n"] == 0
