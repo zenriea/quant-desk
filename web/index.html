@@ -139,6 +139,18 @@
             <button class="tab" role="tab" id="tab-market" aria-controls="tab-body" aria-selected="false" tabindex="-1" data-tab="market">Market</button>
             <button class="tab operator-only" role="tab" id="tab-system" aria-controls="tab-body" aria-selected="false" tabindex="-1" data-tab="system">Limits &amp; system</button>
            </div>
+           <section class="idea-box operator-only" id="idea-box" aria-labelledby="idea-heading">
+             <h3 id="idea-heading">Test your own idea</h3>
+             <form id="idea-form">
+               <div class="field"><label for="idea-text">Describe it in plain words. The analyst turns it into rules, then it takes the same sealed test and gates as every other idea.</label>
+                 <textarea id="idea-text" rows="3" minlength="10" maxlength="1000" required placeholder="Buy big tech stocks after three down days in a row and sell after a week"></textarea></div>
+               <div class="idea-actions"><label class="sr-only" for="idea-venue">Market</label>
+                 <select class="sel" id="idea-venue"><option value="NASDAQ">Stocks</option><option value="CRYPTO">Crypto</option></select>
+                 <button class="btn primary" type="submit" id="idea-submit">Test this idea</button>
+                 <span class="muted" id="idea-left" role="status"></span></div>
+             </form>
+             <ul class="idea-list" id="idea-list"></ul>
+           </section>
            <details class="research-glossary">
              <summary>Research terms</summary>
              <dl>

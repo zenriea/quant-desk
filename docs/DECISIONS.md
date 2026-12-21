@@ -147,3 +147,16 @@ Simulation, 20,000 runs per row, right-skewed trades with about 40% winners. The
 | 3 | 96% | 98% |
 
 It rejects most strategies without an edge and keeps those with a clear one. It does reject some modest real edges. Probes are the route for those ideas, since they need only a positive return. The threshold is unchanged. Known limit: it reads closed trades only, so profit still open at the end of the test does not count.
+
+## Idea box (2026-12-22)
+
+The operator can queue three ideas per UTC day. A queued idea runs through the normal research cycle, so it is a counted trial for the deflated PSR and faces the same sealed test and gates. The limit is separate from the automatic research limit, and neither one uses up the other.
+
+- The text is untrusted. It reaches the model only as a JSON value, the resulting rules must pass the usual spec validation, and Python strategies are refused for ideas even where they are enabled.
+- The rule against a fourth test in a row of one mechanism does not apply to ideas. It steers automatic research and is not a gate.
+- A declined idea records no "no idea" decision, because that would slow down automatic research on that market.
+- Technical failures do not use up a slot. Without AI budget the idea waits.
+- The text itself is shown to the operator only. The journal is visible to viewers, so it shows only the analyst's version.
+- The `ideas` table is additive and needs no schema version change, so an older build still opens the database.
+
+Expected cost: $0.006 to $0.01 per idea on Claude Haiku 5.5, so at most about $0.90 a month. This comes from prompt sizes measured on synthetic data and an assumed output length.

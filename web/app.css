@@ -307,6 +307,14 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); 
 .research-summary .summary-count { display: inline-flex; gap: 6px; align-items: center; padding: 4px 11px; background: var(--surface-2);
   border: 1px solid var(--border); border-radius: 4px; font-size: 12.5px; }
 .research-note { font-size: 12.5px; color: var(--text-muted); padding: 14px 0 0; line-height: 1.7; }
+.idea-box { margin: 16px 24px 0; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.idea-box h3 { margin: 0 0 6px; font-size: 14px; }
+.idea-box .field label { max-width: 75ch; }
+.idea-box .field textarea { min-height: 72px; font: inherit; font-size: 14px; }
+.idea-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 10px; font-size: 13px; }
+.idea-list { list-style: none; margin: 12px 0 0; padding: 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.idea-list li { padding: 8px 0; border-top: 1px solid var(--border); }
+.idea-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .research-glossary { margin: 12px 24px 0; font-size: 13px; }
 .research-glossary summary { width: fit-content; padding: 4px 0; }
 .research-glossary dl { max-width: 65ch; margin: 6px 0 0; color: var(--text-secondary); }
@@ -956,7 +964,7 @@ body, .sidebar, .topbar { background-image: radial-gradient(circle at 1px 1px, v
   .layout .checkin { grid-template-columns: 1fr; }
   .feed { padding-inline: 16px; }
   .journal-col .card-h { padding-inline: 16px; }
-  .journal-search, .research-glossary { margin-inline: 16px; }
+  .journal-search, .research-glossary, .idea-box { margin-inline: 16px; }
   .journal-results { padding-inline: 16px; }
   .log-day { margin: 0 -16px; padding: 7px 16px; }
   .nav-item, .range-control button, .fchip, .badge-more, .alert-x, .entry-refs > *, .gate-more summary, .research-glossary summary,

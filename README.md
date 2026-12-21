@@ -74,6 +74,7 @@ end, and treat paper results as the only evidence that counts.
 | Agent activity | Current activity, open orders and scheduled next actions |
 | Beliefs | Current views, each linked to the experiments or trades that support it (beliefs without verifiable evidence are discarded) |
 | Research | Every experiment: hypothesis, frozen rules, train/validation/test split, metrics, stress tests, gate checklist, leakage notes, decision, lessons; test-window reuse in the deflation lookback and over the whole history; re-judge, start a probe or compare a revision with the experiment it revises (rules, test dates, costs, gates that flipped) from the drawer |
+| Idea box | Operator only, on the Research tab: type a trading idea in plain words (3 a day). The analyst turns it into rules and it takes the same sealed test and gates as every other experiment, or it says why it cannot |
 | Strategies | Live strategies and probes: allocation, live return vs. expectation, slippage, reviews, and a bar-by-bar replay of paper trading against the frozen rules' backtest |
 | Orders & fills | Intents (with rationale and risk-engine checks) kept separate from simulated fills (with the quote they hit) |
 | Market | Candles with your fills marked, plus the live quote |

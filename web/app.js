@@ -182,6 +182,7 @@ function selectTab(key, { hash = true } = {}) {
   });
   $("#tab-body").setAttribute("aria-labelledby", tab.id);
   $("#records-heading").textContent = tab.textContent;
+  $("#idea-box").classList.toggle("hidden", key !== "research");
   state.tab = key; markNavigation(key); renderTab();
 }
 document.addEventListener("click", (event) => {
@@ -797,7 +798,27 @@ function sortedResearch(rows) {
     return (c || y.id - x.id) * (c ? dir : 1);
   });
 }
+// The operator's idea box: a static form (so a half-typed idea survives refreshes) and the latest ideas under it.
+const IDEA_STATUS = { queued: "Waiting", testing: "Being tested", declined: "Not tested", failed: "Could not run" };
+function drawIdeas({ ideas, left, limit }) {
+  $("#idea-submit").disabled = !left;
+  $("#idea-left").textContent = left ? `${left} of ${limit} left today` : `All ${limit} used today. Resets at 00:00 UTC.`;
+  $("#idea-list").innerHTML = ideas.map((i) => `<li><span class="idea-text">${esc(i.text)}</span>
+    <div class="muted cell-sub">${i.venue === "CRYPTO" ? "Crypto" : "Stocks"} · ${ago(i.ts)} · ${i.experiment_id
+      ? `<a href="#" data-exp="${i.experiment_id}">Experiment #${i.experiment_id}</a>: ${esc(EXP_STATUS[i.experiment_status] || i.experiment_status)}${i.test_return == null ? "" : `, sealed test <span class="${signCls(i.test_return)}">${pct(i.test_return)}</span>`}`
+      : `${esc(IDEA_STATUS[i.status] || i.status)}${i.note ? `: ${rich(i.note)}` : ""}`}</div></li>`).join("");
+}
+$("#idea-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("#idea-submit").disabled = true;
+  try {
+    drawIdeas(await api("/api/ideas", { body: { venue: $("#idea-venue").value, text: $("#idea-text").value } }));
+    $("#idea-text").value = "";
+    toast("Idea sent to the analyst", { tone: "good", detail: "It starts within about 15 seconds unless other research is running." });
+  } catch (err) { $("#idea-submit").disabled = false; fail(err); }
+});
 async function renderResearch(body, version, quiet) {
+  if (isOperator()) api("/api/ideas").then(drawIdeas).catch(() => { $("#idea-left").textContent = "Your ideas could not be loaded."; });
   const ex = await api("/api/experiments");
   if (version !== state.tabVersion || unchanged(ex, version, quiet)) return;
   state.researchRows = ex;
