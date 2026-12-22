@@ -16,7 +16,7 @@ import math
 
 import numpy as np
 
-from ..marketdata import store
+from ..marketdata import events, store
 from ..marketdata.freshness import signal_usable_after
 from ..venues import VENUES
 from . import backtest as B
@@ -60,6 +60,7 @@ def build_panel(venue: str, symbols: list[str], benchmark: str | None, end_ts: i
     syms = list(dict.fromkeys(symbols + ([benchmark] if benchmark else [])))
     panel = store.load_panel(syms, tf, end=end_ts)
     panel["benchmark"] = benchmark
+    panel.update(events.series(panel["ts"] + VENUES[venue].bar_seconds, syms))
     return panel
 
 
@@ -143,6 +144,12 @@ def validate_research_spec(spec: dict, allowed_symbols: dict[str, list[str]], ma
         if unused:
             raise SpecError(f"Research params are unused in the DSL rules: {', '.join(unused)}. "
                             "Declare meaningful rule parameters, not dummy neighbor checks.")
+    if any("days_since_earnings" in expr for expr in exprs):
+        without = [s for s in spec["universe"] if s not in events.CIK]
+        # top_k trades only when every symbol has a score
+        if len(without) == len(spec["universe"]) or (without and "days_since_earnings" in (spec.get("rank_by") or "")):
+            raise SpecError(f"days_since_earnings is empty for {', '.join(without)}. Use it only for companies with "
+                            "earnings reports on file, and in rank_by only when the whole universe has them.")
     # Training can select any grid candidate. Check the same perturbations used by
     # the experiment, including DSL window bounds, without looking at test results.
     for candidate in grid:

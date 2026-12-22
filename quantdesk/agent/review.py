@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import logging
 import math
+import time
 import traceback
 
 import numpy as np
 
 from .. import clock, db, settings
+from ..marketdata import events
 from ..marketdata.freshness import signal_usable_after
 from ..research import backtest as B
 from ..trading import sizing
@@ -104,6 +106,9 @@ def review_strategy(strat: dict, analyst=None) -> dict:
            "invalidation": inval, "expectations": db.loads(strat["expectations"], {}), "expected_band": band,
            "live": st, "shadow_backtest": shadow, "auto_flags": flags, "allowed_increase": allowed_increase,
            "positions": ledger.sleeve_positions(strat["id"]),
+           "headlines": [{"at": time.strftime("%Y-%m-%d %H:%M", time.gmtime(n["ts"])), "symbols": n["symbols"],
+                          "headline": n["headline"]}
+                         for n in events.headlines(db.loads(strat["spec"])["universe"], days=2, limit=8)],
            "recent_fills": [dict(r) for r in db.q("SELECT f.* FROM fills f JOIN orders o ON o.id=f.order_id WHERE "
                                                   "o.strategy_id=? ORDER BY f.id DESC LIMIT 10", (strat["id"],))]}
     try:

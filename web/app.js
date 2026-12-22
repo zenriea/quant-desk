@@ -1,6 +1,6 @@
 // QuantDesk UI. Vanilla JS; every server string is escaped before it touches the DOM.
 import { changeDirection, deskHealth, displayedActivity, equityComparison, equityInRange, formatLimit, friendlyGates, fromDisplay, gateCount, gateLabel,
-  checkinSummary, compareExperiments, groupJournal, holdoutLabel, journalMatches, journalPresentation, leagueRows, limitUsage, LIMIT_FIELDS, parseSymbols, sameValue, symbolDiff, showAnnualizedReturn, toDisplay, tradingVerdict, UNIT_SUFFIX } from "./ui-model.mjs?v=idle";
+  checkinSummary, compareExperiments, groupJournal, holdoutLabel, journalMatches, journalPresentation, leagueRows, limitUsage, LIMIT_FIELDS, parseSymbols, sameValue, symbolDiff, showAnnualizedReturn, toDisplay, tradingVerdict, UNIT_SUFFIX } from "./ui-model.mjs?v=events";
 
 const $ = (s, el = document) => el.querySelector(s);
 // Viewers (read-only share) see results, never controls, prompts or limits.
@@ -863,7 +863,7 @@ function drawResearch(body = $("#tab-body")) {
       <button class="btn small" type="button" id="research-direction" aria-label="Reverse sort order, currently ${direction}">${direction} <span aria-hidden="true">${dir > 0 ? "↑" : "↓"}</span></button></div>
     <div class="tbl-scroll"><table class="tbl research-tbl"><thead><tr>${th("id", "#")}${th("title", "Hypothesis")}${th("status", "Status")}${th("ret", "Historical return", "r")}
     ${th("sharpe", "Sharpe", "r")}${th("trades", "Trades", "r")}${th("gates", "Gates")}</tr></thead><tbody>
-    ${sortedResearch(ex).map((e) => `<tr class="clickable" data-exp="${e.id}"><td class="num id-cell">#${e.id}</td><td class="hyp"><a href="#" data-exp="${e.id}">${esc(e.title)}</a><div class="muted cell-sub">${esc(e.venue)} · ${authorLabel(e.author)} · ${ago(e.created_at)}</div></td>
+    ${sortedResearch(ex).map((e) => `<tr class="clickable" data-exp="${e.id}"><td class="num id-cell">#${e.id}</td><td class="hyp"><a href="#" data-exp="${e.id}">${esc(e.title)}</a><div class="muted cell-sub">${esc(e.venue)} · ${e.variant_of ? `variant of #${e.variant_of}` : authorLabel(e.author)} · ${ago(e.created_at)}</div></td>
       <td data-label="Status">${expStatus(e.status)}${e.strategy_id ? `<div class="cell-sub"><span class="${e.strategy_probe ? "probe-chip" : "strategy-chip"}">${e.strategy_probe ? `probe #${e.strategy_id} · ${!e.strategy_status || e.strategy_status === "active" ? "forward test" : esc(e.strategy_status)}` : `strategy #${e.strategy_id}${e.strategy_status && e.strategy_status !== "active" ? ` · ${esc(e.strategy_status)}` : ""}`}</span></div>` : ""}</td>
       <td class="r" data-label="Historical return"><span class="num ${signCls(e.test?.total_return)}">${pct(e.test?.total_return)}</span>${e.test ? `<div class="muted cell-sub">${holdoutLabel(e.leakage?.holdout_reuse_count, e.leakage?.deflation_window_days, e.holdout_reuse_lifetime)}</div>` : ""}</td><td class="r num" data-label="Sharpe">${num(e.test?.sharpe)}</td>
       <td class="r num" data-label="Trades">${e.test?.n_trades ?? "–"}</td><td class="gates" data-label="Gates">${gatesCell(e)}</td></tr>`).join("")}</tbody></table></div>
@@ -960,6 +960,20 @@ async function loadRegimes(version) {
         ${r.names.map((n) => `<td class="num">Live ${cell(s.live[n])}<div class="cell-sub">Backtest ${cell(s.test[n])}</div></td>`).join("")}</tr>`).join("")}</tbody></table></div>
       <p class="muted cell-sub">d = days with a result. Backtest is the sealed test the strategy was picked on, so it looks better than live trading usually does.</p>` : `<p class="muted">No strategy has traded yet, so there are no results to split.</p>`}`;
 }
+// The New York date: an evening report is already the next day further east.
+const usDay = (ts) => new Date(ts * 1000).toLocaleDateString(LOCALE, { timeZone: "America/New_York", year: "numeric", month: "short", day: "numeric" });
+async function loadEvents(version) {
+  const [c, news] = await Promise.all([api("/api/events"), isOperator() ? api("/api/news") : []]);
+  if (version !== state.tabVersion) return;
+  const left = Math.max(0, Math.ceil((c.fed_next - c.now) / 86400));
+  $("#events").innerHTML = `<h3>Earnings, Fed days and news</h3>
+    <p><b>${c.fed_next ? `Next Fed decision: ${usDay(c.fed_next)}` : "No Fed dates stored for the coming months"}</b>${c.fed_next ? ` <span class="secondary">in ${left} ${left === 1 ? "day" : "days"}.</span>` : ""}
+      ${c.fed_last ? `<span class="secondary">The last one was ${usDay(c.fed_last)}.</span>` : ""}</p>
+    <p><b>Latest earnings:</b> ${c.earnings.length ? c.earnings.map((e) => `${esc(e.symbol)} <span class="muted">${usDay(e.ts)}</span>`).join(", ") : `<span class="muted">none stored yet</span>`}</p>
+    ${news.length ? `<ul class="notes">${news.map((n) => `<li>${/^https:\/\//.test(n.url || "") ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.headline)}</a>` : esc(n.headline)}
+      <div class="muted cell-sub">${esc(n.symbols.join(", "))} · ${ago(n.ts)}${n.source ? ` · ${esc(n.source)}` : ""}</div></li>`).join("")}</ul>` : isOperator() ? `<p class="muted">No headlines stored yet.</p>` : ""}
+    <p class="muted cell-sub">Strategies can use earnings reports and Fed days in their rules. Only the operator and the daily strategy review read headlines.</p>`;
+}
 const CRASH_FIELDS = [["stocks", "Stocks fall by"], ["crypto", "Crypto falls by"], ["idle_share", "Idle cash in QQQ"]];
 function crashForm() {
   const v = state.crash || {}, share = state.s?.account.idle.share;
@@ -1006,10 +1020,12 @@ async function renderMarket(body, version) {
     <div class="chart-tip" id="px-tip" style="padding-left:0"></div><div class="chart-wrap" id="px-chart" style="height:340px"></div>
     <div class="muted cell-sub" style="margin-top:6px">Markers show this account's simulated fills. ${state.s?.mode.market_data === "synthetic" ? "Synthetic 15-minute bars for local/demo testing; these are not live market prices." : "Stocks: split/dividend-adjusted 15-minute bars (regular session). Crypto: Coinbase 15-minute bars."}</div>
     <div class="section market-section" id="regimes"><h3>Market regime</h3><p class="muted">Loading…</p></div>
+    <div class="section market-section" id="events"><h3>Earnings, Fed days and news</h3><p class="muted">Loading…</p></div>
     <div class="section" id="crash"><h3>Crash test</h3>${crashForm()}<div id="crash-result"><p class="muted">Loading…</p></div></div>`;
   $("#crash-form").addEventListener("submit", (e) => { e.preventDefault(); loadCrash(e.target).catch(fail); });
   const part = (sel, load) => load().catch((err) => { if (version === state.tabVersion) $(sel).innerHTML = `<p class="err">${esc(err.message)}</p>`; });
   part("#regimes", () => loadRegimes(version));
+  part("#events", () => loadEvents(version));
   part("#crash-result", () => loadCrash($("#crash-form"), version));
   $("#sym").addEventListener("change", (e) => { state.symbol = e.target.value; renderTab(); });
   if (state.charts.px) { state.charts.px.chart.remove(); state.charts.px = null; }
@@ -1417,7 +1433,7 @@ async function openCompare(id) {
         <td>${r.key === "universe" && r.changed ? `${compareCell(r.parent)}${c.universe.removed.length ? `<div class="muted cell-sub">removed ${esc(c.universe.removed.join(", "))}</div>` : ""}` : compareCell(r.parent)}</td>
         <td>${r.key === "universe" && r.changed ? `${compareCell(r.child)}${c.universe.added.length ? `<div class="muted cell-sub">added ${esc(c.universe.added.join(", "))}</div>` : ""}` : compareCell(r.child)}</td></tr>`).join("")}</tbody></table></div></div>
     <div class="section"><h3>Sealed test dates</h3><dl class="spec"><dt>#${parent.id}</dt><dd>${span(c.dates.parent)}</dd><dt>#${child.id}</dt><dd>${span(c.dates.child)}</dd></dl>
-      <p class="muted cell-sub">${c.dates.overlap == null ? "Test windows not recorded." : `${pct(c.dates.overlap, 0, false)} of #${child.id}'s test dates were already in #${parent.id}'s test, and the revision was written after seeing that result.`}
+      <p class="muted cell-sub">${c.dates.overlap == null ? "Test windows not recorded." : `${pct(c.dates.overlap, 0, false)} of #${child.id}'s test dates were already in #${parent.id}'s test, ${child.spec?.evolved_from ? "but the variant was picked without looking at that result" : "and the revision was written after seeing that result"}.`}
       #${child.id}'s test window: ${esc(holdoutLabel(child.leakage?.holdout_reuse_count, child.leakage?.deflation_window_days, child.holdout_reuse_lifetime))}.</p></div>
     <div class="section"><h3>Results and costs (sealed test, net)</h3><div class="tbl-scroll"><table class="tbl compare-tbl"><thead><tr><th scope="col">Metric</th><th scope="col" class="r">#${parent.id}</th><th scope="col" class="r">#${child.id}</th></tr></thead><tbody>
       ${c.metrics.map((m) => `<tr><th scope="row">${esc(m.label)}</th><td class="r num">${(METRIC_FMT[m.key] || num)(m.parent)}</td><td class="r num">${(METRIC_FMT[m.key] || num)(m.child)}</td></tr>`).join("")}</tbody></table></div></div>
@@ -1460,7 +1476,7 @@ async function openExperiment(id) {
   drawer(`Experiment #${e.id}: ${h.title || ""}`, `
     <div class="section">${expStatus(e.status)} <span class="muted">· ${esc(e.venue)} · created ${dt(e.created_at)} · frozen ${dt(e.frozen_at)} · by ${authorLabel(h.author)}</span>
       ${e.strategy ? ` · <a href="#" data-strat="${e.strategy.id}">${e.strategy.probe ? "probe" : "strategy"} ${esc(e.strategy.name)} v${e.strategy.version} (${esc(e.strategy.probe && e.strategy.status === "active" ? "forward test" : e.strategy.status)})</a>` : ""}
-      ${e.parent_id ? `<div class="revision-of">Revision of <a href="#" data-exp="${e.parent_id}">experiment #${e.parent_id}</a> <a class="btn small" href="#compare-${e.id}">Compare with #${e.parent_id}</a></div>` : ""}</div>
+      ${e.parent_id ? `<div class="revision-of">${e.spec?.evolved_from ? "Rule-made variant" : "Revision"} of <a href="#" data-exp="${e.parent_id}">experiment #${e.parent_id}</a> <a class="btn small" href="#compare-${e.id}">Compare with #${e.parent_id}</a></div>` : ""}</div>
     ${dec ? `<div class="section"><h3>Decision: ${esc(decision)}</h3>
       ${dec.kind === "reject" && e.strategy?.probe ? '<p class="cell-sub secondary">Not promoted to a regular allocation. The probe is a separate forward paper test.</p>' : ""}
       <details class="record-details"><summary>Decision rationale and lessons</summary>

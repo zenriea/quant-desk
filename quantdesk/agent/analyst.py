@@ -238,6 +238,9 @@ def mechanism_tags(spec: dict) -> set[str]:
         tags.add("breakout")
     if re.search(r"\b(rvol|std|atr)\(", rank):
         tags.add("low-vol rotation")
+    for name, tag in (("days_since_earnings", "earnings timing"), ("_fed", "Fed timing")):
+        if name in rules + rank:
+            tags.add(tag)
     return tags
 
 

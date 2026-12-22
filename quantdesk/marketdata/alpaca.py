@@ -109,6 +109,18 @@ class AlpacaProvider(Provider):
                 raise DataError(f"bad snapshot for {sym}: {e}")
         return out
 
+    def fetch_news(self, symbols, start):
+        """The 50 newest headlines since ``start``. Alpaca writes crypto pairs without the dash."""
+        ours = {s.replace("-", ""): s for s in symbols}
+        d = get_json(f"{BASE}/v1beta1/news", params={"symbols": ",".join(ours), "start": _iso(start), "limit": 50},
+                     headers=self.headers)
+        try:
+            return [{"id": int(n["id"]), "ts": _parse(n["created_at"]), "headline": str(n["headline"])[:200],
+                     "source": n.get("source"), "url": n.get("url"),
+                     "symbols": [ours[s] for s in n["symbols"] if s in ours]} for n in d["news"]]
+        except (TypeError, ValueError, KeyError, AttributeError) as exc:
+            raise DataError("Malformed Alpaca news page") from exc
+
     def fetch_cash_dividends(self, symbols, start, end):
         """Announced cash dividends from Alpaca's corporate-actions endpoint (market data API)."""
         params = {"symbols": ",".join(symbols), "types": "cash_dividend", "start": start, "end": end, "limit": 1000}

@@ -355,6 +355,7 @@ DEFAULT_SETTINGS: dict = {
         "nasdaq_research_hours": 2,
         "review_hour_utc": 22,
         "max_research_per_day": 12,     # per venue
+        "evolution_per_day": 0,         # variants of good ideas, per venue, within the limit above; 0 = off
     },
     "budget": {
         "monthly_usd": 5.0,
@@ -409,6 +410,7 @@ SETTING_BOUNDS: dict = {
     ("schedule", "crypto_research_hours"): (0.5, 168),
     ("schedule", "nasdaq_research_hours"): (0.5, 168),
     ("schedule", "max_research_per_day"): (0, 48),
+    ("schedule", "evolution_per_day"): (0, 12),
     ("schedule", "quote_poll_sec"): (5, 600),
     ("schedule", "bar_refresh_min"): (1, 1440),
     ("schedule", "review_hour_utc"): (0, 23),

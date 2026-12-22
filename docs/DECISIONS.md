@@ -182,3 +182,23 @@ The operator sets a share (0 by default; 40% is the planned value). The desk hol
 Regimes use two fixed rules on daily closes of QQQ and BTC-USD: above or below the 50-day average, and 20-day swings above or below the past year's median. A day is labelled only from earlier days. The rules were not tuned on any strategy's result. They switch nothing and the analyst never sees results by regime, because those include sealed-test results; a test checks this.
 
 The crash test replays the Covid crash, the 2022 fall and the worst day, week and month with each holding's own daily prices. The worker downloads these since 2016 for the benchmarks and current holdings, once a day, from the same free sources. They are stored as `1d` bars that only the crash test reads: lengthening the 15-minute history instead would move the sealed test windows. A holding with no prices that far back moves like QQQ or BTC-USD, and the page names it. 2008 is left out because the free sources start in 2016. Nothing is sold during a replay, so stop-losses are not credited.
+
+## Earnings, Fed days and news (2026-12-22)
+
+Rules can use `days_since_earnings`, `days_to_fed` and `days_since_fed`. They are built in one place (`marketdata/events.py`), so a backtest and live trading read the same values.
+
+- Earnings times come from the SEC: form 8-K, item 2.02, with the SEC's own acceptance time. It is free and needs no key. It gives past reports only, so "earnings are near" has to be written as more than about 80 days since the last one. Tesla files its quarterly delivery numbers the same way, so they count as a report too. Funds and TSM file no such form and stay empty.
+- Rules see a report four hours after it was filed, in backtests too. The worker checks every three hours, so live trading normally has it by then.
+- Company numbers are typed in, because the SEC's ticker list refuses scripts. A company added to the universe needs a line there before it has earnings data.
+- Fed days are typed in from the Federal Reserve's calendar through 2027. After that the two Fed series are empty until 2028 is added.
+- Headlines come from Alpaca's news feed, once an hour, and are kept for a week. Only the daily strategy review and the operator see them. The analyst does not get them when it looks for ideas, because today's news would tell it what happened during the sealed test. They are untrusted text, and they are hidden from viewers because the feed is licensed.
+- News is not a rule signal. That would need years of stored articles for every symbol.
+
+## Strategy evolution (2026-12-22)
+
+The desk can make variants of its own best ideas: use another idea's exit or entry as well, skip buying before a Fed decision or an earnings report, or scale one number. No AI call chooses them. The operator sets how many per market per day; it ships at 0.
+
+- Parents are ranked by the weaker of their validation and pre-test Sharpe. Their sealed test is never read, because picking on it would carry it into the next round.
+- Each variant is an ordinary experiment with its own sealed test, so it counts as a trial for the deflated PSR and raises the bar for the analyst's ideas as well. That is why it shares the daily experiment limit.
+- A variant uses up one of its family's two revisions. An idea therefore gets at most two, whoever writes them.
+- A variant does not count as the analyst's experiment: it does not shorten the wait after "no idea" (which would cost more AI calls) and does not affect the rule against repeating one mechanism.

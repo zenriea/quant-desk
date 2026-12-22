@@ -33,14 +33,13 @@ and I'm adding features again. The first run's database is gone; its results are
 **Added in December:** Discord alerts with a daily recap, plain-language explanations of closed trades,
 a strategy graveyard, an idea box for testing my own ideas, a short case for and against each strategy
 before it starts, a league of rule-based rivals, idle cash in QQQ (off until I set a share), market
-regime labels and a crash test.
+regime labels, a crash test, earnings reports and Fed days as signals, headlines for the daily review, and
+strategy evolution (off until I set a number per day).
 
 **Planned, in rough order.** None of this is built yet, and the order may change.
 
 | Next: smarter trading | The catch |
 |---|---|
-| Earnings dates, Fed days and news as signals | Needs a free data source |
-| Strategy evolution: combine and mutate the best rules | Every variant has to count as a trial, or lucky winners look real |
 | Shorting and pairs trades | Changes the accounting, risk checks and fills; the desk is long-only today |
 
 After that, for fun: a time machine that shows what the desk knew at any past moment, a one-minute
@@ -111,7 +110,7 @@ end, and treat paper results as the only evidence that counts.
 | Strategies | Live strategies and probes: allocation, live return vs. expectation, slippage, reviews, and a bar-by-bar replay of paper trading against the frozen rules' backtest |
 | Graveyard | Retired strategies, retired probes and rejected ideas, with how each one ended and the recorded lesson |
 | Orders & fills | Intents (with rationale and risk-engine checks) kept separate from simulated fills (with the quote they hit), and why each closed trade was bought and sold, its result and its costs, built from records without an AI call |
-| Market | Candles with your fills marked, plus the live quote. The market regime (rising or falling, calm or volatile) with each strategy's live and backtest results by regime. A crash test: what the worst day, week and month since 2016, the Covid crash, the 2022 fall or your own numbers would do to today's holdings, and which limits they would reach |
+| Market | Candles with your fills marked, plus the live quote. The market regime (rising or falling, calm or volatile) with each strategy's live and backtest results by regime. A crash test: what the worst day, week and month since 2016, the Covid crash, the 2022 fall or your own numbers would do to today's holdings, and which limits they would reach. The next Fed decision, the latest earnings reports and, for the operator, recent headlines |
 | Limits & system | Operator-only limits grouped as risk, probes, gates and AI budget/schedule, controls, ledger integrity, sandbox isolation, LLM call audit (prompt and response), jobs, audit log |
 | Journal + Ask | Live feed (server-sent events), filterable, searchable across the full history (words, names or `#ID`); repeated waits for one bar collapse into one row; questions are answered only from records, with citations |
 
@@ -389,6 +388,7 @@ A sustained, timestamped forward-paper record is still required.
   `ALPACA_API_SECRET_KEY`. Only market data is used. Without keys, NASDAQ shows "not configured"
   and only crypto runs.
 * **Coinbase** needs no key.
+* **SEC EDGAR** needs no key. It supplies earnings report times; Fed days are a list in `marketdata/events.py`.
 
 ### 2. Local run
 

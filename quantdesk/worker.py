@@ -18,7 +18,7 @@ import uuid
 from . import clock, db, settings, venues
 from .agent import journal
 from .config import load_config
-from .marketdata import freshness, ingest, store
+from .marketdata import events, freshness, ingest, store
 from .trading import execution, ledger, live, mtm, oms, risk
 
 log = logging.getLogger("quantdesk.worker")
@@ -334,6 +334,7 @@ class AnalystThread(threading.Thread):
         from . import offsite
         if offsite.configured() and offsite.due(now) and job_due("offsite_backup", 3600):
             run_job("offsite_backup", offsite.run)
+        events_tick()
         if job_due("retention", 3600):
             run_job("retention", db.compact_equity)
         from .trading import shadow
@@ -352,6 +353,12 @@ class AnalystThread(threading.Thread):
             self.busy = True
             try:
                 run_research(venue)
+            finally:
+                self.busy = False
+        else:
+            self.busy = True
+            try:
+                run_evolution(now)
             finally:
                 self.busy = False
         rows = db.q("SELECT probe, COUNT(*) n FROM strategies WHERE status IN ('active','incubating') GROUP BY probe")
@@ -486,6 +493,38 @@ def run_idea(now: float) -> None:
     ideas.finish(idea["id"], res)
     if res["status"] in ("budget", "no_data"):
         db.set_meta("idea_retry_after", str(clock.now() + (BUDGET_RETRY_SEC if res["status"] == "budget" else LLM_RETRY_SEC)))
+
+
+def events_tick() -> None:
+    """Earnings filings and headlines, off the market loop. A failure is retried after 5 minutes."""
+    cfg = load_config()
+    if cfg.market_data_mode == "synthetic":
+        return
+    symbols = market_symbols()
+    for job, every, fn, syms in (("earnings", events.EARNINGS_SEC, events.update_earnings, symbols["NASDAQ"]),
+                                 ("news", events.NEWS_SEC, events.update_news, [s for v in symbols.values() for s in v])):
+        failed = db.q1("SELECT 1 FROM jobs WHERE name=? AND last_status='error'", (job,))
+        if (job != "news" or cfg.alpaca_configured) and job_due(job, 300 if failed else every):
+            run_job(job, fn, syms)
+
+
+def run_evolution(now: float) -> None:
+    """Test one variant of a good idea. It shares the venue's daily experiment limit with the analyst."""
+    from .agent import evolution, research_loop
+    per_day = settings.get("schedule")["evolution_per_day"]
+    for venue in RESEARCH_VENUES:
+        job = f"evolve:{venue}"
+        if not per_day or not job_due(job, 86400 / per_day) or research_blocker(venue, now):
+            continue
+
+        def cycle():
+            try:
+                return evolution.cycle(venue)
+            except Exception as e:
+                research_loop.record_unexpected_failure(venue, e)
+                raise
+        run_job(job, cycle)
+        return
 
 
 def venue_ready(venue: str, min_bars: int = 300) -> bool:

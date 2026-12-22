@@ -66,7 +66,7 @@ def validate_spec(spec: dict, allowed_symbols: dict[str, list[str]], max_combos:
     if not isinstance(params, dict):
         raise SpecError("params must be an object of name -> list of values")
     for k, vals in params.items():
-        if not k.isidentifier() or k in dsl.SERIES or k in dsl.FUNCS:
+        if not k.isidentifier() or k in dsl.SERIES or k in dsl.EVENTS or k in dsl.FUNCS:
             raise SpecError(f"bad parameter name {k!r}")
         if not isinstance(vals, list) or not vals or len(vals) > 6:
             raise SpecError(f"parameter {k} needs 1..6 candidate values")

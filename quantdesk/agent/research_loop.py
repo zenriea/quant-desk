@@ -16,7 +16,7 @@ import traceback
 from .. import clock, db, settings
 from ..config import load_config
 from ..research import gates as G
-from ..research.dsl import FUNCS
+from ..research.dsl import EVENTS, FUNCS
 from ..research.experiment import ExperimentError, run_experiment, validate_research_spec
 from ..research.observe import observe
 from ..research.sandbox import python_strategies_allowed
@@ -174,8 +174,8 @@ def validate_trade_economics(prop: dict, spec: dict, venue: str, round_trip_bps:
         return
     tags = mechanism_tags(spec)
     recent = [mechanism_tags(db.loads(r["spec"], {})) for r in db.q(
-        "SELECT spec FROM experiments WHERE venue=? AND status IN ('passed','failed') ORDER BY id DESC LIMIT ?",
-        (venue, MECHANISM_STREAK))]
+        "SELECT spec FROM experiments WHERE venue=? AND status IN ('passed','failed') "
+        "AND json_extract(spec,'$.evolved_from') IS NULL ORDER BY id DESC LIMIT ?", (venue, MECHANISM_STREAK))]
     if len(recent) == MECHANISM_STREAK:
         repeated = tags & set.intersection(*recent)
         if repeated:
@@ -184,9 +184,11 @@ def validate_trade_economics(prop: dict, spec: dict, venue: str, round_trip_bps:
 
 
 def no_idea_streak(venue: str) -> int:
-    """Cycles since the venue's last experiment in which the analyst declined to propose one."""
+    """Cycles since the analyst's last experiment on the venue in which it declined to propose one. Rule-made
+    variants do not reset it: that would ask the AI again sooner, and cost more."""
     return db.q1("SELECT COUNT(*) n FROM decisions WHERE kind='no_trade' AND json_extract(details, '$.venue')=? "
-                 "AND ts > COALESCE((SELECT MAX(created_at) FROM experiments WHERE venue=?), 0)", (venue, venue))["n"]
+                 "AND ts > COALESCE((SELECT MAX(created_at) FROM experiments WHERE venue=? "
+                 "AND json_extract(spec,'$.evolved_from') IS NULL), 0)", (venue, venue))["n"]
 
 
 def unused_signals(venue: str) -> list[str]:
@@ -196,8 +198,8 @@ def unused_signals(venue: str) -> list[str]:
         spec = db.loads(r["spec"], {})
         for k in ("entry", "exit", "rank_by"):
             used.update(re.findall(r"[a-z]\w*", spec.get(k) or ""))
-    plumbing = {"abs", "log", "min", "max", "lag"}
-    return [f for f in ("volume", *FUNCS) if f not in used | plumbing]
+    skip = {"abs", "log", "min", "max", "lag"} | ({"days_since_earnings"} if venue == "CRYPTO" else set())
+    return [f for f in ("volume", *EVENTS, *FUNCS) if f not in used | skip]
 
 
 def record_unexpected_failure(venue: str, exc: BaseException) -> None:
@@ -355,11 +357,15 @@ def research_cycle(venue: str, analyst=None, idea: str | None = None) -> dict:
     try:
         days = rs["deflation_window_days"]
         res = run_experiment(spec, settings.get("costs")[venue], rs, bench, _prior_test_windows(venue, days),
-                             cfg.llm_knowledge_cutoff, on_freeze=on_freeze, llm_authored=(author == "llm"),
+                             cfg.llm_knowledge_cutoff, on_freeze=on_freeze,
+                             llm_authored=(author == "llm" or bool(prop.get("llm_authored"))),
                              max_participation=settings.get("risk")["max_participation"])
         if idea:
             res["leakage"]["notes"].append("The operator suggested this idea and may know how markets moved during the test "
                                            "window, so it can embed hindsight.")
+        if spec.get("evolved_from"):
+            res["leakage"]["notes"].append(f"This is a rule-made variant of experiment:{spec['evolved_from'][0]}, so any "
+                                           "hindsight in that idea is in this one too.")
         res["leakage"]["deflation_window_days"] = days
         res["leakage"]["execution_timing"] = res["execution_timing"]  # which fill rule these results ran under
     except (ExperimentError, Exception) as e:
