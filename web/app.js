@@ -1,6 +1,7 @@
 // QuantDesk UI. Vanilla JS; every server string is escaped before it touches the DOM.
-import { changeDirection, deskHealth, displayedActivity, equityComparison, equityInRange, formatLimit, friendlyGates, fromDisplay, gateCount, gateLabel,
-  checkinSummary, compareExperiments, directionText, groupJournal, holdoutLabel, journalMatches, journalPresentation, leagueRows, limitUsage, LIMIT_FIELDS, parseSymbols, sameValue, symbolDiff, showAnnualizedReturn, toDisplay, tradingVerdict, UNIT_SUFFIX } from "./ui-model.mjs?v=shorts";
+import { changeDirection, deskHealth, displayedActivity, equityComparison, equityInRange, floorCast, floorMarkets, FLOOR_MOVES, formatLimit, friendlyGates, fromDisplay, gateCount, gateLabel,
+  checkinSummary, compareExperiments, directionText, groupJournal, holdoutLabel, journalMatches, journalPresentation, leagueRows, limitUsage, LIMIT_FIELDS, parseSymbols, sameValue, symbolDiff, showAnnualizedReturn, toDisplay, tradingVerdict, UNIT_SUFFIX } from "./ui-model.mjs?v=floor";
+import { drawPerson, drawWall, PERSON_H, personWidth } from "./floor.mjs?v=floor";
 
 const $ = (s, el = document) => el.querySelector(s);
 // Viewers (read-only share) see results, never controls, prompts or limits.
@@ -196,12 +197,14 @@ function goTo(key, { hash = true } = {}) {
   drawerRequest++;
   closeDrawer?.({ keepHash: true, restoreFocus: false });
   if (key === "system" && !isOperator()) { key = "research"; setHash("research", true); hash = false; }
-  if (!["overview", "journal", "pipeline"].includes(key)) selectTab(key, { hash });
+  if (!["overview", "journal", "pipeline", "floor"].includes(key)) selectTab(key, { hash });
   else { markNavigation(key); if (hash) setHash(key === "overview" ? "" : key); }
   // Sidebar items are views: the chosen one shows, the others hide (CSS keys off data-view).
-  $("#dashboard").dataset.view = ["overview", "pipeline"].includes(key) ? "overview" : key === "journal" ? "journal" : "records";
+  $("#dashboard").dataset.view = ["overview", "pipeline"].includes(key) ? "overview" : ["journal", "floor"].includes(key) ? key : "records";
+  if (key === "floor") renderFloor();
+  animateFloor();
   if ($("#dashboard").dataset.view === "overview" && state.equityRows.length) renderEquity();
-  const target = $(key === "overview" ? "#overview" : key === "journal" ? "#journal" : key === "pipeline" ? "#pipeline" : "#records");
+  const target = $(key === "overview" ? "#overview" : key === "journal" ? "#journal" : ["pipeline", "floor"].includes(key) ? `#${key}` : "#records");
   if (target) {
     if (key !== "pipeline") {
       window.scrollTo({ top: 0, behavior: "instant" });
@@ -444,6 +447,7 @@ async function loadEquity() {
   // A hidden chart is 0 px wide, which breaks its time range. goTo draws it when the overview opens.
   if ($("#dashboard").dataset.view === "overview") renderEquity();
   if (state.s) renderPipeline(state.s);  // the rival league shows the desk's own line
+  renderFloor();
 }
 function renderEquityComparison(rows) {
   if (!$("#equity-difference")) return;
@@ -578,6 +582,95 @@ function forwardTables(s) {
         row(`${b.excess == null ? "" : `${i + 1}. `}${esc(b.name)}`, `${esc(RIVAL_STYLE[b.name] || "")}<br>${esc(b.venue)} · ${b.symbols.length} symbols${b.speculative?.length ? ` (${b.speculative.length} speculative)` : ""} · since ${day(b.started)}`,
         b.curve, `${b.venue} ${b.name}`, [ret(b.total_return), pp(b.excess), pct(b.drawdown), pct(b.exposure, 0, false), money(b.fees + b.slippage), b.completed]))) : `<p class="muted">The rivals start with the next market update.</p>` };
 }
+
+// ---------------------------------------------------------------- trading floor
+const MOOD = { stopped: "Stopped", offline: "Away", asleep: "Asleep", paused: "On a break", trading: "Trading", researching: "Researching", testing: "Testing",
+  celebrating: "Celebrating", panicking: "Panicking", watching: "Watching" };
+const FLOOR_ROOMS = [["Analyst", (p) => p.role === "analyst"], ["Strategies and probes", (p) => ["strategy", "probe"].includes(p.role), "No strategy or probe is live, so these desks are empty."],
+  ["Rivals · stocks", (p) => p.role === "rival" && p.venue === "NASDAQ", "The rivals start with the next market update."],
+  ["Rivals · crypto", (p) => p.role === "rival" && p.venue === "CRYPTO", "The rivals start with the next market update."]];
+const stillFloor = matchMedia("(prefers-reduced-motion: reduce)");
+const floorDesks = new Map();  // key -> { el, person }: desks stay mounted, so an update never drops keyboard focus
+let floorTimer = null, floorFrame = 0, floorColors = {};
+$("#floor-rooms").innerHTML = FLOOR_ROOMS.map(([title]) => `<section><h3>${title}</h3><ul></ul></section>`).join("");
+$("#floor-key").innerHTML = `<p class="secondary">Everything here follows stored records and moves nothing. The first rule that fits wins.</p><dl>${[
+  ["Stopped", "An emergency stop, the drawdown limit or an integrity halt is on. Rivals stop with the floor here, but their simulated books keep updating."],
+  ["Away", "The worker is offline."], ["Asleep", "Their market is closed."],
+  ["Trading", "An order is open, or one filled in the last 15 minutes."], ["Researching, testing", "The analyst's recorded activity."],
+  ["Celebrating", `Their own result rose ${pct(FLOOR_MOVES.own, 0, false)} or more in about a day.`],
+  ["Panicking", `Stocks fell ${pct(FLOOR_MOVES.NASDAQ, 1, false)} or crypto fell ${pct(FLOOR_MOVES.CRYPTO, 0, false)} in about a day, or their own result fell ${pct(FLOOR_MOVES.own, 0, false)}.`],
+  ["On a break", "The agent is paused."], ["Watching", "None of the above."]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
+function renderFloor(s = state.s) {
+  if (!s || $("#dashboard").dataset.view !== "floor") return;
+  const cast = floorCast(s, state.equityRows), markets = floorMarkets(s, state.equityRows);
+  const reading = (name, { open, move }, note = open ? "open" : "closed") => `<div><dt>${esc(name)} <span>${note}</span></dt>
+    <dd class="${!move ? "" : move.change < 0 ? "fell" : "rose"}">${move ? pct(move.change) : "–"}</dd><dd class="since">${move ? `since ${dt(move.since)}` : "no recent reading"}</dd></div>`;
+  updatePipelineSection("#floor-board", reading(`Stocks ${s.account.benchmark_symbol}`, markets.NASDAQ) + reading("Crypto BTC", markets.CRYPTO) + reading("Your desk", markets.desk, "equity"));
+  const count = Object.entries(MOOD).map(([k, label]) => [cast.filter((p) => p.mood === k).length, label.toLowerCase()]).filter(([n]) => n);
+  $("#floor-count").textContent = count.map(([n, label]) => `${n} ${label}`).join(" · ");
+  for (const [key, { el }] of floorDesks) if (!cast.some((p) => p.key === key)) { el.remove(); floorDesks.delete(key); }
+  document.querySelectorAll("#floor-rooms ul").forEach((list, room) => {
+    const [, belongs, empty] = FLOOR_ROOMS[room], people = cast.filter(belongs);
+    if (!people.length) { if (!list.querySelector(".muted")) list.innerHTML = `<li class="muted">${empty}</li>`; return; }
+    list.querySelector(".muted")?.remove();
+    people.forEach((person, i) => {
+      let desk = floorDesks.get(person.key);
+      if (!desk) {
+        const el = document.createElement("li"), w = personWidth(person.role);
+        el.innerHTML = `<a class="floor-desk"><canvas width="${w}" height="${PERSON_H}" style="--w:${w}" aria-hidden="true"></canvas><b></b><span></span></a>`;
+        el.querySelector("b").textContent = person.name;
+        floorDesks.set(person.key, desk = { el });
+        el.firstChild.addEventListener("focus", () => floorNote(desk.person)); el.addEventListener("pointerenter", () => floorNote(desk.person));
+      }
+      desk.person = person;
+      const link = desk.el.firstChild, exp = person.experiment;
+      link.className = `floor-desk ${person.mood}`;
+      link.href = person.id ? `#strategy-${person.id}` : person.role === "rival" ? "#pipeline" : exp ? `#experiment-${exp}` : "#journal";
+      for (const [k, v] of Object.entries({ strat: person.id, nav: person.role === "rival" ? "pipeline" : person.role === "analyst" && !exp ? "journal" : null, exp, league: person.role === "rival" ? "1" : null })) {
+        if (v) link.dataset[k] = v; else delete link.dataset[k];
+      }
+      link.setAttribute("aria-label", `${person.name}, ${floorRole(person)}. ${MOOD[person.mood]}. ${person.why}`);
+      if (link.lastChild.textContent !== MOOD[person.mood]) link.lastChild.textContent = MOOD[person.mood];
+      if (list.children[i] !== desk.el) list.insertBefore(desk.el, list.children[i] || null);
+    });
+  });
+  if (!$("#floor-note").textContent) floorNote(cast[0]);
+  paintFloor();
+}
+const floorRole = (p) => p.role === "analyst" ? "runs the desk" : `${p.venue === "NASDAQ" ? "stocks" : "crypto"} ${p.role}`;
+function floorNote(p) {
+  const opens = p.id ? "the strategy record" : p.role === "rival" ? "the rival league" : p.experiment ? `experiment #${p.experiment}` : "the journal";
+  $("#floor-note").innerHTML = `<b>${esc(p.name)}</b> · ${esc(MOOD[p.mood])}. ${esc(p.why)} <span class="muted">Opens ${opens}.</span>`;
+}
+function paintFloor() {
+  const wall = $("#floor-wall"), h = 44, w = Math.ceil(wall.clientWidth / (wall.clientHeight / h || 1));
+  if (!w) return;
+  floorColors = Object.fromEntries(["wall", "wallEdge", "skirting", "frame", "sill", "day", "night", "cloud", "cityDay", "cityNight", "paneDay", "shadow", "chair", "desk", "deskTop",
+    "deskEdge", "metal", "screen", "screenOff", "glass", "steam", "dim", "neutral", "good", "bad"].map((k) => [k, cssVar(`--fl-${k}`)]));
+  wall.width = w; wall.height = h;
+  drawWall(wall.getContext("2d"), w, h, state.s.sessions.NASDAQ.open, floorColors);
+  drawFloor();
+}
+function drawFloor() {
+  for (const { el, person } of floorDesks.values()) drawPerson(el.querySelector("canvas").getContext("2d"), person, stillFloor.matches ? 0 : floorFrame, floorColors);
+}
+// Runs only while someone can see it, and never with reduced motion.
+function animateFloor() {
+  clearInterval(floorTimer); floorTimer = null;
+  if ($("#dashboard").dataset.view !== "floor" || document.hidden || stillFloor.matches) return;
+  floorTimer = setInterval(() => { floorFrame++; drawFloor(); }, 160);
+}
+document.addEventListener("visibilitychange", animateFloor);
+stillFloor.addEventListener("change", () => { animateFloor(); renderFloor(); });
+new ResizeObserver(() => { if (state.s && $("#dashboard").dataset.view === "floor") paintFloor(); }).observe($("#floor-scene"));
+state.charts.floor = { theme: () => renderFloor() };
+// A rival's record is its row in the league, which sits folded in the pipeline.
+$("#floor-rooms").addEventListener("click", (event) => {
+  if (!event.target.closest("[data-league]")) return;
+  const league = $("#pipeline-league").closest("details");
+  league.open = true;
+  setTimeout(() => { league.scrollIntoView({ block: "start" }); league.querySelector("summary").focus({ preventScroll: true }); });
+});
 
 function marketAdmission(venue, d) {
   const failures = Object.entries(d.failures);
@@ -2026,7 +2119,7 @@ function openFromHash(event) {
   }
   const tab = Object.hasOwn(HASH_TAB, key) ? HASH_TAB[key] : null;
   if (tab) { goTo(tab, { hash: false }); return true; }
-  if (["overview", "pipeline", "journal"].includes(key) || (!hash && event)) { goTo(key || "overview", { hash: false }); return; }
+  if (["overview", "pipeline", "journal", "floor"].includes(key) || (!hash && event)) { goTo(key || "overview", { hash: false }); return; }
   drawerRequest++;
   closeDrawer?.({ keepHash: true });
   if (hash === "#chats") {
@@ -2045,7 +2138,7 @@ window.addEventListener("hashchange", openFromHash);
 // Shortcuts navigate or change presentation only. Desk controls are explicit buttons.
 const TAB_KEYS = ["research", "strategies", "graveyard", "orders", "market", "system"];
 const shortcutList = () => [
-  ["?", "Show this list"], ["/", isOperator() ? "Ask the desk" : null], ["O", "Overview"], ["J", "Analyst journal"],
+  ["?", "Show this list"], ["/", isOperator() ? "Ask the desk" : null], ["O", "Overview"], ["J", "Analyst journal"], ["F", "Trading floor"],
   [`1–${isOperator() ? 6 : 5}`, `Views: ${TAB_KEYS.filter((k) => k !== "system" || isOperator()).map((k) => $(`#tabs [data-tab="${k}"]`).textContent).join(", ")}`],
   ["T", "Switch light / dark theme"], ["Esc", "Close a drawer or dialog"],
 ].filter(([, what]) => what);
@@ -2086,6 +2179,7 @@ document.addEventListener("keydown", (e) => {
   else if (k === "/" && isOperator()) { $("#ask-input").focus(); $("#ask-input").scrollIntoView({ block: "nearest" }); }
   else if (k === "o") goTo("overview");
   else if (k === "j") goTo("journal");
+  else if (k === "f") goTo("floor");
   else if (/^[1-6]$/.test(k) && tabs[+k - 1]) goTo(tabs[+k - 1]);
   else if (k === "t") $("#btn-theme").click();
   else return;
@@ -2095,7 +2189,7 @@ async function refresh() {
   try {
     const s = await api("/api/state"); state.s = s;
     state.lastRefresh = Date.now() / 1000; $("#connection-alert").classList.add("hidden");
-    renderBadges(s); renderAlerts(s); renderKPIs(s); renderPipeline(s); renderNow(s); renderBeliefs(s); renderPositions(s);
+    renderBadges(s); renderAlerts(s); renderKPIs(s); renderPipeline(s); renderNow(s); renderBeliefs(s); renderPositions(s); renderFloor();
   } catch (err) {
     if (err.message !== "login required") {
       $("#desk-health").className = "desk-health bad";
