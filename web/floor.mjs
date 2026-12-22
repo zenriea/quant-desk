@@ -3,15 +3,15 @@ const SKIN = [["#f0c8a4", "#d3a27c"], ["#dba57c", "#b98058"], ["#a9714c", "#8756
 const HAIR = ["#2b2422", "#5a3b28", "#b98d4f", "#7d7f86", "#8a4030"];
 const SHIRT = ["#8f4a4a", "#4a6d8f", "#5d8a6b", "#a8803f", "#6a5a8f", "#4d8791", "#a0607a"];
 const STYLES = ["short", "long", "bun", "curly", "bald", "side", "mohawk", "ponytail", "bob"];
-// The twelve rivals. A style keeps its theme in both markets: stock rivals dress for the office, crypto rivals do not.
+// The twelve rivals. A style keeps its theme in both markets: stock rivals wear business dress, crypto rivals wear what they like.
 // [skin, hair, style, outfit, shirt, accent, hat, glasses, thing on the desk, desk front, desk color, habit]
 const RIVALS = {
-  "NASDAQ-Equal weight": [2, "#7d7f86", "bun", "suit", "#5f7f9e", "#c2a25a", null, true, "scale", 0, 0, 0],
-  "NASDAQ-20-day trend": [0, "#b98d4f", "side", "cardigan", "#5d8a6b", "#e3e6ea", null, false, "ruler", 1, 2, 3],
-  "NASDAQ-Weekly momentum": [1, "#8a4030", "short", "track", "#86598c", "#e9d9a3", "headband", false, "trophy", 5, 1, 2],
-  "NASDAQ-Dip buyer": [3, "#2b2422", "bald", "suit", "#3f7079", "#d98a6a", null, false, "dip", 3, 3, 1],
-  "NASDAQ-Breakout chaser": [1, "#5a3b28", "curly", "bomber", "#a8683f", "#4b3a2f", "goggles", false, "rocket", 2, 0, 2],
-  "NASDAQ-Low volatility": [0, "#a9abb1", "long", "cardigan", "#7c8a5a", "#d8d2c0", null, true, "bonsai", 4, 2, 1],
+  "NASDAQ-Equal weight": [2, "#7d7f86", "bun", "suit", "#4a6590", "#c2a25a", null, true, "scale", 0, 0, 0],
+  "NASDAQ-20-day trend": [0, "#b98d4f", "side", "waistcoat", "#dfe4ea", "#4f7a60", null, false, "ruler", 1, 2, 3],
+  "NASDAQ-Weekly momentum": [1, "#8a4030", "short", "double", "#80475f", "#e0b45c", null, false, "trophy", 5, 1, 2],
+  "NASDAQ-Dip buyer": [3, "#2b2422", "bald", "bowtie", "#3f7079", "#d98a6a", null, false, "dip", 3, 3, 1],
+  "NASDAQ-Breakout chaser": [1, "#5a3b28", "curly", "pinstripe", "#5d6375", "#c65a4e", null, false, "rocket", 2, 0, 2],
+  "NASDAQ-Low volatility": [0, "#a9abb1", "long", "pearls", "#6d7550", "#f1ece0", null, true, "bonsai", 4, 2, 1],
   "CRYPTO-Equal weight": [3, "#2b2422", "afro", "stripes", "#dfe4ea", "#4a6d8f", null, false, "blocks", 5, 3, 3],
   "CRYPTO-20-day trend": [1, "#5a3b28", "long", "hoodie", "#46705a", "#c9d1da", "beanie", false, "calendar", 2, 2, 0],
   "CRYPTO-Weekly momentum": [2, "#2b2422", "short", "tee", "#a0508a", "#e9d9a3", "cap", false, "stopwatch", 0, 1, 1],
@@ -75,8 +75,11 @@ export function drawPerson(ctx, person, frame, c) {
     const wear = {
       suit() { p(18, 19, 4, 4, "#e3e6ea"); p(19, 20, 2, 5, accent); p(17, 20, 1, 6, shade); p(22, 20, 1, 6, shade); p(24, 23, 2, 1, accent); },
       cardigan() { p(18, 19, 4, 11, accent); p(17, 20, 1, 10, shade); p(22, 20, 1, 10, shade); for (const y of [22, 25, 28]) p(23, y, 1, 1, PAPER); },
-      track() { p(19, 19, 2, 12, shade); p(14, 20, 1, 10, accent); p(25, 20, 1, 10, accent); p(17, 19, 6, 1, accent); },
-      bomber() { p(16, 19, 8, 2, accent); p(19, 20, 2, 11, shade); p(13, 28, 14, 2, accent); p(23, 23, 2, 2, "#e0b45c"); },
+      pinstripe() { for (const x of [14, 16, 24, 26]) p(x, 20, 1, 11, tone(shirt, 1.35)); p(18, 19, 4, 5, "#e3e6ea"); p(19, 20, 2, 6, accent); p(17, 20, 1, 6, shade); p(22, 20, 1, 6, shade); p(24, 22, 2, 2, accent); },
+      waistcoat() { p(15, 20, 10, 11, accent); p(18, 19, 4, 4, shirt); p(19, 20, 2, 5, "#2f3b4d"); p(15, 20, 1, 11, tone(accent, .7)); p(24, 20, 1, 11, tone(accent, .7)); for (const y of [26, 28, 30]) p(20, y, 1, 1, "#e0b45c"); },
+      double() { p(17, 19, 6, 4, "#e3e6ea"); p(19, 20, 2, 4, "#2f3b4d"); p(16, 20, 1, 5, shade); p(23, 20, 1, 5, shade); for (const y of [25, 28]) { p(17, y, 1, 1, accent); p(22, y, 1, 1, accent); } p(24, 23, 2, 1, "#e3e6ea"); },
+      bowtie() { p(17, 19, 6, 9, "#e3e6ea"); p(17, 20, 2, 2, accent); p(21, 20, 2, 2, accent); p(19, 20, 2, 1, tone(accent, .7)); p(16, 20, 1, 9, INK); p(23, 20, 1, 9, INK); p(20, 24, 1, 1, INK); p(20, 26, 1, 1, INK); },
+      pearls() { p(17, 19, 6, 6, accent); for (const [x, y] of [[17, 19], [18, 20], [19, 21], [20, 21], [21, 20], [22, 19]]) p(x, y, 1, 1, "#b9c3d6"); p(16, 20, 1, 7, shade); p(23, 20, 1, 7, shade); p(20, 27, 1, 1, "#e0b45c"); p(24, 22, 2, 2, "#e0b45c"); },
       stripes() { for (const y of [21, 24, 27]) p(13, y, 14, 1, accent); },
       hoodie() { p(14, 17, 12, 3, shade); p(18, 18, 4, 2, skinDark); p(17, 21, 1, 4, accent); p(22, 21, 1, 4, accent); p(16, 26, 8, 3, shade); },
       tee() { p(17, 19, 6, 1, skinDark); p(17, 22, 6, 5, accent); p(19, 23, 2, 3, shirt); },
@@ -101,8 +104,6 @@ export function drawPerson(ctx, person, frame, c) {
     if (style === "bob") { p(x - 1, y + 1, 2, 8, hair); p(x + 9, y + 1, 2, 8, hair); p(x + 1, y + 3, 8, 1, hair); }
   }
   function hatOn(x, y) {
-    if (look.hat === "headband") { p(x, y + 2, 10, 1, accent); p(x, y + 3, 10, 1, tone(accent, .85)); }
-    if (look.hat === "goggles") { p(x, y + 1, 10, 1, "#3a2f28"); p(x + 1, y, 4, 3, "#c2a25a"); p(x + 5, y, 4, 3, "#c2a25a"); p(x + 2, y + 1, 2, 1, "#a8d8e8"); p(x + 6, y + 1, 2, 1, "#a8d8e8"); }
     if (look.hat === "beanie") { p(x + 1, y - 2, 8, 3, "#b0574f"); p(x, y + 1, 10, 2, "#c97a6c"); p(x + 4, y - 3, 2, 1, PAPER); }
     if (look.hat === "cap") { p(x + 1, y - 1, 8, 2, "#d08a3f"); p(x, y + 1, 10, 2, "#d08a3f"); p(x - 3, y + 2, 4, 1, "#a96c2d"); }
     if (look.hat === "snorkel") { p(x + 1, y - 1, 8, 4, "#e08a3f"); p(x + 2, y, 6, 2, "#a8d8e8"); p(x + 11, y - 3, 1, 9, "#e08a3f"); p(x + 11, y - 4, 1, 2, "#e7f1ee"); }
@@ -149,7 +150,7 @@ export function drawPerson(ctx, person, frame, c) {
       p(12, 29, 4, 2, skin); p(26, 22, 3, 8, shade); p(24, 20, 3, 5, shirt); p(22, 17, 4, 3, skin);
     } else if (mood === "paused" || (mood === "watching" && habit === 2)) {  // a hot drink
       const y = mood === "watching" && lazy === 1 ? 15 : 22;
-      p(13, 29, 4, 2, skin); p(19, y, 5, 5, accent === "#4b3a2f" ? "#d98a6a" : GREY); p(24, y + 1, 1, 3, GREY); p(23, y + 2, 3, 3, skin);
+      p(13, 29, 4, 2, skin); p(19, y, 5, 5, GREY); p(24, y + 1, 1, 3, GREY); p(23, y + 2, 3, 3, skin);
       if (y === 22) { p(20 + slow, 19, 1, 2, c.steam); p(22 - slow, 17, 1, 2, c.steam); }
     } else if (mood === "watching") {  // taking notes
       p(15, 28, 10, 3, PAPER); p(16, 29, 3 + lazy, 1, "#8d93a0"); p(12, 29, 3, 2, skin); p(22 + beat * slow, 26, 1, 3, "#d3b665"); p(23, 28, 4, 3, skin);
