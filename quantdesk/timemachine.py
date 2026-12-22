@@ -1,8 +1,8 @@
 """The desk as its own records had it at a past moment. Reads only.
 
 Most tables only grow, so a cut on their timestamp is enough. A few rows are updated later (an experiment is re-judged,
-a strategy is retired or resized, a belief is replaced): for those the earlier value is worked out from the append-only
-record of the change, never read from the row. What has no such record is left out: quotes, price history (providers
+a strategy is retired or resized, a belief is replaced): for those the earlier value comes from the append-only record of the
+change, or from the first verdict that the experiment keeps. What has no such record is left out: quotes, price history (providers
 correct it later), the analyst's live status, news older than a week and the rivals' books.
 """
 from __future__ import annotations
@@ -36,9 +36,12 @@ def _snapshot(at: float):
 
 def _account(at: float) -> dict | None:
     s = _snapshot(at)
+    if not s:
+        return None
     initial = float(db.get_meta("initial_capital"))
-    return s and {"at": s["ts"], "equity": s["equity"], "cash": s["cash"], "gross": s["gross"], "return": s["equity"] / initial - 1,
-                  "benchmark_return": s["benchmark_equity"] / initial - 1 if s["benchmark_equity"] else None}
+    return {"at": s["ts"], "equity": s["equity"], "cash": s["cash"], "gross": s["gross"], "return": s["equity"] / initial - 1,
+            "benchmark": _settings("benchmarks", s["ts"])["account"],
+            "benchmark_return": s["benchmark_equity"] / initial - 1 if s["benchmark_equity"] else None}
 
 
 def _positions(at: float, strategies: list[dict]) -> list[dict]:
@@ -80,17 +83,17 @@ def _open_orders(at: float) -> list[dict]:
 
 
 def _research(at: float) -> dict:
-    """Verdicts come from the journal: a re-judge overwrites the experiment, but each verdict has its own entry."""
-    verdicts = {}
-    for r in db.q("SELECT title, json_extract(refs,'$.experiment_id') eid FROM journal WHERE kind='test' AND ts<=? ORDER BY id", (at,)):
-        for verdict in ("passed", "failed"):
-            if r["title"].endswith((f"({verdict} gates)", f"({verdict})")):
-                verdicts[r["eid"]] = verdict
+    """An experiment keeps its first verdict when it is judged again. Later ones each have their own journal entry."""
+    judged_again = {r["eid"]: "passed" if r["title"].endswith("(passed)") else "failed" for r in db.q(
+        "SELECT title, json_extract(refs,'$.experiment_id') eid FROM journal WHERE kind='test' AND title LIKE 'Re-judged experiment %' "
+        "AND ts<=? ORDER BY id", (at,))}
     rows = []
-    for e in db.q("SELECT e.id, e.venue, e.status, e.completed_at, h.title, json_extract(e.test,'$.total_return') test_return "
+    for e in db.q("SELECT e.id, e.venue, e.status, e.completed_at, h.title, json_extract(e.test,'$.total_return') test_return, "
+                  "COALESCE(json_extract(e.gates,'$.first_judged.passed'), json_extract(e.gates,'$.passed')) first_passed "
                   "FROM experiments e JOIN hypotheses h ON h.id=e.hypothesis_id WHERE e.created_at<=? ORDER BY e.id DESC", (at,)):
         done = e["completed_at"] is not None and e["completed_at"] <= at
-        status = "running" if not done else e["status"] if e["status"] in ("error", "interrupted") else verdicts.get(e["id"], "finished")
+        first = "finished" if e["first_passed"] is None else "passed" if e["first_passed"] else "failed"
+        status = "running" if not done else e["status"] if e["status"] in ("error", "interrupted") else judged_again.get(e["id"], first)
         rows.append({"id": e["id"], "title": e["title"], "venue": e["venue"], "status": status, "test_return": e["test_return"] if done else None})
     return {"tested": sum(r["status"] in ("passed", "failed", "finished") for r in rows),
             "passed": sum(r["status"] == "passed" for r in rows), "latest": rows[:8]}
@@ -98,24 +101,31 @@ def _research(at: float) -> dict:
 
 def _beliefs(at: float) -> list[dict]:
     """Nothing records when a belief was replaced, so the saving rule is run again over the beliefs written by then:
-    a new one replaces an older one that makes the same claim, and each market keeps its newest eight."""
+    a new one replaces older ones that make the same claim, and after each batch a market keeps its newest eight."""
     from .agent.research_loop import BELIEFS_KEPT, same_claim
     kept: dict[str, list] = {}
-    for b in db.q("SELECT id, ts, venue, statement, confidence FROM beliefs WHERE ts<=? ORDER BY id", (at,)):
-        rest = [o for o in kept.get(b["venue"], []) if not same_claim(o["statement"], b["statement"])]
-        kept[b["venue"]] = [*rest, dict(b)][-BELIEFS_KEPT:]
-    return sorted((b for rows in kept.values() for b in rows), key=lambda b: -b["id"])
+    for b in db.q("SELECT id, ts, venue, statement, confidence, llm_call_id FROM beliefs WHERE ts<=? ORDER BY id", (at,)):
+        rows = kept.get(b["venue"], [])
+        # One batch shares its model call; without one, its rows are written within moments of each other.
+        if rows and (rows[-1]["llm_call_id"] != b["llm_call_id"] or b["llm_call_id"] is None and b["ts"] - rows[-1]["ts"] >= 1):
+            rows = rows[-BELIEFS_KEPT:]
+        kept[b["venue"]] = [*(o for o in rows if not same_claim(o["statement"], b["statement"])), dict(b)]
+    return sorted((b for rows in kept.values() for b in rows[-BELIEFS_KEPT:]), key=lambda b: -b["id"])
+
+
+def _settings(group: str, at: float) -> dict:
+    """A settings group as it stood: the defaults with every recorded change up to then."""
+    values = dict(DEFAULT_SETTINGS[group])
+    for r in db.q("SELECT detail FROM audit_log WHERE action=? AND ts<=? ORDER BY id", (f"settings.{group}", at)):
+        values |= db.loads(r["detail"], {}) or {}
+    return values
 
 
 def _controls(at: float) -> dict:
-    agent = dict(DEFAULT_SETTINGS["agent"])
-    for r in db.q("SELECT detail FROM audit_log WHERE action='settings.agent' AND ts<=? ORDER BY id", (at,)):
-        agent |= db.loads(r["detail"], {}) or {}
-
     def on(started: str, cleared: str) -> bool:
         r = db.q1("SELECT title FROM journal WHERE title IN (?,?) AND ts<=? ORDER BY id DESC LIMIT 1", (started, cleared, at))
         return bool(r) and r["title"] == started
-    return {**agent, "drawdown_halt": on("Max drawdown reached - new risk halted", "Drawdown halt reset by operator"),
+    return {**_settings("agent", at), "drawdown_halt": on("Max drawdown reached - new risk halted", "Drawdown halt reset by operator"),
             "system_halt": on("Ledger integrity check FAILED - new risk halted", "System halt cleared by operator"),
             "daily_loss": bool(db.q1("SELECT 1 FROM journal WHERE title='Daily loss limit reached' AND ts<=? AND ts>=?",
                                      (at, at - at % 86400)))}

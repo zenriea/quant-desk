@@ -129,3 +129,50 @@ def test_stepping_by_keyboard_and_going_to_an_exact_time(past):
     page.clock.run_for(200)
     pw.expect(page.locator("#time-summary")).to_contain_text("The agent was paused. Nothing was live.")
     pw.expect(page.locator("#time-grid")).to_contain_text("SECRET FUTURE")
+
+
+HOLD = """
+    const real = window.fetch; window.held = null;  // set to [] to keep the next answers waiting
+    window.fetch = (url, options) => !String(url).includes('/api/rewind') || !held ? real(url, options) :
+      new Promise((done) => held.push(async (fail) => done(fail ? new Response('{"detail": "broken"}', {status: 500}) : await real(url, options))));"""
+
+
+def test_a_failed_load_goes_back_to_the_moment_on_screen(past):
+    page, pw, moments = past
+    page.add_init_script(HOLD)
+    page.goto("http://desk.test/#time")
+    slide(page, moments["holding"] + 60)
+    grid, title = page.locator("#time-grid"), page.locator("#time-at")
+    pw.expect(grid).to_contain_text("40 at $104")
+    shown, position = title.inner_text(), page.locator("#time-slider").input_value()
+    page.evaluate("held = []")
+    slide(page, moments["start"] + 60)
+    page.wait_for_function("held.length === 1")
+    pw.expect(grid).to_have_attribute("aria-busy", "true")  # the old figures are marked as old while the new ones load
+    page.evaluate("held[0](true)")
+    pw.expect(title).to_have_text(shown)
+    pw.expect(grid).to_have_attribute("aria-busy", "false")
+    pw.expect(grid).to_contain_text("40 at $104")
+    assert page.locator("#time-slider").input_value() == position
+
+
+@pytest.mark.parametrize("loading", [True, False])
+def test_a_step_starts_from_the_moment_just_chosen(past, loading):
+    page, pw, moments = past
+    page.add_init_script(HOLD)
+    page.goto("http://desk.test/#time")
+    slide(page, moments["holding"] + 40 * 3600)  # the end, where the entry before is the retirement
+    pw.expect(page.locator("#time-grid")).to_contain_text("SECRET FUTURE")
+    if loading:
+        page.evaluate("held = []")
+        slide(page, moments["holding"] - 60)
+        page.wait_for_function("held.length === 1")
+        page.get_by_role("button", name="Earlier entry").click()
+        page.evaluate("const [answer] = held; held = null; answer()")
+    else:  # the slider has moved, and its short wait before loading is not over
+        page.evaluate("""at => { const el = document.querySelector('#time-slider'); el.value = at;
+            el.dispatchEvent(new Event('input', {bubbles: true})); document.querySelector('[data-step="earlier"]').click(); }""", moments["holding"] - 60)
+    pw.expect(page.locator("#time-at")).to_contain_text("22:00")  # when the probe started
+    pw.expect(page.locator(".time-journal li")).to_have_count(2)
+    page.clock.run_for(500)
+    pw.expect(page.locator("#time-at")).to_contain_text("22:00")

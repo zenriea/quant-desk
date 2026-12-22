@@ -1035,6 +1035,8 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; font: 600 12px v
 .time-now { padding: 6px 20px 18px; }
 .time-now h3 { margin: 0 0 4px; font-size: 20px; font-weight: 650; letter-spacing: -.015em; }
 .time-now p { margin: 0; color: var(--text-secondary); }
+.time-now p, .time-grid { transition: opacity .15s .15s; }
+.time-now[aria-busy="true"] p, .time-grid[aria-busy="true"] { opacity: .5; }
 .time-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--border); border-block: 1px solid var(--border); }
 .time-grid section { padding: 16px 20px; background: var(--surface-1); min-width: 0; }
 .time-grid h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }

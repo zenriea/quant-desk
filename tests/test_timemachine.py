@@ -165,3 +165,52 @@ def test_halts_follow_the_journal_lines_the_desk_writes(env):
         [True, False, False], [False, False, False], [False, True, False], [False, False, False], [False, False, True]]
     clock.advance(86400)
     assert timemachine.rewind(clock.now())["controls"]["daily_loss"] is False
+
+
+def test_a_database_without_an_account_yet_is_empty_not_an_error(env):
+    db.ex("DELETE FROM cash_ledger")
+    db.ex("DELETE FROM meta WHERE key IN ('account_started_at', 'initial_capital')")
+    r = timemachine.rewind(clock.now())
+    assert r["account"] is None and r["positions"] == r["journal"] == []
+
+
+def test_the_benchmark_keeps_the_name_it_had(env):
+    start = clock.now() // 60 * 60
+    clock.advance(start + 3600 - clock.now())
+    for ts in (start, start + 7200):
+        db.ex("INSERT INTO equity_snapshots(ts, equity, cash, gross, crypto_gross, benchmark_equity, peak_equity) VALUES(?,100000,100000,0,0,101000,100000)", (ts,))
+    settings.operator_update("benchmarks", {"CRYPTO": "ETH-USD"})  # another benchmark: no effect on this one
+    settings.operator_update("benchmarks", {"account": "SPY"})
+    clock.advance(7200)
+    assert [timemachine.rewind(start + t)["account"]["benchmark"] for t in (3599, 3601, 7300)] == ["QQQ", "QQQ", "SPY"]
+
+
+def test_beliefs_are_trimmed_once_per_batch_like_the_desk_does(env):
+    order(make_strategy(), "buy", 1)
+    believe(*(f"{w}one {w}two {w}three" for w in ("a", "b", "c", "d", "e", "f")), "red blue green lamp", "red blue gold chair")
+    clock.advance(3600)
+    before = seen(clock.now())
+    assert len(before["beliefs"]) == 8
+    clock.advance(3600)
+    # The first is new, the second replaces two at once: there is room for all, so the oldest one stays.
+    believe("something quite new", "red blue green gold")
+    active = {b["id"] for b in db.q("SELECT id FROM beliefs WHERE status='active'")}
+    assert len(active) == 8 and {b["id"] for b in seen(clock.now())["beliefs"]} == active
+    assert seen(before["at"]) == before
+
+
+def test_a_long_title_does_not_lose_its_verdict(env, monkeypatch):
+    from quantdesk.agent import research_loop
+    from test_agent import _seed_nasdaq
+    _seed_nasdaq()
+    evaluate, analyst = research_loop.G.evaluate, type(research_loop.get_analyst())
+    propose = analyst.propose
+
+    def long_title(self, ctx):
+        prop, call_id = propose(self, ctx)
+        return {**prop, "title": "A very long title " * 20}, call_id
+    monkeypatch.setattr(research_loop.G, "evaluate", lambda res, g: {**evaluate(res, g), "passed": True, "failed": []})
+    monkeypatch.setattr(analyst, "propose", long_title)
+    research_loop.research_cycle("NASDAQ")
+    assert len(db.q1("SELECT title FROM hypotheses")["title"]) > 300
+    assert timemachine.rewind(clock.now())["research"]["passed"] == 1
