@@ -161,6 +161,11 @@ CREATE TABLE IF NOT EXISTS ideas (
   id INTEGER PRIMARY KEY, ts REAL NOT NULL, venue TEXT NOT NULL, text TEXT NOT NULL,
   status TEXT NOT NULL, note TEXT, experiment_id INTEGER);
 
+-- When a company filed its results, and recent headlines (marketdata/events.py).
+CREATE TABLE IF NOT EXISTS earnings (symbol TEXT NOT NULL, ts REAL NOT NULL, PRIMARY KEY (symbol, ts)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS news (
+  id INTEGER PRIMARY KEY, ts REAL NOT NULL, headline TEXT NOT NULL, source TEXT, url TEXT, symbols TEXT NOT NULL);
+
 CREATE TABLE IF NOT EXISTS corporate_actions (
   id INTEGER PRIMARY KEY, ts REAL NOT NULL, symbol TEXT NOT NULL, kind TEXT NOT NULL,
   ratio REAL NOT NULL, detail TEXT);

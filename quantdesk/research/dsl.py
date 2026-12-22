@@ -7,6 +7,7 @@ function is causal: the value at bar t depends only on bars <= t.
 Values are 2-D arrays shaped (T, N): T bars x N symbols.
 
 Names:      open high low close volume, plus strategy parameters
+Events:     days_to_fed days_since_fed days_since_earnings (built in marketdata/events.py)
 Functions:  sma ema std ret lag highest lowest rsi zscore rvol atr crossover crossunder
             abs log min max rank market
 Operators:  + - * /  < <= > >=  and or not
@@ -19,6 +20,7 @@ import math
 import numpy as np
 
 SERIES = ("open", "high", "low", "close", "volume")
+EVENTS = ("days_to_fed", "days_since_fed", "days_since_earnings")
 FUNCS = {
     "sma": 2, "ema": 2, "std": 2, "ret": 2, "lag": 2, "highest": 2, "lowest": 2, "rsi": 2,
     "zscore": 2, "rvol": 1, "atr": 1, "crossover": 2, "crossunder": 2, "abs": 1, "log": 1,
@@ -62,7 +64,7 @@ def validate(expr: str, params: dict | None = None) -> set[str]:
                 raise DSLError("numeric constants must be finite")
             return
         if isinstance(node, ast.Name):
-            if node.id in SERIES:
+            if node.id in SERIES or node.id in EVENTS:
                 return
             if node.id in params:
                 used.add(node.id)
@@ -275,7 +277,7 @@ def _ev(node, ctx: Context):
     if isinstance(node, ast.Constant):
         return float(node.value)
     if isinstance(node, ast.Name):
-        if node.id in SERIES:
+        if node.id in SERIES or node.id in EVENTS:
             return p[node.id]
         return float(ctx.params[node.id])
     if isinstance(node, ast.UnaryOp):

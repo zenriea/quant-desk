@@ -318,6 +318,7 @@ export const LIMIT_FIELDS = [
   { g: "schedule", k: "crypto_research_hours", label: "Crypto research every", unit: "hours", loosens: 0 },
   { g: "schedule", k: "nasdaq_research_hours", label: "Stock research every", unit: "hours", loosens: 0 },
   { g: "schedule", k: "max_research_per_day", label: "Max experiments per venue per day", unit: "int", loosens: 0 },
+  { g: "schedule", k: "evolution_per_day", label: "Variants of good ideas per venue per day", unit: "int", hint: "count toward the limit above; 0 turns them off", loosens: 0 },
   { g: "schedule", k: "review_hour_utc", label: "Daily review hour (UTC)", unit: "hour", loosens: 0 },
 ];
 export const UNIT_SUFFIX = { pct: "%", usd: "$", bp: "bp", sec: "s", hours: "h", days: "d", hour: ":00 UTC" };

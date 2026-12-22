@@ -368,6 +368,7 @@ async def experiments(limit: int = Query(100, ge=1, le=500)):
         from ..agent.research_loop import lifetime_reuse_counts
         rows = _rows("SELECT e.id, e.hypothesis_id, e.created_at, e.completed_at, e.venue, e.kind, e.status, "
                      "e.chosen_params, e.test, e.gates, e.leakage, e.error, h.title, h.author, "
+                     "json_extract(e.spec,'$.evolved_from[0]') AS variant_of, "
                      "s.id AS strategy_id, s.probe AS strategy_probe, s.status AS strategy_status FROM experiments e "
                      "JOIN hypotheses h ON h.id=e.hypothesis_id "
                      "LEFT JOIN strategies s ON s.id = (SELECT id FROM strategies WHERE experiment_id=e.id ORDER BY id DESC LIMIT 1) "
@@ -623,6 +624,18 @@ async def universe():
 async def market_regimes():
     from ..research import regimes
     return await run_in_threadpool(regimes.report)
+
+
+@app.get("/api/events", dependencies=[Depends(require_auth)])
+async def events_calendar():
+    from ..marketdata import events
+    return await run_in_threadpool(events.calendar)
+
+
+@app.get("/api/news", dependencies=[Depends(require_operator)])  # licensed text: never on a public page
+async def news():
+    from ..marketdata import events
+    return await run_in_threadpool(events.headlines)
 
 
 @app.get("/api/crash", dependencies=[Depends(require_auth)])
