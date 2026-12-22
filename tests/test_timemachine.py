@@ -214,3 +214,39 @@ def test_a_long_title_does_not_lose_its_verdict(env, monkeypatch):
     research_loop.research_cycle("NASDAQ")
     assert len(db.q1("SELECT title FROM hypotheses")["title"]) > 300
     assert timemachine.rewind(clock.now())["research"]["passed"] == 1
+
+
+def test_retiring_twice_keeps_the_first_date_and_reason(env):
+    sid = make_strategy()
+    strat = dict(db.q1("SELECT * FROM strategies WHERE id=?", (sid,)))
+    live.retire_strategy(strat, "first")
+    retired_at = clock.now()
+    clock.advance(3600)
+    live.retire_strategy(strat, "again")
+    assert tuple(db.q1("SELECT retired_at, retire_reason FROM strategies WHERE id=?", (sid,))) == (retired_at, "first")
+    assert timemachine.rewind(retired_at + 60)["strategies"][0]["status"] == "retired"
+
+
+def test_a_daily_loss_blocks_entries_for_the_whole_day_even_after_a_recovery(env, monkeypatch):
+    """So the time machine may call them blocked until midnight UTC, whatever equity does after the breach."""
+    from quantdesk.agent import journal
+    from quantdesk.trading import execution, risk
+    put_quote("AAPL", 100, 100.1)
+    mtm.snapshot()
+    equity = ledger.equity_breakdown
+    monkeypatch.setattr(ledger, "equity_breakdown", lambda: {**equity(), "equity": 90_000.0})
+    monkeypatch.setitem(settings.DEFAULT_SETTINGS["risk"], "max_drawdown_pct", 0.5)
+    assert [e["kind"] for e in risk.monitor()] == ["daily_loss_limit"]
+    journal.write("risk", "Daily loss limit reached", "", author="system")
+    monkeypatch.setattr(ledger, "equity_breakdown", equity)  # recovered in full
+    clock.advance(600)
+    put_quote("AAPL", 100, 100.1)
+    sid = make_strategy()
+    placed = oms.create_order(symbol="AAPL", side="buy", qty=5, reason="entry", rationale="t", idem_key="after", strategy_id=sid)
+    assert placed["status"] == "submitted"  # accepted, because the loss itself is gone
+    clock.advance(60)
+    put_quote("AAPL", 100, 100.1)
+    execution.process_orders()
+    closed = db.q1("SELECT status, filled_qty, status_note FROM orders WHERE id=?", (placed["id"],))
+    assert closed["status"] == "cancelled" and not closed["filled_qty"] and "daily loss limit" in closed["status_note"]
+    assert timemachine.rewind(clock.now())["controls"]["daily_loss"] is True
