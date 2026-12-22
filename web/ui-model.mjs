@@ -465,7 +465,7 @@ export function briefingScript(b, zone) {
     if (a.at === a.since) { if (b.now - a.at < 86400) out.push("There is no earlier record to compare it with."); }
     else out.push(`It ${moved(a.change)} ${span}` +
       (a.benchmark_change == null ? "." : `, while its benchmark, ${coin(a.benchmark)}, ${moved(a.benchmark_change)}.`));
-    out.push(`Since the start it is ${flat(a.total) ? "flat" : `${a.total > 0 ? "up" : "down"} ${percent(a.total)}`}, and ${flat(a.invested) ? "all of it is in cash" : `${Math.round(a.invested * 100)} percent of it is invested`}.`);
+    out.push(`Since the start it is ${flat(a.total) ? "flat" : `${a.total > 0 ? "up" : "down"} ${percent(a.total)}`}, and ${!a.invested ? "all of it is in cash" : `${a.invested < 0.01 ? "less than 1" : Math.round(a.invested * 100)} percent of it is invested`}.`);
   } else out.push("There is no account record yet.");
 
   if (!c.n) out.push("No trades closed in the last day.");

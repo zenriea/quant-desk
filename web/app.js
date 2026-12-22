@@ -794,7 +794,7 @@ function renderCheckin(s = state.s, v = s && tradingVerdict(s)) {
 // The browser reads it aloud, one sentence at a time: some voices go silent in the middle of a long text.
 const speech = window.speechSynthesis;
 speech?.getVoices();  // the first call only asks for the list, which arrives later
-let briefingRun = 0, briefingOn = false;
+let briefingRun = 0, briefingAsked = 0, briefingOn = false;
 const BRIEFING_NOTE = $("#briefing-note").textContent;
 function briefingState(on, note = BRIEFING_NOTE) {
   briefingOn = on;
@@ -810,8 +810,9 @@ function stopBriefing(note) {
   briefingState(false, note);
 }
 async function writeBriefing() {
+  const asked = ++briefingAsked;
   const lines = briefingScript(await api("/api/briefing"));
-  $("#briefing-text ol").innerHTML = lines.map((line) => `<li>${esc(line)}</li>`).join("");
+  if (asked === briefingAsked) $("#briefing-text ol").innerHTML = lines.map((line) => `<li>${esc(line)}</li>`).join("");
   return lines;
 }
 async function playBriefing() {

@@ -565,6 +565,8 @@ test("the briefing never fills a gap in the records", () => {
   assert.match(down, /The last account record is from Saturday, December 19/);
   assert.doesNotMatch(down, /no earlier record|held steady|24 hours/);
   assert.match(said({ account: { ...account, change: 0.0002, total: 0, invested: 0 } }), /It held steady.*it is flat, and all of it is in cash\./);
+  for (const invested of [0.0003, 0.004, 0.0099]) assert.match(said({ account: { ...account, invested } }), /and less than 1 percent of it is invested\./);
+  assert.match(said({ account: { ...account, invested: 0.01 } }), /and 1 percent of it is invested\./);
   assert.doesNotMatch(said(), /Fed|undefined|NaN|null/);
 });
 

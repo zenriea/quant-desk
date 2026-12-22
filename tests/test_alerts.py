@@ -5,7 +5,7 @@ import pytest
 import requests
 
 from conftest import NASDAQ_OPEN_TS, make_strategy
-from quantdesk import alerts, clock, db
+from quantdesk import alerts, clock, db, settings
 
 URL = "https://discord.com/api/webhooks/123/secret-token"
 ONE = {"alerts": URL, "strategies": URL, "recap": URL}
@@ -173,11 +173,20 @@ def test_bad_extra_webhook_falls_back_to_the_main_channel(env, monkeypatch, capl
     assert "strategies" in caplog.text and "secret" not in caplog.text
 
 
-def test_briefing_and_recap_tell_the_same_recorded_day(env):
-    now = clock.now()
+def beat(ts):
+    db.ex("INSERT OR REPLACE INTO worker_lock(id,holder,heartbeat_at,started_at) VALUES(1,'w',?,?)", (ts, ts))
+
+
+def two_snapshots(now):
     for ts, equity, bench in ((now - 86400, 100_000, 100_000), (now, 99_000, 102_000)):
         db.ex("INSERT INTO equity_snapshots(ts, equity, cash, gross, crypto_gross, benchmark_equity, peak_equity) VALUES(?,?,?,?,0,?,?)",
               (ts, equity, equity / 2, equity / 2, bench, 100_000))
+
+
+def test_briefing_and_recap_tell_the_same_recorded_day(env):
+    now = clock.now()
+    two_snapshots(now)
+    beat(now)
     started, retired = make_strategy(), make_strategy()
     db.ex("UPDATE strategies SET name='Fresh', probe=1 WHERE id=?", (started,))
     db.ex("UPDATE strategies SET name='Old', activated_at=1, status='retired', retired_at=? WHERE id=?", (now, retired))
@@ -195,4 +204,38 @@ def test_briefing_and_recap_tell_the_same_recorded_day(env):
 def test_briefing_works_on_an_empty_desk_and_keeps_job_errors_private(env):
     db.ex("INSERT INTO jobs(name, last_started_at, last_status, last_error) VALUES('research', ?, 'error', 'secret detail')", (clock.now(),))
     b = alerts.briefing(clock.now())
-    assert b["account"] is None and b["problems"] == [] and "secret detail" not in str(b)
+    assert b["account"] is None and b["problems"] == ["Worker is not responding"] and "secret detail" not in str(b)
+
+
+def test_briefing_calls_the_worker_offline_as_soon_as_the_dashboard_does(env):
+    for age, problems in ((59, []), (60, ["Worker is not responding"]), (3600, ["Worker is not responding"])):
+        beat(clock.now() - age)
+        assert alerts.briefing(clock.now())["problems"] == problems
+    beat(clock.now() - 300)
+    assert alerts._problems(clock.now(), {}) == {}  # a Discord alert still waits ten minutes
+
+
+def test_briefing_and_recap_count_every_closed_trade(env):
+    from quantdesk.trading import ledger
+    sid = make_strategy()
+    for i in range(201):
+        for side, price in (("buy", 100.0), ("sell", 101.0 if i else 50.0)):  # the oldest trade is the only loss
+            oid = db.ex("INSERT INTO orders(client_order_id, strategy_id, symbol, venue, side, qty, status, reason, rationale, origin, created_at) "
+                        "VALUES(?,?,'AAPL','NASDAQ',?,1,'submitted','t','t','agent',?)", (f"{i}{side}", sid, side, clock.now()))
+            ledger.apply_fill(dict(db.q1("SELECT * FROM orders WHERE id=?", (oid,))), 1, price, 0.0, {})
+    clock.advance(60)
+    closed = alerts.briefing(clock.now())["closed"]
+    assert (closed["n"], closed["pnl"], closed["worst"]["pnl"]) == (201, pytest.approx(150), pytest.approx(-50))
+    assert "Closed trades: 201, +$150.00" in text(alerts.recap(clock.now(), []))
+
+
+def test_briefing_does_not_compare_two_different_benchmarks(env):
+    clock.advance(-3600)
+    settings.operator_update("benchmarks", {"account": "SPY"})
+    clock.advance(3600)
+    two_snapshots(clock.now())
+    account = alerts.briefing(clock.now())["account"]
+    assert account["benchmark_change"] is None and account["change"] == pytest.approx(-.01)
+    clock.advance(86400)
+    two_snapshots(clock.now() + 60)
+    assert alerts.briefing(clock.now() + 60)["account"]["benchmark_change"] == pytest.approx(.02)

@@ -57,6 +57,9 @@ def send(url: str, cards: list[dict]) -> bool:
     return True
 
 
+WORKER_DOWN = "Worker is not responding"
+
+
 def _problems(now: float, failing: dict[str, float]) -> dict[str, tuple[str, str, str]]:
     """What is wrong right now, as (title, text, what the operator needs to do).
 
@@ -73,7 +76,7 @@ def _problems(now: float, failing: dict[str, float]) -> dict[str, tuple[str, str
                          "Check the ledger, then clear the halt in Limits & system.")
     hb = db.q1("SELECT heartbeat_at FROM worker_lock WHERE id=1")
     if hb and now - hb["heartbeat_at"] >= TROUBLE_SEC:
-        out["worker"] = ("Worker is not responding", "Nothing is traded or monitored.",
+        out["worker"] = (WORKER_DOWN, "Nothing is traded or monitored.",
                          "Check the Railway logs if it does not recover soon.")
     jobs = {f"job:{r['name']}": r for r in db.q(
         # last_error survives while a retry runs. Old rows belong to jobs that no longer exist.
@@ -126,7 +129,7 @@ def _day(now: float) -> dict:
     snap = db.q1("SELECT * FROM equity_snapshots ORDER BY ts DESC LIMIT 1")
     before = db.q1("SELECT * FROM equity_snapshots WHERE ts<=? ORDER BY ts DESC LIMIT 1", (since,)) or \
         db.q1("SELECT * FROM equity_snapshots ORDER BY ts LIMIT 1")
-    return {"snap": snap, "before": before, "closed": autopsies(since=since),
+    return {"snap": snap, "before": before, "closed": autopsies(limit=-1, since=since),
             "live": db.q1("SELECT COALESCE(SUM(probe=0),0) s, COALESCE(SUM(probe=1),0) p FROM strategies WHERE status='active'"),
             "tested": db.q1("SELECT COUNT(*) n, COALESCE(SUM(status='passed'),0) ok FROM experiments "
                             "WHERE status IN ('passed','failed') AND completed_at>?", (since,)),
@@ -140,6 +143,14 @@ def briefing(now: float) -> dict:
     snap, before, closed = d["snap"], d["before"], d["closed"]
     started, retired = _changed(now - 86400, now)
     agent = settings.get("agent")
+    # No history is passed, so job errors stay out: they are the operator's, and a read-only visitor can listen too.
+    problems = [title for title, _, _ in _problems(now, {}).values()]
+    hb = db.q1("SELECT heartbeat_at FROM worker_lock WHERE id=1")
+    if not (hb and now - hb["heartbeat_at"] < 60) and WORKER_DOWN not in problems:  # the dashboard's rule; Discord waits longer
+        problems.append(WORKER_DOWN)
+    # Each benchmark is scaled from its own start, so two different ones cannot be compared.
+    switched = before and db.q1("SELECT 1 FROM audit_log WHERE action='settings.benchmarks' AND ts>=? "
+                                "AND json_extract(detail,'$.account') IS NOT NULL", (before["ts"],))
 
     def trade(t):
         return {"symbol": t["symbol"], "pnl": t["pnl"]}
@@ -148,14 +159,13 @@ def briefing(now: float) -> dict:
         return [{"kind": _kind(s), "name": s["name"]} for s in rows]
     return {
         "now": now, "paused": agent["paused"], "emergency_stop": agent["emergency_stop"],
-        # No history is passed, so job errors stay out: they are the operator's, and a read-only visitor can listen too.
-        "problems": [title for title, _, _ in _problems(now, {}).values()],
+        "problems": problems,
         "account": snap and {
             "at": snap["ts"], "since": before["ts"], "equity": snap["equity"], "change": snap["equity"] / before["equity"] - 1,
             "total": snap["equity"] / float(db.get_meta("initial_capital")) - 1, "invested": snap["gross"] / snap["equity"],
             "benchmark": settings.get("benchmarks")["account"],
             "benchmark_change": snap["benchmark_equity"] / before["benchmark_equity"] - 1
-            if snap["benchmark_equity"] and before["benchmark_equity"] else None},
+            if snap["benchmark_equity"] and before["benchmark_equity"] and not switched else None},
         "closed": {"n": len(closed), "pnl": sum(t["pnl"] for t in closed),
                    "best": trade(max(closed, key=lambda t: t["pnl"])) if closed else None,
                    "worst": trade(min(closed, key=lambda t: t["pnl"])) if closed else None},

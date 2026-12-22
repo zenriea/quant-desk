@@ -88,6 +88,26 @@ def test_briefing_stops_on_request_and_when_leaving_the_overview(desk):
         pw.expect(play).to_be_visible()
 
 
+def test_a_late_answer_does_not_replace_the_text_being_read(desk):
+    page, pw = desk
+    page.add_init_script(SPEECH + """
+        const real = window.fetch; window.held = [];
+        window.fetch = (url, options) => !String(url).includes('/api/briefing') ? real(url, options) :
+          new Promise((done) => held.push(async () => { done(await real(url, options)); }));""")
+    page.goto("http://desk.test/")
+    play = page.get_by_role("button", name="Play the voice briefing")
+    play.click()
+    page.get_by_role("button", name="Stop the voice briefing").click()
+    play.click()
+    page.evaluate("held[1]()")
+    page.wait_for_function("queue.length > 5")
+    page.evaluate("sayNext(); window.reading = document.querySelector('#briefing-text .now')")
+    page.evaluate("held[0]()")
+    page.wait_for_timeout(500)
+    assert page.evaluate("reading.isConnected")
+    pw.expect(page.locator("#briefing-text .now")).to_have_count(1)
+
+
 @pytest.mark.parametrize("setup,note", [("window.voices = [window.voices[0]];", "no English voice"), (None, "cannot read aloud")])
 def test_briefing_falls_back_to_text(desk, setup, note):
     page, pw = desk
