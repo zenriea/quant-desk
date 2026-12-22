@@ -791,7 +791,7 @@ function renderCheckin(s = state.s, v = s && tradingVerdict(s)) {
 }
 
 // ---------------------------------------------------------------- time machine
-let timeAt = null, timeRun = 0, timeView = null, timeTimer = null, timeLoad = null, timeSteps = Promise.resolve();
+let timeAt = null, timeRun = 0, timeView = null, timeTimer = null, timeLoad = null, timeSteps = Promise.resolve(), timePicks = 0;
 const timeRow = (title, note, value = "") => `<li><div><b>${title}</b>${note ? `<span>${note}</span>` : ""}</div>${value ? `<span class="num">${value}</span>` : ""}</li>`;
 const TIME_STATUS = { live: "Live", waiting: "Waiting for money", retired: "Retired" };
 function timeLabel() {
@@ -848,19 +848,20 @@ function renderTime(r) {
     `<section class="time-journal"><h3>Latest in the journal</h3>${r.journal.length ? `<ul>${r.journal.map((j) => `<li><time class="num">${dt(j.ts)}</time><details><summary>${rich(journalPresentation(j).title)}</summary><p>${rich(j.body) || "No more was written."}</p></details></li>`).join("")}</ul>` : '<p class="muted">Nothing had been written yet.</p>'}</section>`;
 }
 $("#time-slider").addEventListener("input", (e) => {
-  timeAt = +e.target.value; timeLabel(); timeBusy(true); timeRun++;
+  timeAt = +e.target.value; timeLabel(); timeBusy(true); timeRun++; timePicks++;
   clearTimeout(timeTimer); timeTimer = setTimeout(() => travel(timeAt), 120);
 });
-$("#time-exact").addEventListener("change", (e) => { const at = Date.parse(e.target.value) / 1000; if (at) travel(at); });
+$("#time-exact").addEventListener("change", (e) => { const at = Date.parse(e.target.value) / 1000; if (at) { timePicks++; travel(at); } });
 $("#time-controls").addEventListener("submit", (e) => e.preventDefault());
 $("#time-controls").addEventListener("click", (e) => {
-  const step = e.target.closest("[data-step]")?.dataset.step;
+  const step = e.target.closest("[data-step]")?.dataset.step, picks = timePicks;
   // One after the other: a step starts from the moment chosen last, so it waits until that one has loaded.
+  // Choosing another moment meanwhile drops the steps still waiting.
   if (step) timeSteps = timeSteps.then(async () => {
+    if (picks !== timePicks) return;
     if (timeTimer) travel(timeAt);
-    const run = timeRun;
     await timeLoad;
-    if (run === timeRun && timeView?.[step] != null) await travel(timeView[step]);
+    if (picks === timePicks && timeView?.[step] != null) await travel(timeView[step]);
   });
 });
 

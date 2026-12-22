@@ -176,3 +176,20 @@ def test_a_step_starts_from_the_moment_just_chosen(past, loading):
     pw.expect(page.locator(".time-journal li")).to_have_count(2)
     page.clock.run_for(500)
     pw.expect(page.locator("#time-at")).to_contain_text("22:00")
+
+
+def test_a_new_choice_drops_the_steps_still_waiting(past):
+    page, pw, moments = past
+    page.add_init_script(HOLD)
+    page.goto("http://desk.test/#time")
+    slide(page, moments["holding"] + 40 * 3600)
+    pw.expect(page.locator("#time-grid")).to_contain_text("SECRET FUTURE")
+    page.evaluate("held = []; const el = document.querySelector('[data-step=\"earlier\"]'); el.click(); el.click()")
+    page.wait_for_function("held.length === 1")  # the first step is loading, the second waits for it
+    slide(page, moments["holding"] - 60)
+    page.wait_for_function("held.length === 2")
+    page.evaluate("const waiting = held; held = null; waiting.forEach((answer) => answer())")
+    pw.expect(page.locator("#time-grid")).to_contain_text("25 at $104")
+    page.wait_for_timeout(500)
+    pw.expect(page.locator("#time-grid")).to_contain_text("25 at $104")
+    pw.expect(page.locator("#time-at")).to_contain_text("01:59")

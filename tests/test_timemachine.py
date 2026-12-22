@@ -250,3 +250,14 @@ def test_a_daily_loss_blocks_entries_for_the_whole_day_even_after_a_recovery(env
     closed = db.q1("SELECT status, filled_qty, status_note FROM orders WHERE id=?", (placed["id"],))
     assert closed["status"] == "cancelled" and not closed["filled_qty"] and "daily loss limit" in closed["status_note"]
     assert timemachine.rewind(clock.now())["controls"]["daily_loss"] is True
+
+
+def test_a_benchmark_changed_during_the_recorded_minute_is_not_named(env):
+    """That minute's record may have been written before or after the change, so neither name is safe."""
+    start = clock.now() // 60 * 60
+    db.ex("INSERT INTO equity_snapshots(ts, equity, cash, gross, crypto_gross, benchmark_equity, peak_equity) VALUES(?,100000,100000,0,0,101000,100000)", (start,))
+    clock.advance(start + 30 - clock.now())
+    settings.operator_update("benchmarks", {"account": "SPY"})
+    clock.advance(600)
+    account = timemachine.rewind(clock.now())["account"]
+    assert account["benchmark_return"] is None and account["equity"] == 100_000

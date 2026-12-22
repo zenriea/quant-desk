@@ -39,9 +39,11 @@ def _account(at: float) -> dict | None:
     if not s:
         return None
     initial = float(db.get_meta("initial_capital"))
+    # Changed during the record's own minute: it may hold either benchmark, so it is left out.
+    benchmark, after = (_settings("benchmarks", t)["account"] for t in (s["ts"], s["ts"] + SNAPSHOT_SEC))
     return {"at": s["ts"], "equity": s["equity"], "cash": s["cash"], "gross": s["gross"], "return": s["equity"] / initial - 1,
-            "benchmark": _settings("benchmarks", s["ts"])["account"],
-            "benchmark_return": s["benchmark_equity"] / initial - 1 if s["benchmark_equity"] else None}
+            "benchmark": benchmark,
+            "benchmark_return": s["benchmark_equity"] / initial - 1 if s["benchmark_equity"] and benchmark == after else None}
 
 
 def _positions(at: float, strategies: list[dict]) -> list[dict]:
