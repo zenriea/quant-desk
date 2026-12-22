@@ -8,7 +8,7 @@ def test_retention_keeps_opening_peak_and_recent_minutes(env):
     now=int(clock.now()//day)*day
     for age in [370,40,1]:
         for i in [0,60,120,3600,3660]:
-            db.ex("INSERT INTO equity_snapshots VALUES(?,?,0,0,0,NULL,NULL,?,NULL)",
+            db.ex("INSERT INTO equity_snapshots(ts,equity,cash,gross,crypto_gross,peak_equity) VALUES(?,?,0,0,0,?)",
                   (now-age*day+i,100+i,99999 if i==60 else 100+i))
     db.compact_equity()
     db.compact_equity()
@@ -34,7 +34,7 @@ def test_compaction_keeps_operator_peak_reset_boundary(env):
     reset = day + 180
     db.set_meta("risk_peak_since", str(reset))
     for offset, peak in [(0, 100000), (60, 220000), (180, 101000), (240, 101000), (3600, 101000)]:
-        db.ex("INSERT INTO equity_snapshots VALUES(?,?,0,0,0,NULL,NULL,?,NULL)",
+        db.ex("INSERT INTO equity_snapshots(ts,equity,cash,gross,crypto_gross,peak_equity) VALUES(?,?,0,0,0,?)",
               (day + offset, 100000, peak))
     db.compact_equity()
     assert risk.peak_and_day_start(now, 100000)[0] == 101000

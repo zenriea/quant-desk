@@ -30,13 +30,14 @@ def snapshot() -> dict:
         return eb
     peak, _ = risk.peak_and_day_start(now, eb["equity"])
     detail = {s: {"qty": v["qty"], "mark": v["mark"], "basis": v["basis"]} for s, v in eb["positions"].items()}
+    idle = ledger.sleeve_equity(ledger.OPERATOR_SLEEVE, 0.0)
     db.ex("INSERT INTO equity_snapshots(ts, equity, cash, gross, crypto_gross, benchmark_equity, crypto_benchmark_equity, "
-          "peak_equity, detail) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(ts) DO UPDATE SET equity=excluded.equity, "
+          "peak_equity, detail, idle_value, idle_pnl) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ts) DO UPDATE SET equity=excluded.equity, "
           "cash=excluded.cash, gross=excluded.gross, crypto_gross=excluded.crypto_gross, "
           "benchmark_equity=excluded.benchmark_equity, crypto_benchmark_equity=excluded.crypto_benchmark_equity, "
-          "peak_equity=excluded.peak_equity, detail=excluded.detail",
+          "peak_equity=excluded.peak_equity, detail=excluded.detail, idle_value=excluded.idle_value, idle_pnl=excluded.idle_pnl",
           (ts, eb["equity"], eb["cash"], eb["gross"], eb["crypto_gross"], _bench_equity(b["account"]),
-           _bench_equity(b["CRYPTO"]), peak, db.dumps(detail)))
+           _bench_equity(b["CRYPTO"]), peak, db.dumps(detail), idle["invested_value"], idle["equity"]))
     for sleeve in db.q("SELECT id, allocation FROM strategies WHERE status IN ('active','incubating')"):
         forward.sample(sleeve["id"], sleeve["allocation"])
         ledger.mark_sleeve_peak(sleeve["id"], sleeve["allocation"])

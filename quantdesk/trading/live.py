@@ -274,8 +274,8 @@ def flatten_strategy(strat: dict, reason: str, origin: str = "agent") -> list[in
     """Durable exit request: cancel entries, keep retrying until the sleeve is flat."""
     sid = strat["id"]
     with db.tx():
-        for row in db.q("SELECT * FROM orders WHERE strategy_id=? "
-                        "AND status IN ('intent','submitted','partially_filled')", (sid,)):
+        for row in db.q("SELECT * FROM orders WHERE strategy_id IS ? "
+                        "AND status IN ('intent','submitted','partially_filled')", (sid or None,)):
             oms.close_order(dict(row), "cancelled", "Superseded by flatten request: " + reason)
         db.set_meta(f"flatten_pending:{sid}", db.dumps({"reason": reason, "origin": origin}))
         db.ex("UPDATE strategy_state SET pending_side=CASE WHEN in_position THEN 'sell' END WHERE strategy_id=?", (sid,))
@@ -285,14 +285,14 @@ def flatten_strategy(strat: dict, reason: str, origin: str = "agent") -> list[in
 def _submit_flatten(sid: int, reason: str, origin: str) -> list[int]:
     out = []
     pending = {r["symbol"] for r in db.q(
-        "SELECT symbol FROM orders WHERE strategy_id=? AND side='sell' "
-        "AND status IN ('intent','submitted','partially_filled')", (sid,))}
+        "SELECT symbol FROM orders WHERE strategy_id IS ? AND side='sell' "
+        "AND status IN ('intent','submitted','partially_filled')", (sid or None,))}
     for p in ledger.sleeve_positions(sid):
         if p["symbol"] in pending:
             continue
         o = oms.create_order(symbol=p["symbol"], side="sell", qty=p["qty"], reason="flatten",
                              rationale=reason, idem_key=f"{sid}:{p['symbol']}:flatten:{int(clock.now() // 60)}",
-                             strategy_id=sid, origin=origin)
+                             strategy_id=sid or None, origin=origin)  # sleeve 0 is idle cash, owned by no strategy
         out.append(o["id"])
     return out
 

@@ -154,7 +154,7 @@ def apply_dividend(div: CashDividend) -> dict | None:
         journal.write("data", f"{div.symbol}: dividend ${total:,.2f} credited",
                       f"{div.symbol} went ex-dividend on {div.ex_date} ({'special, ' if div.special else ''}"
                       f"${div.rate:g} per share, payable {div.payable_date or 'date not given'}). I credited ${total:,.2f} "
-                      f"to {len(credits)} strateg{'y' if len(credits) == 1 else 'ies'} that held it before that "
+                      f"to {len(credits)} holding{'' if len(credits) == 1 else 's'} opened before that "
                       "session's open, matching the dividend-adjusted prices the backtests use.",
                       refs={"symbol": div.symbol}, author="system", dedupe_key=f"dividend:{div.symbol}:{row}")
     return {"symbol": div.symbol, "ex_date": div.ex_date, "rate": div.rate, "credits": credits, "total": total}

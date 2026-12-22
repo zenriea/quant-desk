@@ -34,7 +34,7 @@ def gather(question: str, progress=_noop) -> dict:
     if syms:
         pos = [p for p in pos if p["symbol"] in syms]
     rec["positions"] = [{"id": f"position:{p['strategy_id']}:{p['symbol']}", **p} for p in pos]
-    sids = {p["strategy_id"] for p in pos}
+    sids = {p["strategy_id"] for p in pos if p["strategy_id"]}  # 0 = idle cash in QQQ, no strategy
     progress("orders", "Reading recent orders and fills")
     oq = "SELECT * FROM orders " + (f"WHERE symbol IN ({','.join('?' * len(syms))}) " if syms else "") + "ORDER BY id DESC LIMIT 12"
     orders = [dict(r) for r in db.q(oq, syms)]

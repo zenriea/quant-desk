@@ -55,7 +55,9 @@ def portfolio_summary() -> dict:
     eb = ledger.equity_breakdown()
     strats = [dict(r) for r in db.q("SELECT id, name, version, venue, status, allocation, approved_allocation FROM strategies "
                                     "WHERE status IN ('active','incubating')")]
-    return {"equity": round(eb["equity"], 2), "cash": round(eb["cash"], 2), "gross_exposure": round(eb["gross"], 2),
+    idle = ledger.sleeve_equity(ledger.OPERATOR_SLEEVE, 0.0)["invested_value"]
+    return {**({"idle_cash_held_in_QQQ": round(idle, 2)} if idle else {}),  # in gross and positions, but no strategy's
+            "equity": round(eb["equity"], 2), "cash": round(eb["cash"], 2), "gross_exposure": round(eb["gross"], 2),
             "positions": {s: {"qty": v["qty"], "value": round(v["value"], 2)} for s, v in eb["positions"].items()},
             "active_strategies": strats}
 

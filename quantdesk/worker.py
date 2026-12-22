@@ -180,6 +180,8 @@ def market_symbols() -> dict[str, list[str]]:
     uni = settings.get("universe")
     symbols = {s for values in uni.values() for s in values}
     symbols.update(settings.get("benchmarks").values())
+    if settings.get("risk")["idle_cash_qqq_pct"] > 0:
+        symbols.add("QQQ")
     symbols.update(p["symbol"] for p in ledger.sleeve_positions())
     symbols.update(r["symbol"] for r in db.q(
         "SELECT DISTINCT symbol FROM orders WHERE status IN ('intent','submitted','partially_filled')"))
@@ -255,7 +257,7 @@ def signals_tick() -> None:
     from .agent.research_loop import expire_probes
     now = clock.now()
     expire_probes()
-    from .trading import corporate
+    from .trading import corporate, idle_cash
     corporate.expire_holds()
     live.reconcile_flattening()
     live.activate_waiting()
@@ -266,6 +268,7 @@ def signals_tick() -> None:
             continue
         journal.set_status("trading", f"Evaluating {s['name']} v{s['version']} on the latest bar")
         run_job(f"signals:{s['id']}", live.evaluate_strategy, s)
+    idle_cash.rebalance()
 
 
 class AnalystThread(threading.Thread):

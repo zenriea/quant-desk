@@ -126,6 +126,8 @@ def recap(now: float, problems: list[str]) -> dict:
         fields = {"Account": f"${snap['equity']:,.0f}", "24_hours": f"{day:+.2%}",
                   "Since_start": f"{snap['equity'] / float(db.get_meta('initial_capital')) - 1:+.2%}",
                   "Invested": f"{snap['gross'] / snap['equity']:.0%}"}
+        if snap["idle_value"]:
+            fields["Idle_cash_in_QQQ"] = f"${snap['idle_value']:,.0f}, {_usd(snap['idle_pnl'])} since start"
     closed = autopsies(since=since)
     fields["Closed_trades"] = f"{len(closed)}, {_usd(sum(t['pnl'] for t in closed))} after costs" if closed else "None"
     if len(closed) > 1:
