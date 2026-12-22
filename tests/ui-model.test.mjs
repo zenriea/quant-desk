@@ -527,6 +527,88 @@ test("every halt stops the whole floor, and an offline worker or pause is told a
   assert.equal(moods(s)["rival-CRYPTO-Dip buyer"], "watching");  // a pause does not reach the rivals
 });
 
+// ---------------------------------------------------------------- voice briefing
+import { briefingScript, englishVoice } from "../web/ui-model.mjs";
+
+const briefingAt = (iso) => Date.parse(iso) / 1000;
+const quietDay = (over = {}) => {
+  const now = briefingAt("2026-12-22T08:00:00Z");
+  return { now, paused: false, emergency_stop: false, problems: [],
+    account: { at: now, since: now - 86400, equity: 100412.4, change: 0.0041, total: 0.0041, invested: 0.124, benchmark: "QQQ", benchmark_change: -0.002 },
+    closed: { n: 0, pnl: 0, best: null, worst: null }, tested: { n: 0, ok: 0 }, live: { strategies: 0, probes: 0 }, started: [], retired: [],
+    ai: { spent: 0.42, cap: 5 }, stocks: { open: false, opens_at: briefingAt("2026-12-22T14:30:00Z") }, fed_next: null, ...over };
+};
+const said = (over, zone = "Europe/Istanbul") => briefingScript(quietDay(over), zone).join(" ");
+
+test("the briefing speaks the recorded day in the listener's time zone", () => {
+  const text = said();
+  assert.match(text, /^Good morning\. This is your QuantDesk briefing for Tuesday, December 22\./);
+  assert.match(text, /stands at \$100,412\. It rose 0\.4 percent over 24 hours, while its benchmark, QQQ, fell 0\.2 percent\./);
+  assert.match(text, /Since the start it is up 0\.4 percent, and 12 percent of it is invested\./);
+  assert.match(text, /No trades closed.*finished no tests.*Nothing is live.*\$0\.42 this month, out of a \$5 budget/);
+  assert.match(text, /opens today at 5:30\sPM/);
+  assert.match(said({}, "America/New_York"), /Good morning.*opens today at 9:30\sAM/);
+  assert.match(said({}, "Asia/Tokyo"), /Good afternoon.*opens today at 11:30\sPM/);
+  assert.match(said({ stocks: { open: true, closes_at: briefingAt("2026-12-22T21:00:00Z") } }), /is open and closes tomorrow at 12:00\sAM/);
+});
+
+test("the briefing counts days on the calendar, also when the clocks change", () => {
+  const opens = (now, at) => /The stock market opens (.*?) at/.exec(said({ account: null, now: briefingAt(now), stocks: { opens_at: briefingAt(at) } }, "America/New_York"))[1];
+  assert.equal(opens("2027-03-13T23:30:00-05:00", "2027-03-15T09:30:00-04:00"), "on Monday, March 15,");  // Sunday has 23 hours
+  assert.equal(opens("2027-03-14T00:30:00-05:00", "2027-03-15T09:30:00-04:00"), "tomorrow");
+  assert.equal(opens("2026-11-01T00:10:00-04:00", "2026-11-02T09:30:00-05:00"), "tomorrow");  // Sunday has 25 hours
+  assert.equal(opens("2026-12-31T20:00:00-05:00", "2027-01-01T09:30:00-05:00"), "tomorrow");
+  assert.equal(opens("2026-12-22T08:00:00-05:00", "2026-12-22T09:30:00-05:00"), "today");
+});
+
+test("the briefing never fills a gap in the records", () => {
+  const now = quietDay().now, account = quietDay().account;
+  assert.match(said({ account: null }), /There is no account record yet\./);
+  assert.match(said({ account: { ...account, benchmark_change: null } }), /rose 0\.4 percent over 24 hours\. Since/);
+  // A desk that was down for three days, or started this morning, must not call that change 24 hours.
+  assert.match(said({ account: { ...account, since: now - 3 * 86400 } }), /rose 0\.4 percent since Saturday, December 19, 11:00\sAM/);
+  assert.match(said({ account: { ...account, since: now - 10800 } }), /since Tuesday, December 22, 8:00\sAM/);
+  assert.match(said({ account: { ...account, at: now - 86400, since: now - 2 * 86400 } }), /The last account record is from Monday, December 21, 11:00\sAM\./);
+  assert.match(said({ account: { ...account, since: now } }), /There is no earlier record to compare it with\. Since/);
+  const down = said({ account: { ...account, at: now - 3 * 86400, since: now - 3 * 86400 } });  // silent for days: nothing to compare
+  assert.match(down, /The last account record is from Saturday, December 19/);
+  assert.doesNotMatch(down, /no earlier record|held steady|24 hours/);
+  assert.match(said({ account: { ...account, change: 0.0002, total: 0, invested: 0 } }), /It held steady.*it is flat, and all of it is in cash\./);
+  for (const invested of [0.0003, 0.004, 0.0099]) assert.match(said({ account: { ...account, invested } }), /and less than 1 percent of it is invested\./);
+  assert.match(said({ account: { ...account, invested: 0.01 } }), /and 1 percent of it is invested\./);
+  assert.doesNotMatch(said(), /Fed|undefined|NaN|null/);
+});
+
+test("the briefing puts trouble first and fits in about a minute on a full day", () => {
+  const long = "A very long strategy name that an analyst might write down one day";
+  const rows = (kind) => Array.from({ length: 5 }, () => ({ kind, name: long }));
+  const now = quietDay().now;
+  const lines = briefingScript(quietDay({ paused: true, problems: ["Risk halt: maximum drawdown"], started: rows("Probe"), retired: rows("Strategy"),
+    closed: { n: 7, pnl: -312.4, best: { symbol: "NVDA", pnl: 88.1 }, worst: { symbol: "BTC-USD", pnl: -240 } }, tested: { n: 6, ok: 1 },
+    live: { strategies: 1, probes: 4 }, fed_next: now + 86400 }), "Europe/Istanbul");
+  assert.equal(lines[1], "The agent is paused, so it starts no scheduled research and opens no new positions.");
+  assert.equal(lines[2], "Needs attention: Risk halt, maximum drawdown.");
+  const text = lines.join(" ");
+  assert.match(text, /7 trades closed and lost \$312 in total, after costs\. The best was NVDA, which made \$88\.10\. The worst was BTC, which lost \$240\./);
+  assert.match(text, /tested 6 ideas, and 1 passed every gate/);
+  assert.match(text, /and 3 more\..*1 strategy and 4 probes are live.*Fed announces its interest rate decision tomorrow at 11:00\sAM/);
+  assert.ok(text.split(/\s+/).length < 230, `${text.split(/\s+/).length} words`);
+  // Online voices go silent about 15 seconds into one piece of text.
+  assert.ok(lines.every((line) => line.split(" ").length <= 35));
+  assert.ok(said().split(/\s+/).length < 130);
+  assert.match(said({ emergency_stop: true, paused: true }), /emergency stop is on, so the agent does not trade\./);
+  assert.match(said({ closed: { n: 1, pnl: 5, best: { symbol: "AAPL", pnl: 5 }, worst: { symbol: "AAPL", pnl: 5 } } }), /1 trade closed and made \$5, after costs\. It was AAPL\./);
+});
+
+test("the briefing uses an English voice that stays on this device when there is one", () => {
+  const v = (name, lang, localService, isDefault = false) => ({ name, lang, localService, default: isDefault });
+  const tolga = v("Tolga", "tr-TR", true, true), online = v("Online", "en-US", false), hazel = v("Hazel", "en-GB", true), zira = v("Zira", "en-US", true);
+  assert.equal(englishVoice([tolga, online, hazel, zira]), zira);
+  assert.equal(englishVoice([tolga, online]), online);
+  assert.equal(englishVoice([tolga]), null);
+  assert.equal(englishVoice([]), null);
+});
+
 // ---------------------------------------------------------------- time machine
 import { rewindSummary } from "../web/ui-model.mjs";
 test("the time machine sums up a past moment in the past tense", () => {

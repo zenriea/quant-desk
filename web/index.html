@@ -84,6 +84,12 @@
       <div class="col" id="overview" tabindex="-1">
         <h1 class="sr-only">QuantDesk overview</h1>
          <section class="checkin" id="checkin" aria-label="Check-in summary" tabindex="-1"></section>
+        <section class="card briefing" id="briefing" aria-labelledby="briefing-heading">
+          <button class="btn" type="button" id="briefing-play"></button>
+          <h2 id="briefing-heading">Voice briefing</h2>
+          <p class="muted" id="briefing-note" role="status">The last 24 hours in about a minute</p>
+          <details id="briefing-text"><summary>Transcript</summary><ol></ol></details>
+        </section>
         <section class="kpis" id="kpis" aria-label="Performance summary"></section>
 
         <section class="card pipeline-card" id="pipeline" tabindex="-1" aria-labelledby="pipeline-heading">

@@ -35,9 +35,7 @@ a strategy graveyard, an idea box for testing my own ideas, a short case for and
 before it starts, a league of rule-based rivals, idle cash in QQQ (off until I set a share), market
 regime labels, a crash test, earnings reports and Fed days as signals, headlines for the daily review,
 strategy evolution (off until I set a number per day), selling short and pairs trades (off until I set a limit),
-a pixel-art trading floor, and a time machine that shows what the desk knew at any past moment.
-
-**Planned, for fun.** Not built yet: a one-minute voice briefing.
+a pixel-art trading floor, a one-minute voice briefing, and a time machine that shows what the desk knew at any past moment.
 
 ---
 
