@@ -1,6 +1,6 @@
 // QuantDesk UI. Vanilla JS; every server string is escaped before it touches the DOM.
 import { changeDirection, deskHealth, displayedActivity, equityComparison, equityInRange, formatLimit, friendlyGates, fromDisplay, gateCount, gateLabel,
-  checkinSummary, compareExperiments, directionText, groupJournal, holdoutLabel, journalMatches, journalPresentation, leagueRows, limitUsage, LIMIT_FIELDS, parseSymbols, sameValue, symbolDiff, showAnnualizedReturn, toDisplay, tradingVerdict, UNIT_SUFFIX } from "./ui-model.mjs?v=shorts";
+  briefingScript, checkinSummary, compareExperiments, directionText, englishVoice, groupJournal, holdoutLabel, journalMatches, journalPresentation, leagueRows, limitUsage, LIMIT_FIELDS, parseSymbols, sameValue, symbolDiff, showAnnualizedReturn, toDisplay, tradingVerdict, UNIT_SUFFIX } from "./ui-model.mjs?v=briefing";
 
 const $ = (s, el = document) => el.querySelector(s);
 // Viewers (read-only share) see results, never controls, prompts or limits.
@@ -201,6 +201,7 @@ function goTo(key, { hash = true } = {}) {
   // Sidebar items are views: the chosen one shows, the others hide (CSS keys off data-view).
   $("#dashboard").dataset.view = ["overview", "pipeline"].includes(key) ? "overview" : key === "journal" ? "journal" : "records";
   if ($("#dashboard").dataset.view === "overview" && state.equityRows.length) renderEquity();
+  if ($("#dashboard").dataset.view !== "overview") stopBriefing();  // its Stop button is on the overview
   const target = $(key === "overview" ? "#overview" : key === "journal" ? "#journal" : key === "pipeline" ? "#pipeline" : "#records");
   if (target) {
     if (key !== "pipeline") {
@@ -218,6 +219,7 @@ function stopUpdates() {
 function showLogin() {
   stopUpdates(); drawerRequest++; closeDrawer?.({ keepHash: true, restoreFocus: false });
   $("#feed").replaceChildren(); state.journal = [];
+  stopBriefing(); $("#briefing-text").open = false; $("#briefing-text ol").replaceChildren();
   $("#app").classList.add("hidden"); $("#login-view").classList.remove("hidden");
   $("#login-back").classList.toggle("hidden", !state.publicView);
 }
@@ -680,6 +682,71 @@ function renderCheckin(s = state.s, v = s && tradingVerdict(s)) {
       ${next ? `<div><dt>${esc(nextLabel)}</dt><dd>${esc(next.what)} ${actionTime(next)}</dd></div>` : ""}
     </dl>`;
 }
+
+// ---------------------------------------------------------------- voice briefing
+// The browser reads it aloud, one sentence at a time: some voices go silent in the middle of a long text.
+const speech = window.speechSynthesis;
+speech?.getVoices();  // the first call only asks for the list, which arrives later
+let briefingRun = 0, briefingOn = false;
+const BRIEFING_NOTE = $("#briefing-note").textContent;
+function briefingState(on, note = BRIEFING_NOTE) {
+  briefingOn = on;
+  $("#briefing-play").innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${on ? "M6 6h12v12H6z" : "M7 4.5v15l12-7.5z"}"/></svg>${on ? "Stop" : "Play"}`;
+  $("#briefing-play").setAttribute("aria-label", `${on ? "Stop" : "Play"} the voice briefing`);
+  $("#briefing-note").textContent = note;
+  $("#briefing-text .now")?.classList.remove("now");
+}
+function stopBriefing(note) {
+  if (!briefingOn) return;
+  briefingRun++;
+  speech.cancel();
+  briefingState(false, note);
+}
+async function writeBriefing() {
+  const lines = briefingScript(await api("/api/briefing"));
+  $("#briefing-text ol").innerHTML = lines.map((line) => `<li>${esc(line)}</li>`).join("");
+  return lines;
+}
+async function playBriefing() {
+  const run = ++briefingRun;
+  briefingState(true, "Preparing");
+  speech.cancel();
+  speech.speak(new SpeechSynthesisUtterance(""));  // Safari only lets a tap start speech, and the figures load after it
+  try {
+    const lines = await writeBriefing();
+    if (run !== briefingRun) return;
+    $("#briefing-text").open = true;
+    const voice = englishVoice(speech.getVoices());
+    if (!voice) return stopBriefing("This browser has no English voice, so here is the text");
+    briefingState(true, voice.localService ? "Playing" : "Playing with an online voice from your browser");
+    lines.forEach((line, i) => {
+      const part = new SpeechSynthesisUtterance(line);
+      part.voice = voice; part.lang = voice.lang;
+      part.onstart = () => {
+        if (run !== briefingRun) return;
+        $("#briefing-text .now")?.classList.remove("now");
+        $("#briefing-text ol").children[i].classList.add("now");
+      };
+      part.onend = () => { if (run === briefingRun && i === lines.length - 1) stopBriefing(); };
+      part.onerror = () => { if (run === briefingRun) stopBriefing("The browser could not play it, so here is the text"); };
+      speech.speak(part);
+    });
+  } catch (err) {
+    if (run === briefingRun) { stopBriefing(); fail(err); }
+  }
+}
+if (speech) {
+  briefingState(false);
+  $("#briefing-play").addEventListener("click", () => briefingOn ? stopBriefing() : playBriefing());
+  window.addEventListener("pagehide", () => stopBriefing());  // speech outlives the page otherwise
+} else {
+  $("#briefing-play").remove();
+  $("#briefing-note").textContent = "This browser cannot read aloud, but the text is here";
+}
+$("#briefing-text").addEventListener("toggle", (e) => {
+  if (e.target.open && !briefingOn) writeBriefing().catch(fail);  // opened by hand: figures from this moment
+});
+
 function evidenceLinks(ev) {
   return (ev || []).map((r) => {
     const [t, id] = String(r).split(":");

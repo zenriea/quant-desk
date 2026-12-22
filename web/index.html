@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&display=swap">
-  <link rel="stylesheet" href="/static/app.css?v=shorts">
+  <link rel="stylesheet" href="/static/app.css?v=briefing">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1117'/%3E%3Cpath d='M7 21l6-6 4 4 8-9' stroke='%2379c0ff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -82,6 +82,12 @@
       <div class="col" id="overview" tabindex="-1">
         <h1 class="sr-only">QuantDesk overview</h1>
          <section class="checkin" id="checkin" aria-label="Check-in summary" tabindex="-1"></section>
+        <section class="card briefing" id="briefing" aria-labelledby="briefing-heading">
+          <button class="btn" type="button" id="briefing-play"></button>
+          <h2 id="briefing-heading">Voice briefing</h2>
+          <p class="muted" id="briefing-note" role="status">The last 24 hours in about a minute</p>
+          <details id="briefing-text"><summary>Transcript</summary><ol></ol></details>
+        </section>
         <section class="kpis" id="kpis" aria-label="Performance summary"></section>
 
         <section class="card pipeline-card" id="pipeline" tabindex="-1" aria-labelledby="pipeline-heading">
@@ -199,6 +205,6 @@
 
   <div id="drawer-root"></div>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
-  <script type="module" src="/static/app.js?v=shorts"></script>
+  <script type="module" src="/static/app.js?v=briefing"></script>
 </body>
 </html>

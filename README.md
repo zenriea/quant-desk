@@ -34,10 +34,11 @@ and I'm adding features again. The first run's database is gone; its results are
 a strategy graveyard, an idea box for testing my own ideas, a short case for and against each strategy
 before it starts, a league of rule-based rivals, idle cash in QQQ (off until I set a share), market
 regime labels, a crash test, earnings reports and Fed days as signals, headlines for the daily review,
-strategy evolution (off until I set a number per day), and selling short and pairs trades (off until I set a limit).
+strategy evolution (off until I set a number per day), selling short and pairs trades (off until I set a limit),
+and a one-minute voice briefing.
 
-**Planned, for fun.** None of this is built yet: a time machine that shows what the desk knew at any past moment, a one-minute
-voice briefing, and a pixel-art trading floor.
+**Planned, for fun.** None of this is built yet: a time machine that shows what the desk knew at any past moment,
+and a pixel-art trading floor.
 
 ---
 

@@ -171,3 +171,28 @@ def test_bad_extra_webhook_falls_back_to_the_main_channel(env, monkeypatch, capl
             t.join(5)
     assert started == [{**ONE, "recap": SPLIT["recap"]}]
     assert "strategies" in caplog.text and "secret" not in caplog.text
+
+
+def test_briefing_and_recap_tell_the_same_recorded_day(env):
+    now = clock.now()
+    for ts, equity, bench in ((now - 86400, 100_000, 100_000), (now, 99_000, 102_000)):
+        db.ex("INSERT INTO equity_snapshots(ts, equity, cash, gross, crypto_gross, benchmark_equity, peak_equity) VALUES(?,?,?,?,0,?,?)",
+              (ts, equity, equity / 2, equity / 2, bench, 100_000))
+    started, retired = make_strategy(), make_strategy()
+    db.ex("UPDATE strategies SET name='Fresh', probe=1 WHERE id=?", (started,))
+    db.ex("UPDATE strategies SET name='Old', activated_at=1, status='retired', retired_at=? WHERE id=?", (now, retired))
+    db.set_meta("drawdown_halt", "1")
+    b = alerts.briefing(now)
+    assert b["account"]["change"] == pytest.approx(-.01) and b["account"]["benchmark_change"] == pytest.approx(.02)
+    assert b["account"]["invested"] == pytest.approx(.5) and b["closed"] == {"n": 0, "pnl": 0, "best": None, "worst": None}
+    assert (b["started"], b["retired"]) == ([{"kind": "Probe", "name": "Fresh"}], [{"kind": "Strategy", "name": "Old"}])
+    assert b["live"] == {"strategies": 0, "probes": 1} and b["problems"] == ["Risk halt: maximum drawdown"]
+    assert b["stocks"]["open"] is True and b["ai"] == {"spent": 0, "cap": 5.0}
+    card = text(alerts.recap(now, []))
+    assert "24 hours: -1.00%" in card and "Live: Strategies: 0, probes: 1" in card and "Invested: 50%" in card
+
+
+def test_briefing_works_on_an_empty_desk_and_keeps_job_errors_private(env):
+    db.ex("INSERT INTO jobs(name, last_started_at, last_status, last_error) VALUES('research', ?, 'error', 'secret detail')", (clock.now(),))
+    b = alerts.briefing(clock.now())
+    assert b["account"] is None and b["problems"] == [] and "secret detail" not in str(b)

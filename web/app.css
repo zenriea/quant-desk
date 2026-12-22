@@ -795,6 +795,16 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); 
 .checkin-rows dt { color: var(--text-muted); }
 .checkin-rows dd { margin: 0; min-width: 0; }
 .checkin-rows a { color: var(--text-primary); }
+.briefing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 14px; }
+.briefing h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.briefing p { margin: 0; font-size: 13px; }
+.briefing .btn { min-width: 84px; }
+.briefing details { margin-left: auto; font-size: 13.5px; }
+.briefing details[open] { flex-basis: 100%; margin-left: 0; }
+.briefing summary { color: var(--accent); cursor: pointer; padding: 6px 0; }
+.briefing ol { margin: 4px 0 6px; padding: 0; list-style: none; max-width: 75ch; line-height: 1.55; }
+.briefing li { padding: 3px 10px; border-left: 2px solid transparent; color: var(--text-secondary); }
+.briefing li.now { border-color: var(--accent); color: var(--text-primary); }
 @container desk (max-width: 760px) { .checkin { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .checkin { padding: 14px 16px; } .checkin .verdict p { font-size: 17px; } }
 

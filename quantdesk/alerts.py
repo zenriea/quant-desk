@@ -16,7 +16,7 @@ import traceback
 
 import requests
 
-from . import clock, db, settings
+from . import clock, db, settings, venues
 from .config import load_config
 
 log = logging.getLogger(__name__)
@@ -93,11 +93,17 @@ def _trouble(was: dict[str, str], problems: dict[str, tuple[str, str, str]]) -> 
         [_card(GREEN, f"Over: {title}") for key, title in was.items() if key not in problems]
 
 
-def _moves(since: float, until: float) -> list[dict]:
+def _changed(since: float, until: float) -> tuple[list, list]:
+    """Strategies and probes that started, and those that retired."""
     started = db.q("SELECT * FROM strategies WHERE status!='incubating' AND allocation>0 AND activated_at>? "
                    "AND activated_at<=? ORDER BY activated_at", (since, until))
     retired = db.q("SELECT * FROM strategies WHERE status='retired' AND retired_at>? AND retired_at<=? ORDER BY retired_at",
                    (since, until))
+    return started, retired
+
+
+def _moves(since: float, until: float) -> list[dict]:
+    started, retired = _changed(since, until)
     return [_card(GREEN, f"{_kind(s)} started", f"{s['name']} v{s['version']}", Money=f"${s['allocation']:,.0f}",
                   Market=s["venue"]) for s in started] + \
         [_card(GREY, f"{_kind(s)} retired", f"{s['name']} v{s['version']}", Reason=s["retire_reason"]) for s in retired]
@@ -112,31 +118,69 @@ def _recap_day(now: float) -> int:
     return int((now - settings.get("schedule")["review_hour_utc"] * 3600 - 1800) // 86400)
 
 
-def recap(now: float, problems: list[str]) -> dict:
+def _day(now: float) -> dict:
+    """The last 24 hours in the desk's own records, for the recap and the voice briefing."""
     from .agent.llm import budget_status
     from .trading.autopsy import autopsies
     since = now - 86400
-    summary, fields = "", {}
     snap = db.q1("SELECT * FROM equity_snapshots ORDER BY ts DESC LIMIT 1")
+    before = db.q1("SELECT * FROM equity_snapshots WHERE ts<=? ORDER BY ts DESC LIMIT 1", (since,)) or \
+        db.q1("SELECT * FROM equity_snapshots ORDER BY ts LIMIT 1")
+    return {"snap": snap, "before": before, "closed": autopsies(since=since),
+            "live": db.q1("SELECT COALESCE(SUM(probe=0),0) s, COALESCE(SUM(probe=1),0) p FROM strategies WHERE status='active'"),
+            "tested": db.q1("SELECT COUNT(*) n, COALESCE(SUM(status='passed'),0) ok FROM experiments "
+                            "WHERE status IN ('passed','failed') AND completed_at>?", (since,)),
+            "budget": budget_status()}
+
+
+def briefing(now: float) -> dict:
+    """The same day as plain figures. The page turns them into sentences, in the listener's own time zone."""
+    from .marketdata import events
+    d = _day(now)
+    snap, before, closed = d["snap"], d["before"], d["closed"]
+    started, retired = _changed(now - 86400, now)
+    agent = settings.get("agent")
+
+    def trade(t):
+        return {"symbol": t["symbol"], "pnl": t["pnl"]}
+
+    def names(rows):
+        return [{"kind": _kind(s), "name": s["name"]} for s in rows]
+    return {
+        "now": now, "paused": agent["paused"], "emergency_stop": agent["emergency_stop"],
+        # No history is passed, so job errors stay out: they are the operator's, and a read-only visitor can listen too.
+        "problems": [title for title, _, _ in _problems(now, {}).values()],
+        "account": snap and {
+            "at": snap["ts"], "since": before["ts"], "equity": snap["equity"], "change": snap["equity"] / before["equity"] - 1,
+            "total": snap["equity"] / float(db.get_meta("initial_capital")) - 1, "invested": snap["gross"] / snap["equity"],
+            "benchmark": settings.get("benchmarks")["account"],
+            "benchmark_change": snap["benchmark_equity"] / before["benchmark_equity"] - 1
+            if snap["benchmark_equity"] and before["benchmark_equity"] else None},
+        "closed": {"n": len(closed), "pnl": sum(t["pnl"] for t in closed),
+                   "best": trade(max(closed, key=lambda t: t["pnl"])) if closed else None,
+                   "worst": trade(min(closed, key=lambda t: t["pnl"])) if closed else None},
+        "tested": dict(d["tested"]), "live": {"strategies": d["live"]["s"], "probes": d["live"]["p"]},
+        "started": names(started), "retired": names(retired),
+        "ai": {"spent": d["budget"]["month_spent"], "cap": d["budget"]["monthly_cap"]},
+        "stocks": venues.describe_session(now)["NASDAQ"], "fed_next": events.calendar()["fed_next"]}
+
+
+def recap(now: float, problems: list[str]) -> dict:
+    d = _day(now)
+    snap, closed, live, done, b = d["snap"], d["closed"], d["live"], d["tested"], d["budget"]
+    summary, fields = "", {}
     if snap:
-        before = db.q1("SELECT equity FROM equity_snapshots WHERE ts<=? ORDER BY ts DESC LIMIT 1", (since,)) or \
-            db.q1("SELECT equity FROM equity_snapshots ORDER BY ts LIMIT 1")
-        day = round(snap["equity"] / before["equity"] - 1, 4)
+        day = round(snap["equity"] / d["before"]["equity"] - 1, 4)
         summary = "Up in the last 24 hours. " if day > 0 else "Down in the last 24 hours. " if day < 0 else "Flat in the last 24 hours. "
         fields = {"Account": f"${snap['equity']:,.0f}", "24_hours": f"{day:+.2%}",
                   "Since_start": f"{snap['equity'] / float(db.get_meta('initial_capital')) - 1:+.2%}",
                   "Invested": f"{snap['gross'] / snap['equity']:.0%}"}
         if snap["idle_value"]:
             fields["Idle_cash_in_QQQ"] = f"${snap['idle_value']:,.0f}, {_usd(snap['idle_pnl'])} since start"
-    closed = autopsies(since=since)
     fields["Closed_trades"] = f"{len(closed)}, {_usd(sum(t['pnl'] for t in closed))} after costs" if closed else "None"
     if len(closed) > 1:
         for name, t in (("Best_trade", max(closed, key=lambda t: t["pnl"])), ("Worst_trade", min(closed, key=lambda t: t["pnl"]))):
             fields[name] = f"{t['symbol']} {_usd(t['pnl'])}"
-    live = db.q1("SELECT COALESCE(SUM(probe=0),0) s, COALESCE(SUM(probe=1),0) p FROM strategies WHERE status='active'")
-    done = db.q1("SELECT COUNT(*) n, COALESCE(SUM(status='passed'),0) ok FROM experiments "
-                 "WHERE status IN ('passed','failed') AND completed_at>?", (since,))
-    b = budget_status()
     fields |= {"Live": f"Strategies: {live['s']}, probes: {live['p']}", "Ideas_tested": f"{done['n']}, passed: {done['ok']}",
                "AI_cost_this_month": f"${b['month_spent']:.2f} of ${b['monthly_cap']:.2f}", "Open_problems": "\n".join(problems)}
     summary += "Check the open problems below." if problems else "Nothing needs you."
