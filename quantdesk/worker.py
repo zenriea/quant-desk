@@ -180,6 +180,8 @@ def market_symbols() -> dict[str, list[str]]:
     uni = settings.get("universe")
     symbols = {s for values in uni.values() for s in values}
     symbols.update(settings.get("benchmarks").values())
+    if settings.get("risk")["idle_cash_qqq_pct"] > 0:
+        symbols.add("QQQ")
     symbols.update(p["symbol"] for p in ledger.sleeve_positions())
     symbols.update(r["symbol"] for r in db.q(
         "SELECT DISTINCT symbol FROM orders WHERE status IN ('intent','submitted','partially_filled')"))
@@ -251,11 +253,21 @@ def bars_tick() -> None:
             _journal_data_events(ingest.ingest_bars(venue, syms), "bar", venue)
 
 
+def daily_tick() -> None:
+    """Daily prices for the crash test: benchmarks and holdings, once a day, one download per tick."""
+    for s in sorted({*settings.get("benchmarks").values(), *(p["symbol"] for p in ledger.sleeve_positions())}):
+        job = f"daily:{s}"
+        failed = db.q1("SELECT 1 FROM jobs WHERE name=? AND last_status<>'ok'", (job,))
+        if job_due(job, 300 if failed else 86400):  # retried before alerts.TROUBLE_SEC reports one failure
+            run_job(job, ingest.ingest_daily, s)
+            return
+
+
 def signals_tick() -> None:
     from .agent.research_loop import expire_probes
     now = clock.now()
     expire_probes()
-    from .trading import corporate
+    from .trading import corporate, idle_cash
     corporate.expire_holds()
     live.reconcile_flattening()
     live.activate_waiting()
@@ -266,6 +278,7 @@ def signals_tick() -> None:
             continue
         journal.set_status("trading", f"Evaluating {s['name']} v{s['version']} on the latest bar")
         run_job(f"signals:{s['id']}", live.evaluate_strategy, s)
+    idle_cash.rebalance()
 
 
 class AnalystThread(threading.Thread):
@@ -587,6 +600,7 @@ def main() -> None:
             run_job("market_tick", market_tick)
             run_job("bars_tick", bars_tick)
             run_job("signals_tick", signals_tick)
+            daily_tick()
             if job_due("dividends", DIVIDEND_CHECK_SEC):
                 run_job("dividends", ingest.ingest_dividends)
             ready.set()

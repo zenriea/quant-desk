@@ -13,7 +13,7 @@ from ..config import load_config
 from ..marketdata import store
 from ..venues import venue_of
 
-OPERATOR_SLEEVE = 0  # positions not owned by a strategy (none expected; reserved)
+OPERATOR_SLEEVE = 0  # positions not owned by a strategy: idle cash in QQQ
 EPS = 1e-9
 
 

@@ -133,11 +133,13 @@ def evaluate(req: OrderRequest, s: Snapshot, lim: dict, *, check_order_rate: boo
 
     # ---- buys: compute the largest notional every limit allows
     eq = s.equity
+    # Idle cash in QQQ belongs to no strategy: the operator's share caps it instead of the position limit.
+    position_limit = "max_position_pct" if req.strategy_id is not None else "idle_cash_qqq_pct"
     caps = {
         "max_order_usd": lim["max_order_usd"],
         "cash": max(0.0, s.cash - s.open_buy_notional) * 0.995,
-        "max_position_pct": (lim["max_position_pct"] * eq - s.symbol_value.get(req.symbol, 0.0)
-                             - s.open_buy_by_symbol.get(req.symbol, 0.0)),
+        position_limit: (lim[position_limit] * eq - s.symbol_value.get(req.symbol, 0.0)
+                         - s.open_buy_by_symbol.get(req.symbol, 0.0)),
         "max_gross_pct": lim["max_gross_pct"] * eq - s.gross - s.open_buy_notional,
     }
     if venue == "CRYPTO":
@@ -218,19 +220,25 @@ def snapshot_for(req: OrderRequest, bars_ok: bool = True, *, exclude_order_id: i
             continue
         notional = price * max(0.0, o["rem"])
         open_buys += notional
-        open_by_symbol[o["symbol"]] = open_by_symbol.get(o["symbol"], 0.0) + notional
+        if (o["strategy_id"] is None) == (req.strategy_id is None):
+            open_by_symbol[o["symbol"]] = open_by_symbol.get(o["symbol"], 0.0) + notional
         if venue_of(o["symbol"]) == "CRYPTO":
             open_crypto += notional
         if o["strategy_id"] == req.strategy_id:
             invested += notional
+    # Strategies and idle cash each have their own cap per symbol, so neither counts the other's shares.
+    symbol_value = {s: v["value"] for s, v in eb["positions"].items()}
+    idle = {p["symbol"]: p["qty"] * eb["positions"][p["symbol"]]["mark"]
+            for p in ledger.sleeve_positions(ledger.OPERATOR_SLEEVE)}
+    symbol_value = idle if req.strategy_id is None else {s: v - idle.get(s, 0.0) for s, v in symbol_value.items()}
     # A newly inserted intent is not yet admitted; counting it rejects the first
     # order when the operator sets a one-order/hour limit.
     n_hour = db.q1("SELECT COUNT(*) n FROM orders WHERE created_at > ? "
                   "AND status NOT IN ('intent','rejected')", (now - 3600,))["n"]
     return Snapshot(
         now=now, equity=eb["equity"], cash=eb["cash"], gross=eb["gross"], crypto_gross=eb["crypto_gross"],
-        symbol_value={s: v["value"] for s, v in eb["positions"].items()},
-        sleeve_qty=ledger.sleeve_qty(req.strategy_id, req.symbol) if req.strategy_id is not None else 0.0,
+        symbol_value=symbol_value,
+        sleeve_qty=ledger.sleeve_qty(ledger.OPERATOR_SLEEVE if req.strategy_id is None else req.strategy_id, req.symbol),
         strategy_allocation=alloc, strategy_invested=invested, peak_equity=peak, day_start_equity=day0,
         orders_last_hour=int(n_hour), quote_age=age, quote_ok=quote_ok,
         market_open=venues.is_open(venue_of(req.symbol), now),

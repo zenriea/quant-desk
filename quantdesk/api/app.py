@@ -35,7 +35,7 @@ from ..agent.llm import budget_status, llm_status
 from ..config import DEFAULT_SETTINGS, GATE_PRESETS, SETTING_BOUNDS, load_config
 from ..marketdata import store
 from ..research.sandbox import isolation_report
-from ..trading import corporate, ledger, live, oms, risk
+from ..trading import corporate, idle_cash, ledger, live, oms, risk
 
 log = logging.getLogger(__name__)
 
@@ -219,10 +219,11 @@ def _state() -> dict:
     for p in ledger.sleeve_positions():
         px, as_of, basis = store.mark_price(p["symbol"])
         st = db.q1("SELECT * FROM strategies WHERE id=?", (p["strategy_id"],))
-        entry_order = db.q1("SELECT id, rationale, created_at FROM orders WHERE strategy_id=? AND symbol=? AND side='buy' "
-                            "AND filled_qty>0 ORDER BY id DESC LIMIT 1", (p["strategy_id"], p["symbol"]))
+        idle = p["strategy_id"] == ledger.OPERATOR_SLEEVE
+        entry_order = db.q1("SELECT id, rationale, created_at FROM orders WHERE strategy_id IS ? AND symbol=? AND side='buy' "
+                            "AND filled_qty>0 ORDER BY id DESC LIMIT 1", (p["strategy_id"] or None, p["symbol"]))
         spec = db.loads(st["spec"], {}) if st else {}
-        exits = []
+        exits = ["Sold when strategies are given the money, or when you lower the share in Limits."] if idle else []
         if spec.get("exit"):
             exits.append(f"Rule: {spec['exit']} {spec.get('fixed_params') or ''}".strip())
         if spec.get("stop_loss_pct"):
@@ -236,7 +237,7 @@ def _state() -> dict:
             exits.append(f"Rotated out if it drops out of the top {spec.get('top_k')} by {spec['rank_by']}")
         val = p["qty"] * (px or 0)
         pos_rows.append({
-            "strategy_id": p["strategy_id"], "strategy": f"{st['name']} v{st['version']}" if st else "-",
+            "strategy_id": p["strategy_id"], "strategy": f"{st['name']} v{st['version']}" if st else "Idle cash" if idle else "-", "idle": idle,
             "probe": bool(st["probe"]) if st else False,
             "symbol": p["symbol"], "venue": p["venue"], "qty": p["qty"], "avg_cost": p["avg_cost"], "mark": px,
             "mark_as_of": as_of, "mark_basis": basis, "value": val,
@@ -275,7 +276,7 @@ def _state() -> dict:
                                              "basis_holds": sorted(corporate.basis_holds())},
         "account": {"equity": eb["equity"], "cash": eb["cash"], "gross": eb["gross"], "crypto_gross": eb["crypto_gross"],
                     "initial": init, "pnl": eb["equity"] - init, "return": eb["equity"] / init - 1,
-                    "fees_paid": fees, "peak": peak, "drawdown": (eb["equity"] - peak) / peak if peak else 0,
+                    "idle": idle_cash.status(), "fees_paid": fees, "peak": peak, "drawdown": (eb["equity"] - peak) / peak if peak else 0,
                     "exposure": eb["gross"] / eb["equity"] if eb["equity"] else 0,
                     "benchmark_symbol": settings.get("benchmarks")["account"],
                     "benchmark_equity": bench,
@@ -313,7 +314,7 @@ async def equity(points: int = Query(600, ge=2, le=3000)):
             WITH ranked AS (SELECT ts, row_number() OVER (ORDER BY ts)-1 AS i,
                 count(*) OVER () AS n FROM equity_snapshots),
             sampled AS (SELECT ts FROM ranked WHERE n<=? OR i=round(round(i*(?-1.0)/(n-1))*(n-1)/(?-1.0)))
-            SELECT ts, equity, benchmark_equity, crypto_benchmark_equity, gross, crypto_gross, cash
+            SELECT ts, equity, benchmark_equity, crypto_benchmark_equity, gross, crypto_gross, cash, idle_value, idle_pnl
             FROM sampled JOIN equity_snapshots USING(ts) ORDER BY ts""", (points,points,points))
         return [dict(r) for r in rows]
     return await run_in_threadpool(f)
@@ -618,6 +619,20 @@ async def universe():
     return settings.get("universe")
 
 
+@app.get("/api/regimes", dependencies=[Depends(require_auth)])
+async def market_regimes():
+    from ..research import regimes
+    return await run_in_threadpool(regimes.report)
+
+
+@app.get("/api/crash", dependencies=[Depends(require_auth)])
+async def crash_test(stocks: float | None = Query(None, ge=-0.99, le=0), crypto: float | None = Query(None, ge=-0.99, le=0),
+                     idle_share: float | None = Query(None, ge=0, le=1)):
+    """Read-only: what past and made-up shocks would do to the current holdings."""
+    from ..trading import crash
+    return await run_in_threadpool(crash.simulate, stocks, crypto, idle_share)
+
+
 @app.get("/api/llm_calls", dependencies=[Depends(require_operator)])
 async def llm_calls(limit: int = Query(50, ge=1, le=500)):
     return await run_in_threadpool(_rows, "SELECT id, ts, purpose, model, served_model, input_tokens, output_tokens, "
@@ -786,7 +801,7 @@ async def control(action: str):
             with db.tx():
                 settings.operator_update("agent", {"paused": True})
                 oms.cancel_all("Operator requested flatten-all.")
-                for s in db.q("SELECT * FROM strategies"):
+                for s in [{"id": ledger.OPERATOR_SLEEVE}, *db.q("SELECT * FROM strategies")]:
                     ids += live.flatten_strategy(dict(s), "Operator requested flatten-all.", origin="operator")
             journal.write("risk", "Operator: flatten all positions", f"{len(ids)} sell order(s) created; they fill at the "
                            "next usable quotes (NASDAQ orders wait for the session). The agent is paused to prevent "

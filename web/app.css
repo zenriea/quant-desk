@@ -1075,3 +1075,13 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; font: 600 12px v
 .story dt { color: var(--text-muted); }
 .story dd { margin: 0; color: var(--text-secondary); }
 @media (max-width: 640px) { .story { grid-template-columns: 1fr; gap: 2px; } .story dd { margin-bottom: 6px; } }
+
+/* ------------------------------------------------------------------ market regime and crash test */
+.market-section { margin-top: 28px; }
+.market-section p { margin: 0 0 8px; max-width: 72ch; }
+.market-section .forward-tbl { margin-top: 14px; }
+.crash-go { margin-top: 14px; }
+.crash-tbl .chips { margin-top: 0; }
+@media (max-width: 640px) { .crash-tbl :is(th, td):last-child { white-space: normal; } .crash-tbl .gchip { white-space: normal; } .crash-tbl tbody th { min-width: 105px; }
+  .crash-tbl :is(th, td) { padding-inline: 5px; } .crash-tbl .idle-part { display: block; } }
+#idle-stat { grid-column: 1 / -1; border-left: 0; padding-left: 0; }  /* a fifth stat: its own row under the four */

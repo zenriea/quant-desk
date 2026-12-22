@@ -1,6 +1,6 @@
 // QuantDesk UI. Vanilla JS; every server string is escaped before it touches the DOM.
 import { changeDirection, deskHealth, displayedActivity, equityComparison, equityInRange, formatLimit, friendlyGates, fromDisplay, gateCount, gateLabel,
-  checkinSummary, compareExperiments, groupJournal, holdoutLabel, journalMatches, journalPresentation, leagueRows, limitUsage, LIMIT_FIELDS, parseSymbols, sameValue, symbolDiff, showAnnualizedReturn, toDisplay, tradingVerdict, UNIT_SUFFIX } from "./ui-model.mjs?v=replay";
+  checkinSummary, compareExperiments, groupJournal, holdoutLabel, journalMatches, journalPresentation, leagueRows, limitUsage, LIMIT_FIELDS, parseSymbols, sameValue, symbolDiff, showAnnualizedReturn, toDisplay, tradingVerdict, UNIT_SUFFIX } from "./ui-model.mjs?v=idle";
 
 const $ = (s, el = document) => el.querySelector(s);
 // Viewers (read-only share) see results, never controls, prompts or limits.
@@ -392,7 +392,9 @@ function renderKPIs(s) {
     <div class="performance-stat"><div class="label">vs. ${esc(a.benchmark_symbol)} buy &amp; hold</div><div class="value" id="equity-difference">–</div><small id="equity-comparison"></small></div>
     <div class="performance-stat"><div class="label">vs. benchmarks at the same exposure</div><div class="value" id="equity-matched">–</div><small id="equity-matched-note"></small></div>
     <div class="performance-stat"><div class="label">Fees paid</div><div class="value">${money(a.fees_paid, 2)}</div><small>${s.counts.fills} fills · ${s.counts.orders} orders</small></div>
-    <div class="performance-stat"><div class="label">Crypto exposure</div><div class="value">${money(a.crypto_gross)}</div><small>Equity high-water mark ${money(a.peak)}</small></div>`;
+    <div class="performance-stat"><div class="label">Crypto exposure</div><div class="value">${money(a.crypto_gross)}</div><small>Equity high-water mark ${money(a.peak)}</small></div>
+    ${a.idle.value || a.idle.pnl ? `<div class="performance-stat" id="idle-stat"><div class="label">Strategies' own P&amp;L</div><div class="value ${signCls(a.pnl - a.idle.pnl)}">${money(a.pnl - a.idle.pnl, 2)}</div>
+      <small>Idle cash in ${esc(a.idle.symbol)}: ${money(a.idle.value)} held, ${money(a.idle.pnl, 2)} P&amp;L, not counted here</small></div>` : ""}`;
   renderEquityComparison(equityInRange(state.equityRows, state.equityRange, Date.now() / 1000));
 }
 
@@ -425,13 +427,14 @@ function ensureEquityChart() {
   const area = () => { const live = (state.s?.positions.length || 0) > 0;
     return { lineColor: cssVar(live ? "--live" : "--text-primary"), topColor: live ? cssVar("--live-soft") : "rgba(0,0,0,0)", bottomColor: "rgba(0,0,0,0)" }; };
   const bench = mk("--series-2", 2), btc = mk("--series-3", 1);  // dashed QQQ, dotted BTC  // added first so the account line draws on top
+  const own = mk("--series-1", 0);  // the account without idle cash in QQQ; empty until some was held
   const acct = chart.addAreaSeries({ ...area(), lineWidth: 2.5, priceLineVisible: false, lastValueVisible: true });
-  const c = { chart, acct, bench, btc };
-  c.theme = () => { chart.applyOptions(themedChartOptions()); c.acct.applyOptions(area()); c.bench.applyOptions({ color: cssVar("--series-2") }); c.btc.applyOptions({ color: cssVar("--series-3") }); };
+  const c = { chart, acct, bench, btc, own };
+  c.theme = () => { chart.applyOptions(themedChartOptions()); c.acct.applyOptions(area()); c.bench.applyOptions({ color: cssVar("--series-2") }); c.btc.applyOptions({ color: cssVar("--series-3") }); c.own.applyOptions({ color: cssVar("--series-1") }); };
   chart.subscribeCrosshairMove((p) => {
     if (!p || !p.time) { $("#equity-tip").textContent = ""; return; }
     const g = (ser) => { const d = p.seriesData.get(ser); return d ? money(d.value) : "–"; };
-    $("#equity-tip").textContent = `${dt(p.time)}   Account ${g(c.acct)}   ${state.s?.account.benchmark_symbol || "QQQ"} ${g(c.bench)}   BTC ${g(c.btc)}`;
+    $("#equity-tip").textContent = `${dt(p.time)}   Account ${g(c.acct)}   ${state.s?.account.benchmark_symbol || "QQQ"} ${g(c.bench)}   BTC ${g(c.btc)}${p.seriesData.get(c.own) ? `   Without idle QQQ ${g(c.own)}` : ""}`;
   });
   state.charts.equity = c;
   return c;
@@ -463,6 +466,8 @@ function dateSpan(start, end) {
 }
 function renderEquity() {
   const rows = equityInRange(state.equityRows, state.equityRange, Date.now() / 1000);
+  const idle = rows.some((r) => r.idle_pnl);
+  if (idle) for (const r of rows) r.own = r.equity - (r.idle_pnl || 0);
   const values = rows.flatMap((r) => [r.equity, r.benchmark_equity, r.crypto_benchmark_equity]).filter((v) => v != null);
   const spread = values.length ? Math.max(...values) - Math.min(...values) : 0;
   const decimals = spread < 20 ? 2 : spread < 200 ? 1 : 0;
@@ -478,7 +483,7 @@ function renderEquity() {
     }
     return out;
   };
-  c.acct.setData(ser("equity")); c.bench.setData(ser("benchmark_equity")); c.btc.setData(ser("crypto_benchmark_equity"));
+  c.acct.setData(ser("equity")); c.bench.setData(ser("benchmark_equity")); c.btc.setData(ser("crypto_benchmark_equity")); c.own.setData(idle ? ser("own") : []);
   $("#equity-tip").textContent = "";
   const note = $("#equity-range-note");
   note.classList.toggle("hidden", rows.length > 0);
@@ -496,7 +501,7 @@ function renderEquity() {
   const bs = state.s?.account.benchmark_symbol || "QQQ";
   const live = (state.s?.positions.length || 0) > 0;
   c.acct.applyOptions({ lineColor: cssVar(live ? "--live" : "--text-primary"), topColor: live ? cssVar("--live-soft") : "rgba(0,0,0,0)" });
-  $("#equity-legend").innerHTML = [[live ? "--live" : "--text-primary", "Account (net of costs)", ""], ["--series-2", `${bs} buy & hold`, "dashed"], ["--series-3", "BTC-USD buy & hold", "dotted"]]
+  $("#equity-legend").innerHTML = [[live ? "--live" : "--text-primary", "Account (net of costs)", ""], ["--series-2", `${bs} buy & hold`, "dashed"], ["--series-3", "BTC-USD buy & hold", "dotted"], ...(idle ? [["--series-1", "Account without idle cash in QQQ", ""]] : [])]
     .map(([v, l, k]) => `<span><span class="sw ${k}" style="--sw:var(${v})"></span>${esc(l)}</span>`).join("") +
     `<a class="chart-credit" href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">Charts: TradingView Lightweight Charts</a>`;
   $("#equity-since").textContent = rows.length ? dateSpan(rows[0].ts, rows.at(-1).ts) : "No recorded marks in this period";
@@ -568,7 +573,7 @@ function forwardTables(s) {
       `<a href="#" data-strat="${b.id}">${esc(b.name)}</a>`, `${b.probe ? "Probe" : "Validated"} · ${esc(b.venue)} · since ${dt(b.started_at)}`,
       b.curve, b.name, b.unit_return == null ? ["waiting", "–"] : [ret(b.unit_return), money(b.pnl)]))) : `<p class="muted">No strategy or probe has started yet.</p>`,
     league: baselines.length ? table("Rival league", ["Name", "Since start", "Return", "Vs. benchmark", "Worst drawdown", "Exposure", "Costs", "Closed trades"],
-      league.map((b, i) => b.desk ? row(`${b.excess == null ? "" : `${i + 1}. `}<b>Your desk</b>`, `The AI analyst's account${b.started ? ` · since ${day(b.started)}` : ""}`, b.curve, b.name,
+      league.map((b, i) => b.desk ? row(`${b.excess == null ? "" : `${i + 1}. `}<b>Your desk</b>`, `The AI analyst's account${s.account.idle.pnl ? ", without idle cash in QQQ" : ""}${b.started ? ` · since ${day(b.started)}` : ""}`, b.curve, b.name,
         [ret(b.total_return), b.excess == null ? "–" : pp(b.excess), pct(b.drawdown), b.exposure == null ? "–" : pct(b.exposure, 0, false), "–", "–"]) :
         row(`${b.excess == null ? "" : `${i + 1}. `}${esc(b.name)}`, `${esc(RIVAL_STYLE[b.name] || "")}<br>${esc(b.venue)} · ${b.symbols.length} symbols${b.speculative?.length ? ` (${b.speculative.length} speculative)` : ""} · since ${day(b.started)}`,
         b.curve, `${b.venue} ${b.name}`, [ret(b.total_return), pp(b.excess), pct(b.drawdown), pct(b.exposure, 0, false), money(b.fees + b.slippage), b.completed]))) : `<p class="muted">The rivals start with the next market update.</p>` };
@@ -605,7 +610,7 @@ function renderPipeline(s) {
     ["Strategies", L.strategies, L.strategies ? (L.funded != null && L.approved != null && L.funded < L.approved - 1
       ? `${money(L.funded)} of ${money(L.approved)}` : `${money(L.funded ?? 0)} funded`) : "none live"],
     ["Probes", L.probes, L.probes ? `${money(L.probe_funded ?? 0)} on trial` : "none running"],
-    ["Positions", s.positions.length, s.open_orders.length ? `${s.open_orders.length} order${s.open_orders.length > 1 ? "s" : ""} pending` : "open now"],
+    ["Positions", s.positions.filter((x) => !x.idle).length, s.open_orders.length ? `${s.open_orders.length} order${s.open_orders.length > 1 ? "s" : ""} pending` : "open now"],
   ];
   const funnel = (title, steps, goal) => `<section class="funnel-group" aria-label="${esc(title)}"><h3 class="funnel-h">${esc(title)}</h3>
     <ol class="funnel${goal ? " flat" : ""}">${steps.map(([label, n, sub], i) => `<li class="${n > 0 ? "has" : ""}${goal && i === steps.length - 1 && n > 0 ? " goal" : ""}">
@@ -723,9 +728,9 @@ function renderPositions(s) {
       <div><h4>Why I entered (recorded before the fill)</h4><div class="pre">${rich(r.entry_rationale || "–")}</div>
         ${r.entry_order_id ? `<div style="margin-top:6px"><a href="#" data-order="${r.entry_order_id}">order #${r.entry_order_id}</a></div>` : ""}</div>
       <div><h4>What would make me exit</h4><ul style="margin:0;padding-left:18px">${r.exit_conditions.map((x) => `<li>${rich(x)}</li>`).join("")}</ul>
-        <h4 style="margin-top:10px">Exit plan</h4><div class="pre">${rich(r.exit_plan || "–")}</div>
+        ${r.idle ? "" : `<h4 style="margin-top:10px">Exit plan</h4><div class="pre">${rich(r.exit_plan || "–")}</div>`}
         <div style="margin-top:8px">${isOperator() ? `<button class="btn small" data-askpos="${esc(r.symbol)}" style="margin-right:8px">Ask about ${esc(r.symbol)}</button>` : ""}
-        <a href="#" data-strat="${r.strategy_id}">strategy record</a></div></div>
+        ${r.idle ? "" : `<a href="#" data-strat="${r.strategy_id}">strategy record</a>`}</div></div>
     </div></td></tr>` : ""}`;
   }).join("");
   $("#positions").innerHTML = `<table class="tbl"><thead><tr><th>Symbol</th><th>Strategy</th><th class="r">Qty</th><th class="r">Avg cost</th>
@@ -939,6 +944,57 @@ async function renderOrders(body, version, quiet) {
       <td class="secondary" style="font-size:12px">${esc(f.price_basis)}${f.notes ? " · " + esc(f.notes) : ""}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">No fills yet.</div>`}`;
 }
 
+// ---------------------------------------------------------------- market regimes and crash test
+const MARKET_NAME = { NASDAQ: "Stocks", CRYPTO: "Crypto" };
+async function loadRegimes(version) {
+  const r = await api("/api/regimes");
+  if (version !== state.tabVersion) return;
+  const now = r.markets.map((m) => `<p><b>${MARKET_NAME[m.venue]}: ${m.label ? esc(m.label) : "not enough history yet"}</b>${m.label ? ` <span class="secondary">since ${day(m.since)}.
+    ${esc(m.symbol)} is ${pct(Math.abs(m.vs_average), 1, false)} ${m.vs_average > 0 ? "above" : "below"} its 50-day average. Its recent swings are ${pct(m.swing, 0, false)} a year; ${pct(m.usual_swing, 0, false)} is usual.</span>` : ""}</p>`).join("");
+  const cell = (x) => x ? `<span class="${signCls(x.return)}">${pct(x.return)}</span> <span class="muted">${x.days}d</span>` : `<span class="muted">–</span>`;
+  $("#regimes").innerHTML = `<h3>Market regime</h3>${now}
+    <details class="gate-more"><summary>How this is decided</summary><p class="secondary section-lead">Rising means the last close is above its 50-day average. Volatile means the daily moves of the last 20 days are larger than the past year's median.
+      A day is labelled only from days that had already ended. Labels are for reading: they change no trade, and the analyst does not see this table.</p></details>
+    ${r.strategies.length ? `<div class="tbl-scroll"><table class="tbl forward-tbl"><caption>Strategy results by regime of their own market</caption><thead><tr><th scope="col">Strategy</th>${r.names.map((n) => `<th scope="col">${esc(cap(n))}</th>`).join("")}</tr></thead>
+      <tbody>${r.strategies.map((s) => `<tr><th scope="row"><a href="#" data-strat="${s.id}">${esc(s.name)}</a><div class="muted cell-sub">${s.probe ? "Probe" : "Strategy"} · ${esc(s.venue)}${s.status === "retired" ? " · retired" : ""}</div></th>
+        ${r.names.map((n) => `<td class="num">Live ${cell(s.live[n])}<div class="cell-sub">Backtest ${cell(s.test[n])}</div></td>`).join("")}</tr>`).join("")}</tbody></table></div>
+      <p class="muted cell-sub">d = days with a result. Backtest is the sealed test the strategy was picked on, so it looks better than live trading usually does.</p>` : `<p class="muted">No strategy has traded yet, so there are no results to split.</p>`}`;
+}
+const CRASH_FIELDS = [["stocks", "Stocks fall by"], ["crypto", "Crypto falls by"], ["idle_share", "Idle cash in QQQ"]];
+function crashForm() {
+  const v = state.crash || {}, share = state.s?.account.idle.share;
+  return `<p class="secondary section-lead">What a crash would cost with today's holdings, at its lowest point, if nothing were sold on the way down. Try your own numbers, or another share of idle cash in QQQ. This changes no setting.</p>
+    <form id="crash-form" novalidate><div class="form-grid">${CRASH_FIELDS.map(([k, label]) => `<div class="field"><label for="crash-${k}">${label}</label>
+      <div class="input-unit"><input id="crash-${k}" name="${k}" type="text" inputmode="decimal" autocomplete="off" value="${esc(v[k] ?? "")}" placeholder="${k === "idle_share" ? toDisplay(share, "pct") : "e.g. 30"}" aria-describedby="crash-${k}-err"><span class="unit" aria-hidden="true">%</span></div>
+      <div class="field-err" id="crash-${k}-err"></div></div>`).join("")}</div>
+      <div class="button-row crash-go"><button class="btn primary" type="submit">Run the test</button></div></form>`;
+}
+async function loadCrash(form, version = state.tabVersion) {
+  const query = new URLSearchParams();
+  state.crash = {};
+  let bad = null;
+  for (const [k] of CRASH_FIELDS) {
+    const input = form.elements[k], text = input.value.trim();
+    const { value, error } = text ? fromDisplay(text, "pct", k === "idle_share" ? [0, 1] : [0, 0.99]) : {};
+    $(`#crash-${k}-err`).textContent = error || "";
+    input.setAttribute("aria-invalid", String(!!error));
+    if (error) bad ||= input;
+    else if (text) { state.crash[k] = text; query.set(k, k === "idle_share" ? value : -value); }
+  }
+  if (bad) { bad.focus(); return; }
+  const r = await api(`/api/crash?${query}`);
+  if (version !== state.tabVersion) return;
+  const label = (k) => LIMIT_FIELDS.find((f) => f.k === k).label;
+  $("#crash-result").innerHTML = `<p class="secondary">${money(r.invested)} of ${money(r.equity)} is invested${r.idle_value ? `, ${money(r.idle_value)} of it idle cash in QQQ` : ""}.</p>
+    <div class="tbl-scroll"><table class="tbl forward-tbl crash-tbl"><caption class="sr-only">Estimated loss per scenario</caption><thead><tr><th scope="col">Scenario</th><th scope="col" class="r">Loss</th><th scope="col">Limits reached</th></tr></thead>
+    <tbody>${r.scenarios.map((s) => `<tr><th scope="row">${esc(s.name)}<div class="muted cell-sub">${s.start ? `${dateSpan(s.start, s.end)}<br>` : ""}QQQ ${pct(s.stocks, 1)} · BTC ${pct(s.crypto, 1)}</div></th>
+      <td class="r num"><span class="${s.loss > 0 ? "down" : ""}">${s.loss < 0 ? "gain " : ""}${money(Math.abs(s.loss))}</span><div class="muted cell-sub">${pct(Math.abs(s.loss_pct), 1, false)}</div>${s.idle_loss > 0 ? `<div class="muted cell-sub"><span class="idle-part">idle QQQ </span>${money(s.idle_loss)}</div>` : ""}</td>
+      <td>${s.limits.length ? `<div class="chips">${s.limits.map((k) => `<span class="gchip">${esc(label(k))}</span>`).join("")}</div>` : `<span class="muted">None</span>`}</td></tr>`).join("")}</tbody></table></div>
+    <p class="muted cell-sub">Past crashes and the worst stretches replay daily prices${r.since ? ` since ${day(r.since)}` : ""}, each holding with its own moves. Your own numbers count as one sudden fall that hits every holding equally.
+      Reaching the daily loss limit stops new buys until the next day, and max drawdown stops them until you reset it. Neither sells anything.
+      ${r.estimated.length ? `Where these have no prices that far back, they move like QQQ or BTC: ${esc(r.estimated.join(", "))}.` : ""}${r.unpriced.length ? ` No price now, so left out: ${esc(r.unpriced.join(", "))}.` : ""}</p>`;
+}
+
 async function renderMarket(body, version) {
   const u = await api("/api/universe");
   if (version !== state.tabVersion) return;
@@ -948,7 +1004,13 @@ async function renderMarket(body, version) {
     <label class="muted" for="sym">Symbol</label><select class="sel" id="sym">${all.map((s) => `<option ${s === state.symbol ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
     <span id="quote" class="num secondary" style="font-size:13px"></span></div>
     <div class="chart-tip" id="px-tip" style="padding-left:0"></div><div class="chart-wrap" id="px-chart" style="height:340px"></div>
-    <div class="muted cell-sub" style="margin-top:6px">Markers show this account's simulated fills. ${state.s?.mode.market_data === "synthetic" ? "Synthetic 15-minute bars for local/demo testing; these are not live market prices." : "Stocks: split/dividend-adjusted 15-minute bars (regular session). Crypto: Coinbase 15-minute bars."}</div>`;
+    <div class="muted cell-sub" style="margin-top:6px">Markers show this account's simulated fills. ${state.s?.mode.market_data === "synthetic" ? "Synthetic 15-minute bars for local/demo testing; these are not live market prices." : "Stocks: split/dividend-adjusted 15-minute bars (regular session). Crypto: Coinbase 15-minute bars."}</div>
+    <div class="section market-section" id="regimes"><h3>Market regime</h3><p class="muted">Loading…</p></div>
+    <div class="section" id="crash"><h3>Crash test</h3>${crashForm()}<div id="crash-result"><p class="muted">Loading…</p></div></div>`;
+  $("#crash-form").addEventListener("submit", (e) => { e.preventDefault(); loadCrash(e.target).catch(fail); });
+  const part = (sel, load) => load().catch((err) => { if (version === state.tabVersion) $(sel).innerHTML = `<p class="err">${esc(err.message)}</p>`; });
+  part("#regimes", () => loadRegimes(version));
+  part("#crash-result", () => loadCrash($("#crash-form"), version));
   $("#sym").addEventListener("change", (e) => { state.symbol = e.target.value; renderTab(); });
   if (state.charts.px) { state.charts.px.chart.remove(); state.charts.px = null; }
   const chart = LightweightCharts.createChart($("#px-chart"), { ...themedChartOptions(), autoSize: true });

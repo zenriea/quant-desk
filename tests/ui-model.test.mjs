@@ -131,6 +131,16 @@ test("the league ranks the desk and its rivals by return over their own benchmar
   assert.equal(leagueRows([], { return: 0, benchmark_return: null, initial: 100 }).length, 1);
 });
 
+test("idle cash in QQQ counts neither as a strategy position nor as the desk's league result", async () => {
+  const { tradingVerdict } = await import("../web/ui-model.mjs");
+  const [desk] = leagueRows([], { return: 0.05, benchmark_return: 0.10, drawdown: -0.2, initial: 100, idle: { pnl: 4 } },
+    [{ ts: 1, equity: 100, gross: 40, idle_value: 40, idle_pnl: 0 }, { ts: 2, equity: 105, gross: 54, idle_value: 44, idle_pnl: 4 }]);
+  assert.ok(Math.abs(desk.total_return - 0.01) < 1e-12 && Math.abs(desk.excess + 0.09) < 1e-12);
+  assert.ok(Math.abs(desk.exposure - 10 / 101 / 2) < 1e-12 && desk.drawdown === 0 && Math.abs(desk.curve[1][1] - 0.01) < 1e-12);
+  const s = { ...normal(), positions: [{ idle: true }], pipeline: { finished: 3, live: { strategies: 0, probes: 1 }, candidates: [], gate_failures: [] } };
+  assert.match(tradingVerdict(s).text, /Waiting for entry signals/);
+});
+
 test("CAGR is never shown for an unknown window or one shorter than 90 days", () => {
   const start = 100, end = start + 90 * 86400;
   assert.equal(showAnnualizedReturn(), false);
