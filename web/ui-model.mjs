@@ -132,6 +132,69 @@ export function displayedActivity(s) {
   return s.agent || {};
 }
 
+// ---------------------------------------------------------------- trading floor
+// What each person on the pixel floor is doing, read only from stored records.
+// Moves at least this big (over about a day) are worth a reaction; crypto swings more, so it takes more.
+export const FLOOR_MOVES = { own: 0.01, NASDAQ: 0.015, CRYPTO: 0.04 };
+const signed = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v * 100).toFixed(1) + "%";
+
+// Points are [ts, level], levels above zero. Compares the last one with the level a day earlier, or with the
+// first point of a line younger than a day. Null when that would mislead: no recent point, or a gap of days.
+export function dayMove(points, now) {
+  const last = points.at(-1);
+  if (!last || now - last[0] > 2 * 3600) return null;
+  const base = points.filter(([ts]) => ts <= last[0] - 86400).at(-1) || points[0];
+  if (base === last || last[0] - base[0] > 4 * 86400) return null;
+  return { change: last[1] / base[1] - 1, since: base[0] };
+}
+
+export function floorMarkets(s, equityRows) {
+  const move = (key) => dayMove(equityRows.filter((r) => r[key] > 0).map((r) => [r.ts, r[key]]), s.now);
+  return { NASDAQ: { open: s.sessions.NASDAQ.open, move: move("benchmark_equity") },
+    CRYPTO: { open: true, move: move("crypto_benchmark_equity") }, desk: { open: true, move: move("equity") } };
+}
+
+// The halts and the worker first, then a closed market, then recorded work, then feelings, then waiting.
+// `busy` is recorded work as { mood, why }; someone without a venue (the analyst) feels both markets.
+export function floorMood({ role, venue, busy, move }, { controls, alive, markets }) {
+  const halt = controls.emergency_stop ? "The emergency stop is on." : controls.system_halt ? "The ledger integrity halt is on."
+    : controls.drawdown_halt ? "The drawdown limit was reached. Exits still run." : null;
+  if (halt) return { mood: "stopped", why: halt };
+  if (!alive) return { mood: "offline", why: "The worker is offline." };
+  if (venue && !markets[venue].open) return { mood: "asleep", why: `The ${MARKET[venue]} is closed.` };
+  if (busy) return busy;
+  if (move?.change >= FLOOR_MOVES.own) return { mood: "celebrating", why: `Own result ${signed(move.change)} in a day.` };
+  const fallen = (venue ? [venue] : ["NASDAQ", "CRYPTO"]).find((v) => markets[v].open && markets[v].move?.change <= -FLOOR_MOVES[v]);
+  if (fallen) return { mood: "panicking", why: `The ${MARKET[fallen]} moved ${signed(markets[fallen].move.change)} in a day.` };
+  if (move?.change <= -FLOOR_MOVES.own) return { mood: "panicking", why: `Own result ${signed(move.change)} in a day.` };
+  if (controls.paused && role !== "rival") return { mood: "paused", why: "The agent is paused. Exits still run." };
+  return { mood: "watching", why: "Nothing to react to right now." };
+}
+
+const ANALYST_WORK = { researching: "researching", deciding: "researching", reviewing: "researching", testing: "testing", trading: "trading" };
+export function floorCast(s, equityRows) {
+  const markets = floorMarkets(s, equityRows), { sleeves = [], baselines = [] } = s.pipeline.forward || {};
+  const place = (person, busy) => ({ ...person, ...floorMood({ ...person, busy },
+    { controls: s.controls, alive: s.worker.alive, markets }) });
+  const levels = (curve = []) => curve.map(([ts, ret]) => [ts, 1 + ret]).filter(([, level]) => level > 0);
+  const now = displayedActivity(s), work = ANALYST_WORK[now.activity];
+  const analyst = place({ key: "analyst", role: "analyst", name: "AI analyst", move: markets.desk.move,
+    curve: equityRows.filter((r) => r.equity > 0).map((r) => [r.ts, r.equity]),
+    experiment: Number(/^Experiment (\d+)/.exec(now.detail)?.[1]) || null }, work && { mood: work, why: `${now.detail}.` });
+  const traders = s.strategies.map((t) => {
+    const order = s.open_orders.find((o) => o.strategy_id === t.id);
+    const curve = levels(sleeves.find((b) => b.id === t.id)?.curve);
+    return place({ key: `strategy-${t.id}`, id: t.id, role: t.probe ? "probe" : "strategy", name: t.name, venue: t.venue, curve, move: dayMove(curve, s.now) },
+      order ? { mood: "trading", why: `Order open: ${order.side} ${order.symbol}.` }
+        : t.last_fill_at && s.now - t.last_fill_at < 900 ? { mood: "trading", why: "An order filled in the last 15 minutes." } : null);
+  });
+  const rivals = baselines.map((b) => {
+    const curve = levels(b.curve);
+    return place({ key: `rival-${b.venue}-${b.name}`, role: "rival", name: b.name, venue: b.venue, curve, move: dayMove(curve, s.now) });
+  });
+  return [analyst, ...traders, ...rivals];
+}
+
 // ---------------------------------------------------------------- gates
 // One vocabulary for gate names everywhere, including text the server or the analyst wrote.
 export const GATE_LABEL = {
@@ -226,7 +289,7 @@ export function tradingVerdict(s) {
   const c = s.controls, p = s.pipeline || {};
   const strategies = p.live?.strategies || 0, probes = p.live?.probes || 0, live = strategies + probes;
   const liveTone = strategies ? "ok" : "probe";
-  const fmt = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v * 100).toFixed(1) + "%";
+  const fmt = signed;
   if (c.emergency_stop) return { tone: "bad", text: "Emergency stop is on, so nothing trades." };
   if (!s.worker.alive) return { tone: "bad", text: "The worker is offline, so nothing is researched or traded." };
   if (c.drawdown_halt || c.system_halt) return { tone: "bad", text: "A risk halt blocks new positions; exits still run." };
