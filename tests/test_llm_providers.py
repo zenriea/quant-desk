@@ -135,7 +135,7 @@ def test_research_cycle_via_openai_compatible_provider(compat):
     _seed_nasdaq()
     hyp = {"decision": "investigate", "holding_period_bars": 26, "edge_bps_per_trade": 500, "lookbacks_in_time": "26 bars = 1 session", "why": "w", "title": "Trend", "rationale": "r", "prediction": "p",
            "falsification": "f", "parent_experiment_id": None,
-           "spec": {"name": "trend", "universe": ["AAPL", "MSFT"], "kind": "dsl", "entry": "close > sma(close, n)",
+           "spec": {"name": "trend", "universe": ["AAPL", "MSFT"], "direction": "long", "kind": "dsl", "entry": "close > sma(close, n)",
                     "exit": "close < sma(close, n)", "code": None, "rank_by": None, "top_k": None,
                     "sizing": {"method": "fixed", "weight": 0.2, "max_weight": 0.2, "target_vol": 0.15, "vol_lookback": 20.0},
                     "stop_loss_pct": None, "take_profit_pct": None, "max_hold_bars": None,

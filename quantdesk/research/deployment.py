@@ -5,7 +5,7 @@ import numpy as np
 
 from .. import settings
 from ..marketdata.freshness import signal_usable_after
-from ..trading import sizing
+from ..trading import costs, sizing
 from . import backtest, experiment, strategy
 
 
@@ -34,7 +34,7 @@ def evaluate(spec, expectations, capital, account):
     result = backtest.run(spec, panel, sig, inputs["costs"], start, len(ts), capital=capital,
                           execution=settings.get("execution"), usable_after=signal_usable_after(venue), events=events, policy=policy,
                           max_participation=inputs["participation"])
-    entries = sum(e["kind"] == "fill" and e["side"] == "buy" for e in events)
+    entries = sum(e["kind"] == "fill" and e["side"] in costs.OPENS for e in events)
     skips = Counter(e["reason"] for e in events if e["kind"] == "skip")
     return dict(report, feasible=bool(entries), entries=entries, skips=dict(skips),
                 exposure=result.exposure, metrics=result.metrics,

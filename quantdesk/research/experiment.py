@@ -277,7 +277,7 @@ def run_experiment(spec: dict, costs_cfg: dict, research_cfg: dict, benchmark: s
         "test_fraction_before_llm_cutoff": round(before_cutoff, 3) if llm_authored else 0.0,
         "holdout_reuse_count": reuse,
         "n_trials_for_deflation": n_trials,
-        "notes": _leak_notes(venue, llm_authored, before_cutoff, reuse),
+        "notes": _leak_notes(venue, llm_authored, before_cutoff, reuse, bool(spec.get("direction"))),
     }
     out = {
         "strategy_kind": spec.get("kind", "dsl"),
@@ -314,8 +314,11 @@ def run_experiment(spec: dict, costs_cfg: dict, research_cfg: dict, benchmark: s
     return out
 
 
-def _leak_notes(venue, llm_authored, before_cutoff, reuse) -> list[str]:
+def _leak_notes(venue, llm_authored, before_cutoff, reuse, shorts=False) -> list[str]:
     notes = []
+    if shorts:
+        notes.append("Selling short assumes the shares can always be borrowed at one fixed yearly fee. Real fees change, "
+                     "and a lender can ask for the shares back.")
     if llm_authored and before_cutoff > 0:
         notes.append(f"{before_cutoff:.0%} of the test window precedes the model's knowledge cutoff: the model may "
                      "already know how markets moved then, so the hypothesis can embed hindsight. Treat test "

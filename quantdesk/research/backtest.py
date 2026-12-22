@@ -1,4 +1,4 @@
-"""Event-driven backtester (long-only, cash account, next-bar execution).
+"""Event-driven backtester (cash account, next-bar execution, shorts fully backed by cash).
 
 Timing: signals use data up to the CLOSE of bar t; orders execute at the OPEN of bar
 t+1+delay. Fills pay half-spread + square-root impact + venue fees. No position is ever
@@ -16,7 +16,7 @@ from ..config import DEFAULT_SETTINGS
 from ..trading.liquidity import estimates
 from ..venues import VENUES
 from . import metrics
-from .strategy import PosState, Signals, entry_weight, step
+from .strategy import PosState, Signals, entry_weight, short_symbols, step
 
 
 @dataclass
@@ -67,10 +67,14 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
     decimals = policy["decimals"]
     cols = [syms.index(s) for s in spec["universe"] if s in syms]
 
+    shorts = short_symbols(spec)
+    # Order sides per column. Internally "buy" opens a holding and "sell" closes it, whatever the direction.
+    sides = [{"buy": "short", "sell": "cover"} if s in shorts else {"buy": "buy", "sell": "sell"} for s in syms]
+
     states = [PosState() for _ in range(N)]
     cash = capital
-    qty = np.zeros(N)
-    cost_basis = np.zeros(N)       # total cash paid incl. fees, for trade PnL
+    qty = np.zeros(N)              # negative while short
+    cost_basis = np.zeros(N)       # cash paid incl. fees (long) or received after fees (short), for trade PnL
     entry_info: dict[int, dict] = {}
     pending: dict[int, list] = {}  # bar index -> [(col, action, reason, requested units)]
     trades: list[dict] = []
@@ -97,29 +101,42 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
             pending.setdefault(max(start, int(np.searchsorted(ts_all, target))), []).append(item)
 
     for t in range(start, end):
+        if shorts and t and (nights := int(ts_all[t] // 86400 - ts_all[t - 1] // 86400)):
+            for col in np.flatnonzero(qty < 0):
+                fee = C.borrow(-qty[col] * last_mark[col], nights, costs_cfg)
+                cash -= fee
+                fees_paid += fee
+                entry_info[col]["_proceeds"] = entry_info[col].get("_proceeds", 0.0) - fee
         # 1) execute orders due at this bar's open
         for col, action, reason, w in pending.pop(t, []):
             px_ref = opn[t, col]
             if not np.isfinite(px_ref):
                 pending.setdefault(t + 1, []).append((col, action, reason, w))
                 continue
+            side = sides[col][action]
+            sign = -1 if side in ("short", "cover") else 1
             if action == "buy" and qty[col] == 0:
                 # Quantity was fixed on the signal close. Resize down only at execution.
                 # Mark existing holdings at the same open used for fills. The
                 # preceding stock close is still unpublished. For missing opens
                 # use the latest published mark, or basis if none is available.
                 marks = opn[t]
-                missing = (qty > 0) & ~np.isfinite(marks)
+                missing = (qty != 0) & ~np.isfinite(marks)
                 if missing.any():
                     marks = marks.copy()
                     end_visible = np.searchsorted(ts_all, published_cutoff(venue, ts_all[t]), side="right")
                     for j in np.flatnonzero(missing):
                         history = cls[:end_visible, j]
                         valid = np.flatnonzero(np.isfinite(history))
-                        marks[j] = history[valid[-1]] if len(valid) else cost_basis[j] / qty[j]
-                invested = np.nansum(qty * marks)
+                        marks[j] = history[valid[-1]] if len(valid) else cost_basis[j] / abs(qty[j])
+                invested = np.nansum(np.abs(qty) * marks)
                 room = min(capital, policy["gross"]) - invested
-                amount = min(w * px_ref, cash * .995, room, policy["order"])
+                shorted = np.nansum(np.where(qty < 0, -qty * marks, 0.0))
+                # Money received for sold shares is not spendable, and an equal amount stays aside to buy them back.
+                free = cash - 2 * shorted
+                if sign < 0:
+                    room = min(room, policy.get("short", capital) - shorted)
+                amount = min(w * px_ref, free * .995, room, policy["order"])
                 if np.isfinite(adv[t, col]):
                     amount = min(amount, max_participation * adv[t, col])
                 q = min(w, sizing.units(amount, px_ref, decimals))
@@ -127,32 +144,33 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
                     states[col].flat()
                     if events is not None:
                         why = "no traded volume" if adv[t, col] == 0 else "below minimum" if q else "below one unit"
-                        events.append({"t": t, "kind": "skip", "side": "buy", "col": col, "reason": why})
+                        events.append({"t": t, "kind": "skip", "side": side, "col": col, "reason": why})
                     continue
                 bps = half_spread + C.impact_bps(q * px_ref, adv[t, col], sigma[t, col], costs_cfg)
-                px = C.apply_slippage("buy", px_ref, bps)
-                fee = C.fees(venue, "buy", q, px, costs_cfg)
-                cap = min(cash * .995, room, policy["order"])
+                px = C.apply_slippage(side, px_ref, bps)
+                fee = C.fees(venue, side, q, px, costs_cfg)
+                cap = min(free * .995, room, policy["order"])
                 if q * px + fee > cap:
                     q = sizing.units(cap, px + fee / q, decimals)
                     if q <= 0 or q * px < policy["minimum"]:
                         states[col].flat()
                         if events is not None:
-                            events.append({"t": t, "kind": "skip", "side": "buy", "col": col, "reason": "cash"})
+                            events.append({"t": t, "kind": "skip", "side": side, "col": col, "reason": "cash"})
                         continue
-                    fee = C.fees(venue, "buy", q, px, costs_cfg)
-                cash -= q * px + fee
-                qty[col] = q
-                cost_basis[col] = q * px + fee
+                    fee = C.fees(venue, side, q, px, costs_cfg)
+                basis = q * px + sign * fee
+                cash -= sign * basis
+                qty[col] = sign * q
+                cost_basis[col] = basis
                 fees_paid += fee
-                slip_paid += q * (px - px_ref)
+                slip_paid += q * abs(px - px_ref)
                 states[col].filled(px, t)
                 entry_info[col] = {"symbol": syms[col], "entry_ts": int(panel["ts"][t]), "entry_px": px,
                                    "qty": q, "entry_bar": t}
                 if events is not None:
-                    events.append({"t": t, "kind": "fill", "side": "buy", "col": col, "px": float(px), "qty": float(q)})
-            elif action == "sell" and qty[col] > 0:
-                q = qty[col]
+                    events.append({"t": t, "kind": "fill", "side": side, "col": col, "px": float(px), "qty": float(q)})
+            elif action == "sell" and qty[col] * sign > 0:
+                q = abs(qty[col])
                 if np.isfinite(adv[t, col]) and q * px_ref > max_participation * adv[t, col]:
                     # Same cap as the live simulator; live reconciles the remainder on the next bar.
                     pending.setdefault(t + 1, []).append((col, action, reason, w))
@@ -162,25 +180,25 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
                         continue
                 notional = q * px_ref
                 bps = half_spread + C.impact_bps(notional, adv[t, col], sigma[t, col], costs_cfg)
-                px = C.apply_slippage("sell", px_ref, bps)
-                fee = C.fees(venue, "sell", q, px, costs_cfg)
-                proceeds = q * px - fee
+                px = C.apply_slippage(side, px_ref, bps)
+                fee = C.fees(venue, side, q, px, costs_cfg)
+                proceeds = sign * q * px - fee  # negative when buying back a short
                 cash += proceeds
                 fees_paid += fee
-                slip_paid += q * (px_ref - px)
+                slip_paid += q * abs(px_ref - px)
                 if events is not None:
-                    events.append({"t": t, "kind": "fill", "side": "sell", "col": col, "px": float(px), "qty": float(q),
+                    events.append({"t": t, "kind": "fill", "side": side, "col": col, "px": float(px), "qty": float(q),
                                    "reason": reason})
                 info = entry_info.setdefault(col, {})
                 info["_proceeds"] = info.get("_proceeds", 0.0) + proceeds
                 info.setdefault("_basis", cost_basis[col])
-                cost_basis[col] *= 1 - q / qty[col]
-                qty[col] -= q
-                if qty[col] > 1e-12:
+                cost_basis[col] *= 1 - q / abs(qty[col])
+                qty[col] -= sign * q
+                if abs(qty[col]) > 1e-12:
                     continue
                 info = entry_info.pop(col)
                 basis = info.pop("_basis")
-                pnl = info.pop("_proceeds") - basis
+                pnl = info.pop("_proceeds") - sign * basis
                 trades.append({**info, "exit_ts": int(panel["ts"][t]), "exit_px": px, "reason": reason,
                                "pnl": float(pnl), "return": float(pnl / basis) if basis else 0.0,
                                "bars": t - info.get("entry_bar", t)})
@@ -209,7 +227,7 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
             for key in pending:
                 pending[key] = [order for order in pending[key] if order[0] != col]
             if events is not None:
-                events.append({"t": t, "kind": "skip", "side": "buy", "col": col, "reason": "entry invalidated"})
+                events.append({"t": t, "kind": "skip", "side": sides[col]["buy"], "col": col, "reason": "entry invalidated"})
         due = int(eligible[t]) + delay
         # In an as-of replay the proxy open may have happened while the
         # order is still waiting for the session buffer or latency.
@@ -217,10 +235,10 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
             due = end
         if events is not None:
             for k, reason in res.exit:
-                events.append({"t": t, "kind": "signal", "side": "sell", "col": cols[k], "reason": reason,
+                events.append({"t": t, "kind": "signal", "side": sides[cols[k]]["sell"], "col": cols[k], "reason": reason,
                                "executes": due < end, "eligible_at": float(due_times[t])})
             for k in res.enter:
-                events.append({"t": t, "kind": "signal", "side": "buy", "col": cols[k], "reason": "entry",
+                events.append({"t": t, "kind": "signal", "side": sides[cols[k]]["buy"], "col": cols[k], "reason": "entry",
                                "executes": due < end, "eligible_at": float(due_times[t])})
         if due >= end and checkpoint is None:
             continue
@@ -237,7 +255,7 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
             if w <= 0:
                 states[col].flat()
                 if events is not None:
-                    events.append({"t": t, "kind": "skip", "side": "buy", "col": col, "reason": "zero target weight"})
+                    events.append({"t": t, "kind": "skip", "side": sides[col]["buy"], "col": col, "reason": "zero target weight"})
                 continue
             if checkpoint is None:
                 pending_time[col] = due_times[t] if not delay else ts_all[due]
@@ -251,13 +269,26 @@ def run(spec: dict, panel: dict, sig: Signals, costs_cfg: dict, start: int, end:
                           pending=[[targets[o[0]], pending_time[o[0]], o] for orders in pending.values() for o in orders])
     eq_arr = np.array(equity)
     m = metrics.perf(eq_arr, v.periods_per_year)
-    m.update(metrics.trade_stats(trades))
+    m.update(metrics.trade_stats(_as_pairs(trades) if spec.get("direction") == "pair" else trades))
     m["exposure"] = float(np.mean(exposure)) if exposure else 0.0
     m["fees_paid"] = float(fees_paid)
     m["slippage_paid"] = float(slip_paid)
     m["cost_drag"] = float((fees_paid + slip_paid) / capital)
     return BTResult(eq_arr, panel["ts"][start:start + len(equity)], trades, m, m["exposure"],
-                    fees_paid, slip_paid, int((qty > 0).sum()))
+                    fees_paid, slip_paid, int((qty != 0).sum()))
+
+
+def _as_pairs(trades: list[dict]) -> list[dict]:
+    """Both halves of a pair as one trade: counting them apart would double the trade count the gates check."""
+    out = []
+    for x in sorted(trades, key=lambda x: x["entry_ts"]):
+        size = x["qty"] * x["entry_px"]
+        if out and x["entry_ts"] < out[-1]["exit_ts"]:
+            p = out[-1]
+            p.update(exit_ts=max(p["exit_ts"], x["exit_ts"]), pnl=p["pnl"] + x["pnl"], size=p["size"] + size)
+        else:
+            out.append(dict(exit_ts=x["exit_ts"], pnl=x["pnl"], size=size))
+    return [dict(p, **{"return": p["pnl"] / p["size"]}) for p in out]
 
 
 class StepView:

@@ -84,7 +84,7 @@ def _proposal(parameterized=False):
         "decision": "investigate", "holding_period_bars": 26, "edge_bps_per_trade": 500, "lookbacks_in_time": "26 bars = 1 session", "why": "testing", "title": "Trend", "rationale": "r",
         "prediction": "p", "falsification": "f", "parent_experiment_id": None,
         "spec": {
-            "name": "trend", "universe": ["AAPL"], "kind": "dsl",
+            "name": "trend", "universe": ["AAPL"], "direction": "long", "kind": "dsl",
             "entry": "close > sma(close, n)" if parameterized else "close > sma(close, 26)",
             "exit": "close < sma(close, n)" if parameterized else "close < sma(close, 26)",
             "code": None, "rank_by": None, "top_k": None,

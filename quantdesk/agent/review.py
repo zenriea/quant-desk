@@ -35,6 +35,8 @@ def live_stats(strat: dict) -> dict:
     end = strat["retired_at"] if strat.get("status") == "retired" and strat.get("retired_at") else clock.now()
     days = max(0.0, (end - (strat["activated_at"] or strat["created_at"])) / 86400)
     completed = db.q1("SELECT count(*) n FROM completed_trades WHERE strategy_id=?", (sid,))["n"]
+    if (db.loads(strat["spec"]) or {}).get("direction") == "pair":
+        completed //= 2  # both halves are one trade, as in the test
     fills = db.q1("SELECT COUNT(*) n, COALESCE(SUM(f.fee),0) fees FROM fills f JOIN orders o ON o.id=f.order_id "
                   "WHERE o.strategy_id=?", (sid,))
     ret = ledger.unit_value(sid, strat["allocation"], se["equity"]) - 1

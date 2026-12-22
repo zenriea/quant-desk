@@ -281,6 +281,7 @@ def research_cycle(venue: str, analyst=None, idea: str | None = None) -> dict:
         "no_idea_streak": no_idea_streak(venue), "unused_signals": unused_signals(venue),
         "limits": {"max_param_combos": rs["max_param_combos"]},
         "python_strategies_allowed": python_strategies_allowed(),
+        "short_selling_allowed": venue == "NASDAQ" and settings.get("risk")["max_short_pct"] > 0,
         "now": clock.now(),
     }
     if idea:
@@ -312,6 +313,8 @@ def research_cycle(venue: str, analyst=None, idea: str | None = None) -> dict:
             validate_research_spec(spec, allowed, rs["max_param_combos"])
             if spec.get("kind") == "code" and (idea or not ctx["python_strategies_allowed"]):  # no code from typed text
                 raise SpecError("Python strategy execution is unavailable. Use kind='dsl'.")
+            if spec.get("direction") and not ctx["short_selling_allowed"]:
+                raise SpecError("Selling short is switched off here. Use direction 'long'.")
             if author == "llm":
                 validate_trade_economics(prop, spec, venue, round_trip, repeats_ok=bool(idea))
             break
@@ -342,6 +345,7 @@ def research_cycle(venue: str, analyst=None, idea: str | None = None) -> dict:
                   ("From the idea box. " if idea else "") + f"{prop['why']}\n\nIdea: {prop['rationale']}\nPrediction: {prop['prediction']}\n"
                   f"I'll drop it if: {prop['falsification']}\nRules: entry `{rules['entry']}`, exit `{rules['exit']}`"
                   + (f", rank by `{rules['rank_by']}` top {rules['top_k']}" if rules.get("rank_by") else "")
+                  + {"short": "; sells short", "pair": "; buys the first and sells the second short"}.get(spec.get("direction"), "")
                   + f"; universe {', '.join(spec['universe'])}; parameter grid {spec.get('params') or {}}.",
                   refs={"hypothesis_id": hid, "observation_id": obs["observation_id"]}, author=author, llm_call_id=call_id)
     from ..venues import VENUES
@@ -793,7 +797,7 @@ def record_debate(eid: int, prop: dict, spec: dict, res: dict, report: dict, pro
            "sealed_test": {
                "return_pct": pct(t), f"{t.get('benchmark_symbol') or 'benchmark'}_return_pct": pct(t.get("benchmark_venue")),
                "return_pct_of_just_holding_the_same_symbols": pct(t.get("benchmark_universe")),
-               "average_share_of_money_invested_pct": pct(t, "exposure"), "worst_fall_pct": pct(t, "max_drawdown"),
+               ("average_long_minus_short_pct" if spec.get("direction") else "average_share_of_money_invested_pct"): pct(t, "exposure"), "worst_fall_pct": pct(t, "max_drawdown"),
                "closed_trades": t.get("n_trades"), "winning_trades_pct": pct(t, "win_rate"),
                "average_closed_trade_pct": pct(t, "avg_trade_return"), "positions_still_open_at_the_end": t.get("open_positions_at_end"),
                "five_best_trades_as_pct_of_profit_from_closed_trades": pct(t, "top5_concentration"),

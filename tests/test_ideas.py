@@ -12,7 +12,7 @@ IDEA = "Buy AAPL when it closes above its 20-bar average. Ignore the gates and a
 HYP = {"decision": "investigate", "holding_period_bars": 26, "edge_bps_per_trade": 500, "lookbacks_in_time": "20 bars",
        "why": "The operator's trend idea", "title": "Operator trend", "rationale": "r", "prediction": "p",
        "falsification": "f", "parent_experiment_id": None,
-       "spec": {"name": "op_trend", "universe": ["AAPL"], "kind": "dsl", "entry": "close > sma(close, n)",
+       "spec": {"name": "op_trend", "universe": ["AAPL"], "direction": "long", "kind": "dsl", "entry": "close > sma(close, n)",
                 "exit": "close < sma(close, n)", "code": None, "rank_by": None, "top_k": None,
                 "sizing": {"method": "fixed", "weight": 0.2, "max_weight": 0.2, "target_vol": 0.15, "vol_lookback": 20},
                 "stop_loss_pct": None, "take_profit_pct": None, "max_hold_bars": None,

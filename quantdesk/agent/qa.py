@@ -84,7 +84,7 @@ def deterministic_answer(question: str, rec: dict) -> dict:
     parts = []
     syms = rec.get("symbols_mentioned") or []
     if any(w in q for w in ("why", "buy", "bought", "enter", "own")) and rec["orders"]:
-        buys = [o for o in rec["orders"] if o["side"] == "buy"]
+        buys = [o for o in rec["orders"] if o["side"] in ("buy", "short")]
         if buys:
             o = buys[0]
             parts.append(f"{o['id']} ({o['status']}): {o['rationale_recorded_before_fill']}")

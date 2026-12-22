@@ -202,3 +202,19 @@ The desk can make variants of its own best ideas: use another idea's exit or ent
 - Each variant is an ordinary experiment with its own sealed test, so it counts as a trial for the deflated PSR and raises the bar for the analyst's ideas as well. That is why it shares the daily experiment limit.
 - A variant uses up one of its family's two revisions. An idea therefore gets at most two, whoever writes them.
 - A variant does not count as the analyst's experiment: it does not shorten the wait after "no idea" (which would cost more AI calls) and does not affect the rule against repeating one mechanism.
+
+## Selling short and pairs (2026-12-22)
+
+A strategy can carry a `direction`: `short` sells short everything its rules pick, `pair` buys its first symbol and sells the second short as one trade. The field is left out when a strategy buys, so older strategies keep their rules, hashes and results.
+
+- One operator limit is both switch and cap: the share of equity sold short, 0 by default. At 0 the analyst is told not to propose such rules, proposals that try are refused, and new short orders are rejected. Buying back always works.
+- A holding sold short is a negative quantity. Exposure adds up long and short without netting, so one strategy's short never makes room for another's buying.
+- No leverage: money from a short sale cannot be spent, and an equal amount of cash stays aside to buy the shares back. A short therefore uses as much cash room as a purchase of the same size.
+- Shorts are for stocks only, because Coinbase spot has no short sales. They need a stop-loss, since a short's loss has no natural limit. The stop acts on bar closes, so an overnight jump can still go past it.
+- Costs: the ask is paid when buying back, US sale fees are paid when selling short, and a lending fee of 1% a year is charged for each night. Dividends are owed to the lender. The cost stress test doubles the lending fee too.
+- Known limit: every share is assumed borrowable at that one fee. This is fair for the large companies and funds in the universe; per-stock fees are needed before adding small ones.
+- Both halves of a pair must open or neither does, at the same share of their intended size. If one half ends up alone, it is closed on the next bar. The halves can still differ slightly, because of whole shares or a price move between the two fills.
+- A finished pair counts as one trade in the gates and reviews. Counting the halves would have doubled the trade count and loosened that gate.
+- The gate against simply holding the universe uses exposure with its sign, so a short that only fell with the market does not pass it.
+- Variants keep their parent's direction and are only combined with ideas of the same direction.
+- The crash test also replays the market's best stretches while something is sold short.

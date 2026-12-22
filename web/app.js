@@ -1,6 +1,6 @@
 // QuantDesk UI. Vanilla JS; every server string is escaped before it touches the DOM.
 import { changeDirection, deskHealth, displayedActivity, equityComparison, equityInRange, formatLimit, friendlyGates, fromDisplay, gateCount, gateLabel,
-  checkinSummary, compareExperiments, groupJournal, holdoutLabel, journalMatches, journalPresentation, leagueRows, limitUsage, LIMIT_FIELDS, parseSymbols, sameValue, symbolDiff, showAnnualizedReturn, toDisplay, tradingVerdict, UNIT_SUFFIX } from "./ui-model.mjs?v=events";
+  checkinSummary, compareExperiments, directionText, groupJournal, holdoutLabel, journalMatches, journalPresentation, leagueRows, limitUsage, LIMIT_FIELDS, parseSymbols, sameValue, symbolDiff, showAnnualizedReturn, toDisplay, tradingVerdict, UNIT_SUFFIX } from "./ui-model.mjs?v=shorts";
 
 const $ = (s, el = document) => el.querySelector(s);
 // Viewers (read-only share) see results, never controls, prompts or limits.
@@ -703,7 +703,7 @@ function renderBeliefs(s) {
 const openPos = new Set();
 function renderPositions(s) {
   const p = s.positions;
-  $("#pos-summary").textContent = p.length ? `${p.length} position${p.length > 1 ? "s" : ""} · ${money(s.account.gross)}` : "All cash";
+  $("#pos-summary").textContent = p.length ? `${p.length} position${p.length > 1 ? "s" : ""} · ${money(s.account.gross)}${s.account.short ? `, ${money(s.account.short)} of it short` : ""}` : "All cash";
   if (!p.length) {
     $("#positions").innerHTML = `<div class="empty compact">${s.strategies.length ?
       "All cash. Live sleeves are waiting for their entry rules on the next bar close." :
@@ -714,8 +714,8 @@ function renderPositions(s) {
     const key = `${r.strategy_id}:${r.symbol}`;
     const open = openPos.has(key);
     return `<tr class="clickable" data-pos="${esc(key)}">
-      <td><button type="button" class="row-toggle" data-pos-toggle aria-expanded="${open}" aria-label="${open ? "Hide" : "Show"} why ${esc(r.symbol)} was bought and its exit rules">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><b>${esc(r.symbol)}</b></button><div class="muted cell-sub">${esc(r.venue)}</div></td>
+      <td><button type="button" class="row-toggle" data-pos-toggle aria-expanded="${open}" aria-label="${open ? "Hide" : "Show"} why ${esc(r.symbol)} was ${r.qty < 0 ? "sold short" : "bought"} and its exit rules">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><b>${esc(r.symbol)}</b></button><div class="muted cell-sub">${esc(r.venue)}${r.qty < 0 ? " · short" : ""}</div></td>
       <td>${esc(r.strategy)}${r.probe ? ' <span class="probe-chip">probe</span>' : ""}</td>
       <td class="r num">${qty(r.qty)}</td>
       <td class="r num">${px(r.avg_cost)}</td>
@@ -892,10 +892,10 @@ function symbolSummary(syms, max = 4) {
   return esc(names.slice(0, max).join(", ")) + (names.length > max ? ` <span class="muted">+${names.length - max} more</span>` : "");
 }
 function holdingCell(syms) {
-  const held = syms.filter((x) => x.qty > 0), pend = syms.filter((x) => x.pending);
+  const held = syms.filter((x) => x.qty), pend = syms.filter((x) => x.pending);
   if (!held.length && !pend.length) return `<span class="muted">cash</span>`;
-  return held.map((x) => `<div><b>${esc(x.symbol)}</b> <span class="num muted">${qty(x.qty)} · ${money(x.value)}</span></div>`).join("") +
-    pend.filter((x) => !(x.qty > 0 && x.pending === "buy")).map((x) => `<div class="muted">${esc(x.pending)} ${esc(x.symbol)} pending</div>`).join("");
+  return held.map((x) => `<div><b>${esc(x.symbol)}</b> <span class="num muted">${qty(x.qty)} · ${money(x.value)}${x.qty < 0 ? " short" : ""}</span></div>`).join("") +
+    pend.filter((x) => !(x.qty && ["buy", "short"].includes(x.pending))).map((x) => `<div class="muted">${esc(x.pending)} ${esc(x.symbol)} pending</div>`).join("");
 }
 const GRAVE_TYPE = { strategy: "Strategy", probe: "Probe", experiment: "Rejected idea" };
 async function renderGraveyard(body, version, quiet) {
@@ -918,10 +918,10 @@ async function renderGraveyard(body, version, quiet) {
 function tradeStories(trades) {
   if (!trades.length) return `<div class="empty compact">No closed trades yet. Each one gets an explanation here once its holding is sold.</div>`;
   const why = (w) => `${rich(w.text)} <a href="#" data-order="${w.order_id}">Order #${w.order_id}</a>${w.rules.length ? `<div class="muted cell-sub">${w.rules.map((x) => `<code>${esc(x)}</code>`).join("<br>")}</div>` : ""}`;
-  return `<ul class="story-list">${trades.map((t) => `<li><div class="story-head"><b>${esc(t.symbol)}</b> <span class="num ${signCls(t.pnl)}">${money(t.pnl, 2)} (${pct(t.return)})</span></div>
+  return `<ul class="story-list">${trades.map((t) => `<li><div class="story-head"><b>${esc(t.symbol)}${t.short ? " short" : ""}</b> <span class="num ${signCls(t.pnl)}">${money(t.pnl, 2)} (${pct(t.return)})</span></div>
     <div class="muted cell-sub"><a href="#" data-strat="${t.strategy_id}">${esc(t.strategy)}</a>${t.probe ? " · probe" : ""} · ${dt(t.opened_at)} to ${dt(t.closed_at)}</div>
-    <dl class="story"><dt>Why it bought</dt><dd>${why(t.entry)}</dd><dt>Why it sold</dt><dd>${why(t.exit)}</dd>
-    <dt>Costs</dt><dd>${money(t.fees, 2)} fees, about ${money(t.slippage, 2)} spread and slippage${t.dividends ? `; ${money(t.dividends, 2)} dividends included in the result` : ""}</dd>
+    <dl class="story"><dt>Why it ${t.short ? "sold short" : "bought"}</dt><dd>${why(t.entry)}</dd><dt>Why it ${t.short ? "bought back" : "sold"}</dt><dd>${why(t.exit)}</dd>
+    <dt>Costs</dt><dd>${money(t.fees, 2)} fees, about ${money(t.slippage, 2)} spread and slippage${t.dividends ? `; ${money(Math.abs(t.dividends), 2)} dividends ${t.dividends < 0 ? "owed to the lender, " : ""}included in the result` : ""}</dd>
     <dt>Against the test</dt><dd>${esc(t.verdict)}</dd></dl></li>`).join("")}</ul>`;
 }
 async function renderOrders(body, version, quiet) {
@@ -1005,7 +1005,7 @@ async function loadCrash(form, version = state.tabVersion) {
       <td class="r num"><span class="${s.loss > 0 ? "down" : ""}">${s.loss < 0 ? "gain " : ""}${money(Math.abs(s.loss))}</span><div class="muted cell-sub">${pct(Math.abs(s.loss_pct), 1, false)}</div>${s.idle_loss > 0 ? `<div class="muted cell-sub"><span class="idle-part">idle QQQ </span>${money(s.idle_loss)}</div>` : ""}</td>
       <td>${s.limits.length ? `<div class="chips">${s.limits.map((k) => `<span class="gchip">${esc(label(k))}</span>`).join("")}</div>` : `<span class="muted">None</span>`}</td></tr>`).join("")}</tbody></table></div>
     <p class="muted cell-sub">Past crashes and the worst stretches replay daily prices${r.since ? ` since ${day(r.since)}` : ""}, each holding with its own moves. Your own numbers count as one sudden fall that hits every holding equally.
-      Reaching the daily loss limit stops new buys until the next day, and max drawdown stops them until you reset it. Neither sells anything.
+      Reaching the daily loss limit stops new trades until the next day, and max drawdown stops them until you reset it. Neither closes anything.${r.scenarios.some((s) => s.name.startsWith("Best")) ? " The best stretches are here because shares sold short lose money when prices rise." : ""}
       ${r.estimated.length ? `Where these have no prices that far back, they move like QQQ or BTC: ${esc(r.estimated.join(", "))}.` : ""}${r.unpriced.length ? ` No price now, so left out: ${esc(r.unpriced.join(", "))}.` : ""}</p>`;
 }
 
@@ -1045,8 +1045,9 @@ async function renderMarket(body, version) {
   ser.applyOptions({ priceFormat: { type: "price", precision: prec, minMove: 10 ** -prec } });
   const times = c.bars.map((b) => b.time);
   const snap = (t) => { let lo = 0; for (let i = 0; i < times.length; i++) if (times[i] <= t) lo = i; return times[lo]; };
-  ser.setMarkers(fills.filter((f) => f.ts >= times[0]).map((f) => ({ time: snap(f.ts), position: f.side === "buy" ? "belowBar" : "aboveBar",
-    color: f.side === "buy" ? cssVar("--series-1") : cssVar("--series-2"), shape: f.side === "buy" ? "arrowUp" : "arrowDown", text: `${f.side} ${qty(f.qty)}` }))
+  const buys = (f) => f.side === "buy" || f.side === "cover";
+  ser.setMarkers(fills.filter((f) => f.ts >= times[0]).map((f) => ({ time: snap(f.ts), position: buys(f) ? "belowBar" : "aboveBar",
+    color: buys(f) ? cssVar("--series-1") : cssVar("--series-2"), shape: buys(f) ? "arrowUp" : "arrowDown", text: `${f.side} ${qty(f.qty)}` }))
     .sort((a, b) => a.time - b.time));
   chart.timeScale().fitContent();
   chart.subscribeCrosshairMove((p) => {
@@ -1508,6 +1509,7 @@ async function openExperiment(id) {
     <div class="section"><h3>Hypothesis (recorded before testing)</h3><div class="pre">${rich(h.rationale)}</div>
       <p><b>Prediction:</b> ${rich(h.prediction)}<br><b>Would drop it if:</b> ${rich(h.falsification)}</p></div>
     <div class="section"><h3>Rules</h3><dl class="spec">
+      ${directionText(spec) ? `<dt>Direction</dt><dd>${esc(directionText(spec))}</dd>` : ""}
       <dt>Entry</dt><dd><code>${esc(spec.entry || "custom code")}</code></dd><dt>Exit</dt><dd><code>${esc(spec.exit || "custom code")}</code></dd>
       ${spec.rank_by ? `<dt>Rank by</dt><dd><code>${esc(spec.rank_by)}</code>, top ${esc(spec.top_k)}</dd>` : ""}
       <dt>Universe</dt><dd>${esc((spec.universe || []).join(", ")) || "–"}</dd>
@@ -1554,10 +1556,10 @@ async function openStrategy(id) {
   drawer(`Strategy ${s.name} v${s.version}`, `
     <div class="section"><span class="status ${esc(s.status)}">${esc(s.status)}</span>${s.probe ? ' <span class="probe-chip">probe</span>' : ""} <span class="muted">· ${esc(s.venue)} · approved ${dt(s.created_at)} · from <a href="#" data-exp="${s.experiment_id}">experiment #${s.experiment_id}</a></span></div>
     <div class="section"><h4>What it trades (${s.symbols.length} symbol${s.symbols.length === 1 ? "" : "s"})</h4>
-      <div class="sym-grid">${s.symbols.map((x) => `<div class="sym ${x.qty > 0 ? "held" : ""}"><b>${esc(x.symbol)}</b>
-        <span>${x.qty > 0 ? `${qty(x.qty)} @ ${px(x.avg_cost)} · ${money(x.value)} <span class="${signCls(x.unrealized)}">${money(x.unrealized)}</span>` : "not held"}</span>
+      <div class="sym-grid">${s.symbols.map((x) => `<div class="sym ${x.qty ? "held" : ""}"><b>${esc(x.symbol)}</b>
+        <span>${x.qty ? `${qty(x.qty)} @ ${px(x.avg_cost)} · ${money(x.value)} <span class="${signCls(x.unrealized)}">${money(x.unrealized)}</span>` : "not held"}</span>
         ${x.pending ? `<span class="sym-pend">${esc(x.pending)} order pending</span>` : ""}</div>`).join("")}</div>
-       <div class="muted" style="font-size:12px;margin-top:8px">The rules are checked for every symbol on each 15-minute bar close; it buys whichever symbols signal, sized from its ${money(s.allocation)} allocation.</div></div>
+       <div class="muted" style="font-size:12px;margin-top:8px">The rules are checked for every symbol on each 15-minute bar close${sp.direction ? `. ${esc(directionText(sp))}. Sized` : "; it buys whichever symbols signal, sized"} from its ${money(s.allocation)} allocation.</div></div>
     <div class="section"><h4>Thesis (recorded at approval)</h4><div class="pre">${rich(s.thesis)}</div></div>
     ${debateHTML(s.debate)}
     <div class="section"><h4>Exit plan & invalidation</h4><div class="pre">${rich(s.exit_plan)}</div><div class="secondary small-text" style="margin-top:6px">Invalidation: ${esc(invalidationText(s.invalidation))}</div></div>

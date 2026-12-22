@@ -26,6 +26,8 @@ def spec_from_llm(raw: dict, venue: str) -> dict:
             spec["sizing"][k] = 0.2 if k != "target_vol" else 0.15
     if spec.get("kind") == "dsl":
         spec.pop("code", None)
+    if spec.get("direction") in (None, "", "long"):
+        spec.pop("direction", None)  # left out when buying, so equal rules keep one hash
     return spec
 
 
@@ -259,6 +261,7 @@ def memory(venue: str, limit: int = 15) -> list[dict]:
                 "Change one assumption, with a pre-test rationale.")
         out.append({"revisions_left": left, "revision_hint": hint, "experiment_id": e["id"], "title": e["title"], "template": spec.get("template"),
                     "entry": spec.get("entry"), "exit": spec.get("exit"), "rank_by": spec.get("rank_by"),
+                    **({"direction": spec["direction"]} if spec.get("direction") else {}),
                     "mechanism": sorted(mechanism_tags(spec)), "bar_seconds": e["bar_seconds"],
                     "universe": spec.get("universe"), "chosen_params": db.loads(e["chosen_params"]),
                     "train": db.loads(e["train"], {}), "validation": db.loads(e["validation"], {})})
