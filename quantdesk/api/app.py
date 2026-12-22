@@ -619,6 +619,20 @@ async def universe():
     return settings.get("universe")
 
 
+@app.get("/api/regimes", dependencies=[Depends(require_auth)])
+async def market_regimes():
+    from ..research import regimes
+    return await run_in_threadpool(regimes.report)
+
+
+@app.get("/api/crash", dependencies=[Depends(require_auth)])
+async def crash_test(stocks: float | None = Query(None, ge=-0.99, le=0), crypto: float | None = Query(None, ge=-0.99, le=0),
+                     idle_share: float | None = Query(None, ge=0, le=1)):
+    """Read-only: what past and made-up shocks would do to the current holdings."""
+    from ..trading import crash
+    return await run_in_threadpool(crash.simulate, stocks, crypto, idle_share)
+
+
 @app.get("/api/llm_calls", dependencies=[Depends(require_operator)])
 async def llm_calls(limit: int = Query(50, ge=1, le=500)):
     return await run_in_threadpool(_rows, "SELECT id, ts, purpose, model, served_model, input_tokens, output_tokens, "

@@ -32,15 +32,13 @@ and I'm adding features again. The first run's database is gone; its results are
 
 **Added in December:** Discord alerts with a daily recap, plain-language explanations of closed trades,
 a strategy graveyard, an idea box for testing my own ideas, a short case for and against each strategy
-before it starts, and a league of rule-based rivals.
+before it starts, a league of rule-based rivals, idle cash in QQQ (off until I set a share), market
+regime labels and a crash test.
 
 **Planned, in rough order.** None of this is built yet, and the order may change.
 
 | Next: smarter trading | The catch |
 |---|---|
-| Hold idle cash in QQQ | Its profit has to be shown apart from the strategies' profit |
-| Market regimes: tell calm, trending and panicking markets apart and switch strategies | |
-| Crash simulator: replay 2008 or the COVID crash on today's portfolio | Needs older price history from a free source |
 | Earnings dates, Fed days and news as signals | Needs a free data source |
 | Strategy evolution: combine and mutate the best rules | Every variant has to count as a trial, or lucky winners look real |
 | Shorting and pairs trades | Changes the accounting, risk checks and fills; the desk is long-only today |
@@ -102,7 +100,7 @@ end, and treat paper results as the only evidence that counts.
 | Panel | Shows |
 |---|---|
 | Top bar | PAPER badge, analyst mode (AI model and provider, or **DEMO rules engine**), data mode, worker health, NASDAQ session and countdown, API spend vs. budget, Pause / Emergency stop |
-| KPIs | Equity, P&L **after costs**, exposure and drawdown vs. their limits |
+| KPIs | Equity, P&L **after costs**, exposure and drawdown vs. their limits. With idle cash in QQQ, the strategies' own P&L is shown apart from it, and the equity chart gets a line without it |
 | Trading pipeline | One sentence on why the desk is or is not trading (naming a closed market when every live strategy is on it), research over the last 7 days (tested → profitable on test → passed gates) next to trading now (funded strategies, probes, open positions), the ideas closest to trading with a **Start manual probe** button, which gates block ideas most often, and the rival league: your desk against six rule-based $100,000 books per market, which use no AI |
 | Positions | Click a row to see why it entered (written *before* the fill), the exact exit rules, and the exit plan; probe sleeves are labelled |
 | Equity chart | Account vs. QQQ and BTC buy-and-hold of the same $100k, plus excess return, the same comparison against benchmarks held at the account's own exposure (its stock share in QQQ, its crypto share in BTC, the rest in cash, from the previous snapshot; not shown when a needed benchmark price is missing), and fees |
@@ -113,7 +111,7 @@ end, and treat paper results as the only evidence that counts.
 | Strategies | Live strategies and probes: allocation, live return vs. expectation, slippage, reviews, and a bar-by-bar replay of paper trading against the frozen rules' backtest |
 | Graveyard | Retired strategies, retired probes and rejected ideas, with how each one ended and the recorded lesson |
 | Orders & fills | Intents (with rationale and risk-engine checks) kept separate from simulated fills (with the quote they hit), and why each closed trade was bought and sold, its result and its costs, built from records without an AI call |
-| Market | Candles with your fills marked, plus the live quote |
+| Market | Candles with your fills marked, plus the live quote. The market regime (rising or falling, calm or volatile) with each strategy's live and backtest results by regime. A crash test: what the worst stored day, week and month, a Covid-sized fall or your own numbers would do to today's holdings, and which limits they would reach |
 | Limits & system | Operator-only limits grouped as risk, probes, gates and AI budget/schedule, controls, ledger integrity, sandbox isolation, LLM call audit (prompt and response), jobs, audit log |
 | Journal + Ask | Live feed (server-sent events), filterable, searchable across the full history (words, names or `#ID`); repeated waits for one bar collapse into one row; questions are answered only from records, with citations |
 
@@ -215,6 +213,10 @@ caps and broad unleveraged ETFs, plus crypto majors; saved operator settings are
   exposure. Buy exposure and loss limits are checked again at the fee-inclusive fill price,
   excluding only that order's own reservation. A resized fill cancels its remainder.
   Sells stay allowed under loss limits. Kill switches are re-checked at fill time.
+* **Idle cash in QQQ** (`trading/idle_cash.py`) is off by default. You set the share under Limits. It
+  uses only cash no strategy has been given, keeps its own books and its own cap, and counts fully
+  toward gross exposure, the daily loss limit and the drawdown halt. A halt stops it buying; it does
+  not sell.
 * **Durable exits**: retiring/flattening cancels queued entries before requesting sells. Exit
   requests survive restarts and retry expired or liquidity-capped remainders, including for
   retired strategies. Flatten-all pauses new entries and covers retired holdings as well.

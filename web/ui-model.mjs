@@ -46,12 +46,14 @@ export function equityComparison(rows, lastFillTs = null) {
 
 // The desk among its rule-based rivals. Books start on different days, so they are ranked by return minus
 // their own benchmark's return over their own life; a book without a benchmark yet comes last.
+// Idle cash held in QQQ is the benchmark, not the desk's work, so the desk's row leaves it out.
 export function leagueRows(rivals, account, equityRows = []) {
-  const rows = equityRows.filter((r) => r.equity > 0);
-  let peak = 0, worst = account.drawdown ?? 0;
+  const idle = account.idle?.pnl || 0, result = account.return - idle / account.initial;
+  const rows = equityRows.filter((r) => r.equity > 0).map((r) => ({ ...r, equity: r.equity - (r.idle_pnl || 0), gross: (r.gross || 0) - (r.idle_value || 0) }));
+  let peak = 0, worst = idle ? 0 : account.drawdown ?? 0;
   for (const r of rows) { peak = Math.max(peak, r.equity); worst = Math.min(worst, r.equity / peak - 1); }
-  const desk = { desk: true, name: "Your desk", started: account.tracking_since, total_return: account.return,
-    excess: account.benchmark_return == null ? null : account.return - account.benchmark_return, drawdown: worst,
+  const desk = { desk: true, name: "Your desk", started: account.tracking_since, total_return: result,
+    excess: account.benchmark_return == null ? null : result - account.benchmark_return, drawdown: worst,
     exposure: rows.length ? rows.reduce((sum, r) => sum + (r.gross || 0) / r.equity, 0) / rows.length : null,
     curve: rows.map((r) => [r.ts, r.equity / account.initial - 1]) };
   return [desk, ...rivals].sort((a, b) => (b.excess ?? -Infinity) - (a.excess ?? -Infinity) || 0);
@@ -226,7 +228,7 @@ export function tradingVerdict(s) {
   if (c.emergency_stop) return { tone: "bad", text: "Emergency stop is on, so nothing trades." };
   if (!s.worker.alive) return { tone: "bad", text: "The worker is offline, so nothing is researched or traded." };
   if (c.drawdown_halt || c.system_halt) return { tone: "bad", text: "A risk halt blocks new positions; exits still run." };
-  const n = s.positions.length, held = `${n} open position${n === 1 ? "" : "s"}`;
+  const n = s.positions.filter((p) => !p.idle).length, held = `${n} open position${n === 1 ? "" : "s"}`;
   // Candidates arrive ranked by the server: current bar size, then passed-not-allocated, then probe-eligible.
   const best = (p.candidates || [])[0];
   const current = best && !best.bar_size_mismatch ? best : null;
@@ -284,6 +286,7 @@ export const LIMIT_FIELDS = [
   { g: "risk", k: "max_crypto_pct", label: "Max crypto exposure", unit: "pct", hint: "of equity", loosens: 1 },
   { g: "risk", k: "max_strategy_pct", label: "Max per strategy", unit: "pct", hint: "of equity", loosens: 1 },
   { g: "risk", k: "max_total_allocation_pct", label: "Max total allocated", unit: "pct", hint: "of equity, all strategies", loosens: 1 },
+  { g: "risk", k: "idle_cash_qqq_pct", label: "Idle cash in QQQ", unit: "pct", hint: "of cash no strategy has been given; 0 turns it off", loosens: 1 },
   { g: "risk", k: "max_order_usd", label: "Max order size", unit: "usd", loosens: 1 },
   { g: "risk", k: "daily_loss_limit_pct", label: "Daily loss limit", unit: "pct", hint: "of equity", loosens: 1 },
   { g: "risk", k: "max_drawdown_pct", label: "Max drawdown", unit: "pct", hint: "halts new risk when reached", loosens: 1 },

@@ -166,3 +166,19 @@ The operator can queue three ideas per UTC day. A queued idea runs through the n
 - The `ideas` table is additive and needs no schema version change, so an older build still opens the database.
 
 Expected cost: $0.006 to $0.01 per idea on Claude Haiku 5.5, so at most about $0.90 a month. This comes from prompt sizes measured on synthetic data and an assumed output length.
+
+## Idle cash in QQQ (2026-12-22)
+
+The operator sets a share (0 by default; 40% is the planned value). The desk holds that share of the equity no strategy has been given, in QQQ, and trades when it is off by at least 1% of equity.
+
+- The shares sit in sleeve 0, which no strategy owns. Strategy results, reviews, completed trades and the rival league leave them out. The account's P&L, drawdown and daily loss include them in full.
+- The 15% position limit does not apply to them; the share itself is their cap. Strategies keep their own 15% for QQQ.
+- They count toward the 80% gross limit. The target shrinks when strategies are given money, so that strategies keep their room. The sale happens during the next US session, so a strategy funded outside those hours can be resized until then.
+- A halt or pause stops buying and does not force a sale. Lowering the share and Flatten all do sell.
+- A 40% share means a market fall alone can reach the daily loss limit or the drawdown halt, which also stops strategies from buying. The crash test shows this for any share before it is turned on.
+
+## Market regimes and crash test (2026-12-22)
+
+Regimes use two fixed rules on daily closes of QQQ and BTC-USD: above or below the 50-day average, and 20-day swings above or below the past year's median. A day is labelled only from earlier days. The rules were not tuned on any strategy's result. They switch nothing and the analyst never sees results by regime, because those include sealed-test results; a test checks this.
+
+The crash test replays the worst stored day, week and month with each holding's own prices. Stored prices go back about three years, so 2020 and 2008 are not in them. The Covid row uses typed-in approximate falls (QQQ 28%, Bitcoin 50%). Nothing is sold during a replay, so stop-losses are not credited.

@@ -84,6 +84,13 @@ def load_bars(symbol: str, timeframe: str, start: int | None = None, end: int | 
             "low": arr[:, 3], "close": arr[:, 4], "volume": arr[:, 5]}
 
 
+def daily_closes(symbol: str, now: float) -> tuple[np.ndarray, np.ndarray]:
+    """(UTC day numbers, last stored close of each) for days that have ended. A US session never spans two UTC days."""
+    rows = db.q("SELECT ts/86400 AS day, max(ts), close FROM bars WHERE symbol=? AND timeframe=? AND ts<? "
+                "GROUP BY 1 ORDER BY 1", (symbol, VENUES[venue_of(symbol)].timeframe, int(now // 86400) * 86400))
+    return np.array([r["day"] for r in rows], dtype=np.int64), np.array([r["close"] for r in rows], dtype=float)
+
+
 def load_panel(symbols: list[str], timeframe: str, start: int | None = None,
                end: int | None = None) -> dict:
     """Aligned panel: common timestamp index; missing values are NaN (never forward-filled
