@@ -274,7 +274,7 @@ def test_viewer_password_gives_a_read_only_session(viewer_client):
     assert r.status_code == 200 and r.json()["role"] == "viewer"
     assert c.get("/api/session").json()["role"] == "viewer"
     for path in ("/api/state", "/api/equity", "/api/journal", "/api/experiments", "/api/strategies",
-                 "/api/orders", "/api/fills", "/api/universe"):
+                 "/api/orders", "/api/fills", "/api/universe", "/api/briefing"):
         assert c.get(path).status_code == 200, path
     # operator-only reads: limits, audit log, jobs, model prompts
     for path in ("/api/system", "/api/llm_calls", "/api/llm_calls/1"):
@@ -329,7 +329,7 @@ def test_public_view_is_read_only_without_a_password(public_client):
     s = c.get("/api/session").json()
     assert s["authenticated"] and s["role"] == "viewer" and s["anonymous"] and s["public_view"]
     for path in ("/api/state", "/api/equity", "/api/journal", "/api/experiments", "/api/strategies",
-                 "/api/orders", "/api/fills", "/api/universe"):
+                 "/api/orders", "/api/fills", "/api/universe", "/api/briefing"):
         assert c.get(path).status_code == 200, path
     for path in ("/api/system", "/api/llm_calls", "/api/llm_calls/1", "/api/questions"):
         assert c.get(path).status_code == 403, path

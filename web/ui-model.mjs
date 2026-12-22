@@ -431,3 +431,69 @@ export function changeDirection(field, before, after) {
   if (!field.loosens || sameValue(before, after)) return "changes";
   return (after > before) === (field.loosens > 0) ? "loosens" : "tightens";
 }
+
+// ---------------------------------------------------------------- voice briefing
+// Turns /api/briefing into about a minute of sentences, written to be heard: words instead of signs, one fact each.
+export function briefingScript(b, zone) {
+  const date = (ts, options) => new Date(ts * 1000).toLocaleString("en-US", { timeZone: zone, ...options });
+  const weekday = (ts) => date(ts, { weekday: "long", month: "long", day: "numeric" });
+  const time = (ts) => date(ts, { hour: "numeric", minute: "2-digit" });
+  const usd = (v) => {
+    const digits = Math.abs(v) < 100 && Math.abs(v % 1) >= 0.005 ? 2 : 0;
+    return "$" + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  };
+  const percent = (v) => `${Math.abs(v * 100).toFixed(1)} percent`;
+  const flat = (v) => Math.abs(v) < 0.0005;
+  const moved = (v) => flat(v) ? "held steady" : `${v > 0 ? "rose" : "fell"} ${percent(v)}`;
+  const made = (v) => `${v < 0 ? "lost" : "made"} ${usd(v)}`;
+  const count = (n, one) => `${n} ${n === 1 ? one : one === "strategy" ? "strategies" : one + "s"}`;
+  const coin = (symbol) => symbol.replace(/-USD$/, "");
+  const people = (rows) => rows.slice(0, 2).map((r) => `the ${r.kind.toLowerCase()} ${r.name.length > 50 ? r.name.slice(0, 50).trimEnd() + "…" : r.name}`).join(" and ") +
+    (rows.length > 2 ? `, and ${rows.length - 2} more` : "");
+  const hour = +date(b.now, { hour: "numeric", hourCycle: "h23" }), a = b.account, c = b.closed;
+  const out = [`Good ${hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}. This is your QuantDesk briefing for ${weekday(b.now)}.`];
+
+  if (b.emergency_stop) out.push("The emergency stop is on, so the agent does not trade.");
+  else if (b.paused) out.push("The agent is paused, so it starts no scheduled research and opens no new positions.");
+  for (const problem of b.problems) out.push(`Needs attention: ${problem.replace(": ", ", ")}.`);
+
+  if (a) {
+    if (b.now - a.at > 7200) out.push(`The last account record is from ${weekday(a.at)}, ${time(a.at)}.`);
+    // The desk may be younger than a day, or may have been down: then name the day it is compared with.
+    const span = Math.abs(a.at - a.since - 86400) < 7200 ? "over 24 hours" : `since ${weekday(a.since)}, ${time(a.since)}`;
+    out.push(`The paper account stands at ${usd(a.equity)}.`);
+    if (a.at === a.since) { if (b.now - a.at < 86400) out.push("There is no earlier record to compare it with."); }
+    else out.push(`It ${moved(a.change)} ${span}` +
+      (a.benchmark_change == null ? "." : `, while its benchmark, ${coin(a.benchmark)}, ${moved(a.benchmark_change)}.`));
+    out.push(`Since the start it is ${flat(a.total) ? "flat" : `${a.total > 0 ? "up" : "down"} ${percent(a.total)}`}, and ${!a.invested ? "all of it is in cash" : `${a.invested < 0.01 ? "less than 1" : Math.round(a.invested * 100)} percent of it is invested`}.`);
+  } else out.push("There is no account record yet.");
+
+  if (!c.n) out.push("No trades closed in the last day.");
+  else {
+    out.push(`${count(c.n, "trade")} closed and ${made(c.pnl)}${c.n > 1 ? " in total" : ""}, after costs.`);
+    out.push(c.n > 1 ? `The best was ${coin(c.best.symbol)}, which ${made(c.best.pnl)}. The worst was ${coin(c.worst.symbol)}, which ${made(c.worst.pnl)}.` : `It was ${coin(c.best.symbol)}.`);
+  }
+
+  out.push(b.tested.n ? `The analyst tested ${count(b.tested.n, "idea")}, and ${b.tested.ok || "none"} passed every gate.` : "The analyst finished no tests.");
+  if (b.started.length) out.push(`Newly started: ${people(b.started)}.`);
+  if (b.retired.length) out.push(`Retired: ${people(b.retired)}.`);
+  const { strategies, probes } = b.live;
+  out.push(strategies + probes ? `Right now ${count(strategies, "strategy")} and ${count(probes, "probe")} ${strategies + probes === 1 ? "is" : "are"} live.` : "Nothing is live right now.");
+  out.push(`AI has cost ${usd(b.ai.spent)} this month, out of a ${usd(b.ai.cap)} budget.`);
+
+  // Calendar days, not 24 hours: a day has 23 or 25 when the clocks change. Swedish dates read 2026-12-22.
+  const dayOf = (ts) => Date.parse(new Date(ts * 1000).toLocaleDateString("sv-SE", { timeZone: zone })) / 86400e3;
+  const m = b.stocks, when = (ts) => `${["today", "tomorrow"][dayOf(ts) - dayOf(b.now)] ?? `on ${weekday(ts)},`} at ${time(ts)}`;
+  if (m.closes_at) out.push(`The stock market is open and closes ${when(m.closes_at)}.`);
+  else if (m.opens_at) out.push(`The stock market opens ${when(m.opens_at)}.`);
+  if (b.fed_next && b.fed_next - b.now < 2 * 86400) out.push(`The Fed announces its interest rate decision ${when(b.fed_next)}.`);
+  out.push("That's the briefing.");
+  return out;
+}
+
+// Speech stays on this device when it can: an online voice sends the text to the browser's maker.
+export function englishVoice(voices) {
+  const english = voices.filter((v) => /^en\b/i.test(v.lang)), local = english.filter((v) => v.localService);
+  const best = (list) => list.find((v) => v.default) || list.find((v) => /^en[-_]US/i.test(v.lang)) || list[0];
+  return best(local) || best(english) || null;
+}
