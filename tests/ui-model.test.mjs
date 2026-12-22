@@ -608,3 +608,15 @@ test("the briefing uses an English voice that stays on this device when there is
   assert.equal(englishVoice([tolga]), null);
   assert.equal(englishVoice([]), null);
 });
+
+// ---------------------------------------------------------------- time machine
+import { rewindSummary } from "../web/ui-model.mjs";
+test("the time machine sums up a past moment in the past tense", () => {
+  const none = { paused: false, emergency_stop: false, drawdown_halt: false, system_halt: false, daily_loss: false };
+  const s = (status, probe) => ({ status, probe });
+  assert.equal(rewindSummary({ account: null, strategies: [], controls: none }), "The desk had no account record yet. Nothing was live.");
+  assert.equal(rewindSummary({ account: { equity: 98765.4, return: -0.0123 }, strategies: [s("live", true), s("live", false), s("waiting", false), s("retired", true)], controls: { ...none, paused: true } }),
+    "The paper account stood at $98,765, 1.2% below its start. The agent was paused. 1 strategy and 1 probe were live.");
+  assert.equal(rewindSummary({ account: { equity: 100001, return: 0.00001 }, strategies: [s("live", true)], controls: { ...none, emergency_stop: true, paused: true, drawdown_halt: true } }),
+    "The paper account stood at $100,001, level with its start. The emergency stop was on. The drawdown limit blocked new positions. 1 probe was live.");
+});

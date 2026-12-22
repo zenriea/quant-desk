@@ -337,6 +337,7 @@ def reconcile_flattening() -> None:
 def retire_strategy(strat: dict, reason: str, origin: str = "agent") -> list[int]:
     """Retirement and cancellation are one writer transaction, never a half-retired book."""
     with db.tx():
-        db.ex("UPDATE strategies SET status='retired', retired_at=?, retire_reason=? WHERE id=?",
+        # A second request still closes what is left, but the first date and reason stand.
+        db.ex("UPDATE strategies SET status='retired', retired_at=?, retire_reason=? WHERE id=? AND status!='retired'",
               (clock.now(), reason, strat["id"]))
         return flatten_strategy(strat, reason, origin)

@@ -754,6 +754,9 @@ def same_claim(a: str, b: str) -> bool:
     return bool(wa and wb) and len(wa & wb) / len(wa | wb) >= 0.5
 
 
+BELIEFS_KEPT = 8  # per venue; the time machine replays this rule too
+
+
 def _save_beliefs(beliefs: list, venue: str, author: str, call_id) -> None:
     valid_types = {"experiment": "experiments", "strategy": "strategies", "order": "orders", "fill": "fills",
                    "observation": "observations", "hypothesis": "hypotheses", "decision": "decisions"}
@@ -771,9 +774,9 @@ def _save_beliefs(beliefs: list, venue: str, author: str, call_id) -> None:
         db.ex("INSERT INTO beliefs(ts, venue, statement, confidence, evidence, status, author, llm_call_id) "
               "VALUES(?,?,?,?,?,?,?,?)", (clock.now(), venue, b["statement"], b["confidence"], db.dumps(ev), "active",
                                           author, call_id))
-    # keep the belief board short: newest 8 per venue stay active
+    # keep the belief board short: only the newest stay active
     rows = db.q("SELECT id FROM beliefs WHERE status='active' AND venue=? ORDER BY id DESC", (venue,))
-    for r in rows[8:]:
+    for r in rows[BELIEFS_KEPT:]:
         db.ex("UPDATE beliefs SET status='superseded' WHERE id=?", (r["id"],))
 
 
