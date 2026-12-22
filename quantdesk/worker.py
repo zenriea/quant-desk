@@ -253,6 +253,16 @@ def bars_tick() -> None:
             _journal_data_events(ingest.ingest_bars(venue, syms), "bar", venue)
 
 
+def daily_tick() -> None:
+    """Daily prices for the crash test: benchmarks and holdings, once a day, one download per tick."""
+    for s in sorted({*settings.get("benchmarks").values(), *(p["symbol"] for p in ledger.sleeve_positions())}):
+        job = f"daily:{s}"
+        failed = db.q1("SELECT 1 FROM jobs WHERE name=? AND last_status<>'ok'", (job,))
+        if job_due(job, 300 if failed else 86400):  # retried before alerts.TROUBLE_SEC reports one failure
+            run_job(job, ingest.ingest_daily, s)
+            return
+
+
 def signals_tick() -> None:
     from .agent.research_loop import expire_probes
     now = clock.now()
@@ -590,6 +600,7 @@ def main() -> None:
             run_job("market_tick", market_tick)
             run_job("bars_tick", bars_tick)
             run_job("signals_tick", signals_tick)
+            daily_tick()
             if job_due("dividends", DIVIDEND_CHECK_SEC):
                 run_job("dividends", ingest.ingest_dividends)
             ready.set()

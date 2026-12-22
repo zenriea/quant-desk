@@ -7,7 +7,7 @@ import time
 
 from .. import clock, db
 from ..config import load_config
-from ..venues import VENUES, in_regular_session
+from ..venues import VENUES, in_regular_session, venue_of
 from . import store
 from .base import DataError, Provider
 from .freshness import bar_closed, bars_current
@@ -369,6 +369,21 @@ def _refresh_page(provider, venue, symbol, tf, ratio, now, stop=0.):
         db.set_meta(f"history_cursor:{symbol}:{tf}", "")
         db.set_meta(f"history_extended:{symbol}:{tf}", str(BACKFILL_DAYS[venue]))
         return [corporate.on_history_readjusted(symbol, venue, work["ratio"], n)]
+
+
+DAILY_SINCE = 1_451_606_400  # 2016-01-01, where Alpaca's free history starts
+
+
+def ingest_daily(symbol: str) -> None:
+    """Replace a symbol's daily bars since 2016. Only the crash test reads them (timeframe '1d'), so research
+    and its sealed tests keep the BACKFILL_DAYS window. The whole series is fetched each time: ratios between
+    days are only right when every price has the same split and dividend adjustment."""
+    now = int(clock.now())
+    bars = get_provider(venue_of(symbol)).fetch_bars([symbol], "1d", DAILY_SINCE, now).get(symbol, [])
+    bars = [b for b in bars if store.valid_bar(b) and b.ts // 86400 < now // 86400]
+    if not bars:
+        raise DataError(f"no daily history returned for {symbol}")
+    store.replace_bars(symbol, "1d", bars)
 
 
 def ingest_quotes(venue: str, symbols: list[str]) -> list[dict]:

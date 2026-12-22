@@ -111,7 +111,7 @@ end, and treat paper results as the only evidence that counts.
 | Strategies | Live strategies and probes: allocation, live return vs. expectation, slippage, reviews, and a bar-by-bar replay of paper trading against the frozen rules' backtest |
 | Graveyard | Retired strategies, retired probes and rejected ideas, with how each one ended and the recorded lesson |
 | Orders & fills | Intents (with rationale and risk-engine checks) kept separate from simulated fills (with the quote they hit), and why each closed trade was bought and sold, its result and its costs, built from records without an AI call |
-| Market | Candles with your fills marked, plus the live quote. The market regime (rising or falling, calm or volatile) with each strategy's live and backtest results by regime. A crash test: what the worst stored day, week and month, a Covid-sized fall or your own numbers would do to today's holdings, and which limits they would reach |
+| Market | Candles with your fills marked, plus the live quote. The market regime (rising or falling, calm or volatile) with each strategy's live and backtest results by regime. A crash test: what the worst day, week and month since 2016, the Covid crash, the 2022 fall or your own numbers would do to today's holdings, and which limits they would reach |
 | Limits & system | Operator-only limits grouped as risk, probes, gates and AI budget/schedule, controls, ledger integrity, sandbox isolation, LLM call audit (prompt and response), jobs, audit log |
 | Journal + Ask | Live feed (server-sent events), filterable, searchable across the full history (words, names or `#ID`); repeated waits for one bar collapse into one row; questions are answered only from records, with citations |
 

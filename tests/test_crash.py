@@ -3,6 +3,10 @@ import pytest
 
 from conftest import make_strategy, put_quote
 from quantdesk import clock, db, settings
+from quantdesk.marketdata import ingest
+from quantdesk.marketdata.base import Bar, DataError
+from quantdesk.marketdata.store import daily_closes, upsert_bars
+from quantdesk.marketdata.synthetic import SyntheticProvider
 from quantdesk.trading import crash
 from test_api import client  # noqa: F401  (fixture)
 from test_regimes import put_days
@@ -61,6 +65,65 @@ def test_holding_without_history_moves_like_its_market(env):
     hold(make_strategy(), "NEWCO", "NASDAQ", 100, 100)
     out = crash.simulate()
     assert by_name(out)["Worst day for stocks"]["loss"] == pytest.approx(2_000) and out["estimated"] == ["NEWCO"]
+
+
+def put_daily(symbol, first_day, closes):
+    upsert_bars(symbol, "1d", [Bar((first_day + i) * 86400, c, c, c, c, 1.0) for i, c in enumerate(closes)])
+
+
+def test_replays_the_covid_crash_from_daily_prices(env):
+    put_days("QQQ", [100, 99])  # 15-minute history alone does not reach 2020
+    put_days("BTC-USD", [100, 99])
+    assert "Covid crash" not in by_name(crash.simulate())
+    start = crash.CRASHES[0][1] // 86400
+    put_daily("QQQ", start - 1, [100, 100, 90, 70, 95])
+    put_daily("BTC-USD", start - 1, [100, 100, 80, 50, 60])
+    sid = make_strategy()
+    hold(sid, "BTC-USD", "CRYPTO", 0.1, 100_000)
+    hold(sid, "NEWCO", "NASDAQ", 100, 100)
+    out = crash.simulate()
+    covid = by_name(out)["Covid crash"]
+    assert (covid["stocks"], covid["crypto"]) == (pytest.approx(-0.3), pytest.approx(-0.5))
+    assert covid["loss"] == pytest.approx(5_000 + 3_000) and covid["end"] == (start + 2) * 86400
+    assert out["estimated"] == ["NEWCO"] and out["since"] == (start - 1) * 86400
+    assert "2022 fall" in by_name(out)
+
+
+def test_daily_prices_are_stored_apart_and_replaced_whole(env):
+    ingest.set_provider("NASDAQ", SyntheticProvider("NASDAQ"))
+    put_daily("QQQ", 17_000, [1.0])  # an old price basis
+    ingest.ingest_daily("QQQ")
+    days, closes = daily_closes("QQQ", clock.now(), "1d")
+    assert days[0] > 17_000 and len(days) > 2_000 and days[-1] == clock.now() // 86400 - 1
+    assert not len(daily_closes("QQQ", clock.now())[0])  # research and regimes still see 15-minute bars only
+
+    class Empty(SyntheticProvider):
+        def fetch_bars(self, symbols, timeframe, start, end):
+            return {}
+    ingest.set_provider("NASDAQ", Empty("NASDAQ"))
+    with pytest.raises(DataError):
+        ingest.ingest_daily("QQQ")
+    assert len(daily_closes("QQQ", clock.now(), "1d")[0]) == len(days)  # a failed download keeps what was there
+
+
+def test_worker_downloads_one_symbol_per_tick_once_a_day(env, monkeypatch):
+    from quantdesk import worker
+    calls = []
+
+    def fetch(symbol):
+        calls.append(symbol)
+        if symbol == "BTC-USD":
+            raise DataError("down")
+    monkeypatch.setattr(ingest, "ingest_daily", fetch)
+    monkeypatch.setattr(db, "check_owner", lambda: None)
+    hold(make_strategy(), "AAPL", "NASDAQ", 1, 100)
+    for _ in range(5):
+        worker.daily_tick()
+    assert calls == ["AAPL", "BTC-USD", "QQQ"]
+    clock.advance(301)
+    worker.daily_tick()
+    worker.daily_tick()
+    assert calls[3:] == ["BTC-USD"]  # only the failed one is tried again within the day
 
 
 def test_trying_a_share_changes_nothing(env):

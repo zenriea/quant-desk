@@ -990,9 +990,9 @@ async function loadCrash(form, version = state.tabVersion) {
     <tbody>${r.scenarios.map((s) => `<tr><th scope="row">${esc(s.name)}<div class="muted cell-sub">${s.start ? `${dateSpan(s.start, s.end)}<br>` : ""}QQQ ${pct(s.stocks, 1)} · BTC ${pct(s.crypto, 1)}</div></th>
       <td class="r num"><span class="${s.loss > 0 ? "down" : ""}">${s.loss < 0 ? "gain " : ""}${money(Math.abs(s.loss))}</span><div class="muted cell-sub">${pct(Math.abs(s.loss_pct), 1, false)}</div>${s.idle_loss > 0 ? `<div class="muted cell-sub"><span class="idle-part">idle QQQ </span>${money(s.idle_loss)}</div>` : ""}</td>
       <td>${s.limits.length ? `<div class="chips">${s.limits.map((k) => `<span class="gchip">${esc(label(k))}</span>`).join("")}</div>` : `<span class="muted">None</span>`}</td></tr>`).join("")}</tbody></table></div>
-    <p class="muted cell-sub">The worst stretches come from the desk's stored prices and use each holding's own moves. The Covid row uses approximate figures from February to March 2020, and it and your own numbers count as one sudden fall that hits every holding equally.
+    <p class="muted cell-sub">Past crashes and the worst stretches replay daily prices${r.since ? ` since ${day(r.since)}` : ""}, each holding with its own moves. Your own numbers count as one sudden fall that hits every holding equally.
       Reaching the daily loss limit stops new buys until the next day, and max drawdown stops them until you reset it. Neither sells anything.
-      ${r.estimated.length ? `Without prices from that time, these move like QQQ or BTC: ${esc(r.estimated.join(", "))}.` : ""}${r.unpriced.length ? ` No price now, so left out: ${esc(r.unpriced.join(", "))}.` : ""}</p>`;
+      ${r.estimated.length ? `Where these have no prices that far back, they move like QQQ or BTC: ${esc(r.estimated.join(", "))}.` : ""}${r.unpriced.length ? ` No price now, so left out: ${esc(r.unpriced.join(", "))}.` : ""}</p>`;
 }
 
 async function renderMarket(body, version) {
