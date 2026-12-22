@@ -552,6 +552,15 @@ test("the briefing speaks the recorded day in the listener's time zone", () => {
   assert.match(said({ stocks: { open: true, closes_at: briefingAt("2026-12-22T21:00:00Z") } }), /is open and closes tomorrow at 12:00\sAM/);
 });
 
+test("the briefing counts days on the calendar, also when the clocks change", () => {
+  const opens = (now, at) => /The stock market opens (.*?) at/.exec(said({ account: null, now: briefingAt(now), stocks: { opens_at: briefingAt(at) } }, "America/New_York"))[1];
+  assert.equal(opens("2027-03-13T23:30:00-05:00", "2027-03-15T09:30:00-04:00"), "on Monday, March 15,");  // Sunday has 23 hours
+  assert.equal(opens("2027-03-14T00:30:00-05:00", "2027-03-15T09:30:00-04:00"), "tomorrow");
+  assert.equal(opens("2026-11-01T00:10:00-04:00", "2026-11-02T09:30:00-05:00"), "tomorrow");  // Sunday has 25 hours
+  assert.equal(opens("2026-12-31T20:00:00-05:00", "2027-01-01T09:30:00-05:00"), "tomorrow");
+  assert.equal(opens("2026-12-22T08:00:00-05:00", "2026-12-22T09:30:00-05:00"), "today");
+});
+
 test("the briefing never fills a gap in the records", () => {
   const now = quietDay().now, account = quietDay().account;
   assert.match(said({ account: null }), /There is no account record yet\./);
@@ -577,7 +586,7 @@ test("the briefing puts trouble first and fits in about a minute on a full day",
   const lines = briefingScript(quietDay({ paused: true, problems: ["Risk halt: maximum drawdown"], started: rows("Probe"), retired: rows("Strategy"),
     closed: { n: 7, pnl: -312.4, best: { symbol: "NVDA", pnl: 88.1 }, worst: { symbol: "BTC-USD", pnl: -240 } }, tested: { n: 6, ok: 1 },
     live: { strategies: 1, probes: 4 }, fed_next: now + 86400 }), "Europe/Istanbul");
-  assert.match(lines[1], /agent is paused/);
+  assert.equal(lines[1], "The agent is paused, so it starts no scheduled research and opens no new positions.");
   assert.equal(lines[2], "Needs attention: Risk halt, maximum drawdown.");
   const text = lines.join(" ");
   assert.match(text, /7 trades closed and lost \$312 in total, after costs\. The best was NVDA, which made \$88\.10\. The worst was BTC, which lost \$240\./);
@@ -587,7 +596,7 @@ test("the briefing puts trouble first and fits in about a minute on a full day",
   // Online voices go silent about 15 seconds into one piece of text.
   assert.ok(lines.every((line) => line.split(" ").length <= 35));
   assert.ok(said().split(/\s+/).length < 130);
-  assert.match(said({ emergency_stop: true, paused: true }), /emergency stop is on/);
+  assert.match(said({ emergency_stop: true, paused: true }), /emergency stop is on, so the agent does not trade\./);
   assert.match(said({ closed: { n: 1, pnl: 5, best: { symbol: "AAPL", pnl: 5 }, worst: { symbol: "AAPL", pnl: 5 } } }), /1 trade closed and made \$5, after costs\. It was AAPL\./);
 });
 

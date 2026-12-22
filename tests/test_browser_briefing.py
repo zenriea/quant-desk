@@ -88,6 +88,32 @@ def test_briefing_stops_on_request_and_when_leaving_the_overview(desk):
         pw.expect(play).to_be_visible()
 
 
+def test_an_online_voice_is_used_only_after_a_yes(desk):
+    page, pw = desk
+    page.add_init_script(SPEECH + "window.voices = [{name: 'Online', lang: 'en-US', localService: false, default: false}];")
+    page.goto("http://desk.test/")
+    play, ask = page.get_by_role("button", name="Play the voice briefing"), page.get_by_role("dialog")
+    play.click()
+    pw.expect(ask).to_contain_text("account value")
+    assert page.evaluate("queue.length") == 0
+    for width in (1440, 320):
+        page.set_viewport_size({"width": width, "height": 800})
+        assert page.evaluate("document.documentElement.scrollWidth") == width
+        if os.getenv("QD_SHOT"):
+            page.screenshot(path=str(Path(os.environ["QD_SHOT"]) / f"voice-ask-{width}.png"))
+    page.keyboard.press("Escape")
+    pw.expect(play).to_be_visible()
+    pw.expect(page.locator("#briefing-text li").first).to_be_visible()  # no is fine: the text is there
+    assert page.evaluate("queue.length") == 0
+    play.click()
+    ask.get_by_role("button", name="Read it aloud").click()
+    page.wait_for_function("queue.length > 5")
+    page.reload()
+    play.click()
+    page.wait_for_function("queue.length > 5")  # asked once per browser
+    pw.expect(ask).to_have_count(0)
+
+
 def test_a_late_answer_does_not_replace_the_text_being_read(desk):
     page, pw = desk
     page.add_init_script(SPEECH + """

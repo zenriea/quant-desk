@@ -815,6 +815,15 @@ async function writeBriefing() {
   if (asked === briefingAsked) $("#briefing-text ol").innerHTML = lines.map((line) => `<li>${esc(line)}</li>`).join("");
   return lines;
 }
+// An online voice sends the text to the browser maker's speech service, so ask before the first time.
+async function onlineVoiceAllowed() {
+  const key = "qd-online-voice";
+  try { if (localStorage.getItem(key) === "1") return true; } catch {}
+  const yes = await confirmDialog({ title: "Use an online voice?", confirm: "Read it aloud",
+    body: "<p>This browser's only English voice is online. The briefing's text, with your account value, trades and strategy names, would go to its speech service.</p><p>You can read the text on the page without it. After a yes, this browser won't ask again.</p>" });
+  if (yes) try { localStorage.setItem(key, "1"); } catch {}
+  return yes;
+}
 async function playBriefing() {
   const run = ++briefingRun;
   briefingState(true, "Preparing");
@@ -826,6 +835,8 @@ async function playBriefing() {
     $("#briefing-text").open = true;
     const voice = englishVoice(speech.getVoices());
     if (!voice) return stopBriefing("This browser has no English voice, so here is the text");
+    if (!voice.localService && !await onlineVoiceAllowed()) return run === briefingRun && stopBriefing("Not read aloud, but the text is here");
+    if (run !== briefingRun) return;
     briefingState(true, voice.localService ? "Playing" : "Playing with an online voice from your browser");
     lines.forEach((line, i) => {
       const part = new SpeechSynthesisUtterance(line);

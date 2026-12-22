@@ -453,8 +453,8 @@ export function briefingScript(b, zone) {
   const hour = +date(b.now, { hour: "numeric", hourCycle: "h23" }), a = b.account, c = b.closed;
   const out = [`Good ${hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}. This is your QuantDesk briefing for ${weekday(b.now)}.`];
 
-  if (b.emergency_stop) out.push("The emergency stop is on, so nothing trades.");
-  else if (b.paused) out.push("The agent is paused, so there is no new research and no new entries.");
+  if (b.emergency_stop) out.push("The emergency stop is on, so the agent does not trade.");
+  else if (b.paused) out.push("The agent is paused, so it starts no scheduled research and opens no new positions.");
   for (const problem of b.problems) out.push(`Needs attention: ${problem.replace(": ", ", ")}.`);
 
   if (a) {
@@ -481,7 +481,9 @@ export function briefingScript(b, zone) {
   out.push(strategies + probes ? `Right now ${count(strategies, "strategy")} and ${count(probes, "probe")} ${strategies + probes === 1 ? "is" : "are"} live.` : "Nothing is live right now.");
   out.push(`AI has cost ${usd(b.ai.spent)} this month, out of a ${usd(b.ai.cap)} budget.`);
 
-  const m = b.stocks, when = (ts) => `${weekday(ts) === weekday(b.now) ? "today" : weekday(ts) === weekday(b.now + 86400) ? "tomorrow" : `on ${weekday(ts)},`} at ${time(ts)}`;
+  // Calendar days, not 24 hours: a day has 23 or 25 when the clocks change. Swedish dates read 2026-12-22.
+  const dayOf = (ts) => Date.parse(new Date(ts * 1000).toLocaleDateString("sv-SE", { timeZone: zone })) / 86400e3;
+  const m = b.stocks, when = (ts) => `${["today", "tomorrow"][dayOf(ts) - dayOf(b.now)] ?? `on ${weekday(ts)},`} at ${time(ts)}`;
   if (m.closes_at) out.push(`The stock market is open and closes ${when(m.closes_at)}.`);
   else if (m.opens_at) out.push(`The stock market opens ${when(m.opens_at)}.`);
   if (b.fed_next && b.fed_next - b.now < 2 * 86400) out.push(`The Fed announces its interest rate decision ${when(b.fed_next)}.`);
