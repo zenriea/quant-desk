@@ -29,7 +29,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from .. import clock, db, settings, venues
+from .. import clock, db, settings, timemachine, venues
 from ..agent import journal
 from ..agent.llm import budget_status, llm_status
 from ..config import DEFAULT_SETTINGS, GATE_PRESETS, SETTING_BOUNDS, load_config
@@ -308,6 +308,11 @@ def _state() -> dict:
 @app.get("/api/state", dependencies=[Depends(require_auth)])
 async def state():
     return await run_in_threadpool(_state)
+
+
+@app.get("/api/rewind", dependencies=[Depends(require_auth)])
+async def rewind(at: float = Query(allow_inf_nan=False)):
+    return await run_in_threadpool(timemachine.rewind, at)
 
 
 @app.get("/api/equity", dependencies=[Depends(require_auth)])

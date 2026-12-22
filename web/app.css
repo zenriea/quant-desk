@@ -1015,10 +1015,52 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; font: 600 12px v
 .layout[data-view="records"] #overview > :not(#records),
 .layout[data-view="records"] .journal-col,
 .layout[data-view="records"] #tabs,
-.layout[data-view="journal"] #overview { display: none; }
+.layout[data-view="journal"] #overview,
+.layout[data-view="time"] :is(#overview, .journal-col),
+.layout:not([data-view="time"]) #time { display: none; }
 .layout:not([data-view="overview"]) { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 1260px) { .layout[data-view="overview"] .journal-col { display: none; } }
 .field textarea { min-height: 96px; resize: vertical; line-height: 1.5; }
+
+/* time machine: the desk's records as they stood at one past moment */
+.time { container: time / inline-size; border-radius: 0; border-width: 0 0 1px; }
+.time-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 16px 20px 8px; }
+.time-controls label { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; color: var(--text-secondary); }
+.time-controls [type="datetime-local"] { min-height: 36px; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: 5px; background: var(--surface-1); color: var(--text-primary); font: 13px var(--mono); }
+.time-controls [aria-disabled="true"] { opacity: .5; cursor: default; }
+.time-track { flex-basis: 100%; min-width: 0; }
+#time-line { height: 44px; }
+#time-line .spark { width: 100%; height: 44px; }
+#time-slider { display: block; width: 100%; height: 28px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.time-now { padding: 6px 20px 18px; }
+.time-now h3 { margin: 0 0 4px; font-size: 20px; font-weight: 650; letter-spacing: -.015em; }
+.time-now p { margin: 0; color: var(--text-secondary); }
+.time-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--border); border-block: 1px solid var(--border); }
+.time-grid section { padding: 16px 20px; background: var(--surface-1); min-width: 0; }
+.time-grid h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.time-grid small { margin-left: 6px; font-size: 12.5px; font-weight: 400; color: var(--text-muted); }
+.time-grid ul { margin: 0; padding: 0; list-style: none; }
+.time-grid p { margin: 0; font-size: 13.5px; }
+.time-grid li { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.time-grid li + li { border-top: 1px solid var(--border); }
+.time-grid li b { display: block; font-weight: 500; }
+.time-grid li div span { color: var(--text-muted); font-size: 12.5px; }
+.time-grid li > .num { flex: none; white-space: nowrap; }
+.time-grid .time-journal { grid-column: 1 / -1; }
+.time-journal li { justify-content: flex-start; }
+.time-journal time { flex: none; width: 104px; color: var(--text-muted); font-size: 12.5px; }
+.time-journal details { min-width: 0; }
+.time-journal summary { cursor: pointer; }
+.time-journal details p { margin: 6px 0 4px; white-space: pre-line; color: var(--text-secondary); max-width: 80ch; }
+.time-about { margin: 16px 20px 20px; font-size: 13.5px; }
+.time-about p { max-width: 80ch; margin: 8px 0; color: var(--text-secondary); }
+@container time (max-width: 700px) {
+  .time-grid { grid-template-columns: minmax(0, 1fr); }
+  .time-controls .btn { flex: 1; }
+  .time-controls label { margin: 0; flex-basis: 100%; }
+  .time-controls [type="datetime-local"] { flex: 1; min-width: 0; }
+  .time-journal li { flex-direction: column; gap: 2px; }
+}
 
 /* Keep workspace edges and card controls on the same grid. */
 :root { --workspace-gutter: 32px; }

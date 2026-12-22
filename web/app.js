@@ -1,6 +1,6 @@
 // QuantDesk UI. Vanilla JS; every server string is escaped before it touches the DOM.
 import { changeDirection, deskHealth, displayedActivity, equityComparison, equityInRange, formatLimit, friendlyGates, fromDisplay, gateCount, gateLabel,
-  checkinSummary, compareExperiments, directionText, groupJournal, holdoutLabel, journalMatches, journalPresentation, leagueRows, limitUsage, LIMIT_FIELDS, parseSymbols, sameValue, symbolDiff, showAnnualizedReturn, toDisplay, tradingVerdict, UNIT_SUFFIX } from "./ui-model.mjs?v=shorts";
+  checkinSummary, compareExperiments, directionText, groupJournal, holdoutLabel, journalMatches, journalPresentation, leagueRows, limitUsage, LIMIT_FIELDS, parseSymbols, rewindSummary, sameValue, symbolDiff, showAnnualizedReturn, toDisplay, tradingVerdict, UNIT_SUFFIX } from "./ui-model.mjs?v=time";
 
 const $ = (s, el = document) => el.querySelector(s);
 // Viewers (read-only share) see results, never controls, prompts or limits.
@@ -196,12 +196,13 @@ function goTo(key, { hash = true } = {}) {
   drawerRequest++;
   closeDrawer?.({ keepHash: true, restoreFocus: false });
   if (key === "system" && !isOperator()) { key = "research"; setHash("research", true); hash = false; }
-  if (!["overview", "journal", "pipeline"].includes(key)) selectTab(key, { hash });
+  if (!["overview", "journal", "pipeline", "time"].includes(key)) selectTab(key, { hash });
   else { markNavigation(key); if (hash) setHash(key === "overview" ? "" : key); }
   // Sidebar items are views: the chosen one shows, the others hide (CSS keys off data-view).
-  $("#dashboard").dataset.view = ["overview", "pipeline"].includes(key) ? "overview" : key === "journal" ? "journal" : "records";
+  $("#dashboard").dataset.view = ["overview", "pipeline"].includes(key) ? "overview" : ["journal", "time"].includes(key) ? key : "records";
+  if (key === "time") travel(timeAt ?? Date.now() / 1000 - 86400);
   if ($("#dashboard").dataset.view === "overview" && state.equityRows.length) renderEquity();
-  const target = $(key === "overview" ? "#overview" : key === "journal" ? "#journal" : key === "pipeline" ? "#pipeline" : "#records");
+  const target = $(key === "overview" ? "#overview" : key === "journal" ? "#journal" : ["pipeline", "time"].includes(key) ? `#${key}` : "#records");
   if (target) {
     if (key !== "pipeline") {
       window.scrollTo({ top: 0, behavior: "instant" });
@@ -444,6 +445,7 @@ async function loadEquity() {
   // A hidden chart is 0 px wide, which breaks its time range. goTo draws it when the overview opens.
   if ($("#dashboard").dataset.view === "overview") renderEquity();
   if (state.s) renderPipeline(state.s);  // the rival league shows the desk's own line
+  if (timeView) renderTimeLine(timeView);
 }
 function renderEquityComparison(rows) {
   if (!$("#equity-difference")) return;
@@ -680,6 +682,66 @@ function renderCheckin(s = state.s, v = s && tradingVerdict(s)) {
       ${next ? `<div><dt>${esc(nextLabel)}</dt><dd>${esc(next.what)} ${actionTime(next)}</dd></div>` : ""}
     </dl>`;
 }
+
+// ---------------------------------------------------------------- time machine
+let timeAt = null, timeRun = 0, timeView = null, timeTimer = null;
+const timeRow = (title, note, value = "") => `<li><div><b>${title}</b>${note ? `<span>${note}</span>` : ""}</div>${value ? `<span class="num">${value}</span>` : ""}</li>`;
+const TIME_STATUS = { live: "Live", waiting: "Waiting for money", retired: "Retired" };
+function timeLabel() {
+  $("#time-at").textContent = new Date(timeAt * 1000).toLocaleString(LOCALE, { weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  $("#time-slider").setAttribute("aria-valuetext", $("#time-at").textContent);
+}
+// Loads and shows one moment. While the slider moves, only the newest answer counts.
+async function travel(at) {
+  clearTimeout(timeTimer);
+  timeAt = at;
+  timeLabel();
+  const run = ++timeRun;
+  try {
+    const r = await api(`/api/rewind?at=${at}`);
+    if (run !== timeRun) return;
+    timeView = r; timeAt = r.at;
+    renderTime(r);
+  } catch (err) { if (run === timeRun && err.message !== "login required") fail(err); }
+}
+// The account line stops at the chosen moment, so it cannot give away what came next.
+function renderTimeLine(r) {
+  const line = state.equityRows.filter((e) => e.ts <= r.at - 60);
+  $("#time-line").style.width = `${(r.at - r.start) / (r.now - r.start || 1) * 100}%`;
+  $("#time-line").innerHTML = line.length > 1 ? spark(line.map((e) => [e.ts, e.equity / line[0].equity - 1]), "") : "";
+}
+function renderTime(r) {
+  const slider = $("#time-slider"), local = new Date((r.at - new Date(r.at * 1000).getTimezoneOffset() * 60) * 1000).toISOString().slice(0, 16);
+  slider.min = r.start; slider.max = r.now; slider.value = r.at;
+  timeLabel();
+  if (document.activeElement !== $("#time-exact")) $("#time-exact").value = local;
+  // Not disabled at the ends: a disabled button would drop the keyboard focus.
+  for (const step of ["earlier", "later"]) $(`[data-step="${step}"]`).setAttribute("aria-disabled", r[step] == null);
+  renderTimeLine(r);
+  $("#time-summary").textContent = rewindSummary(r);
+  const a = r.account, panel = (title, rows, empty) => `<section><h3>${title}</h3>${rows.length ? `<ul>${rows.join("")}</ul>` : `<p class="muted">${empty}</p>`}</section>`;
+  const live = r.strategies.filter((s) => s.status !== "retired"), retired = r.strategies.length - live.length;
+  $("#time-grid").innerHTML = panel("Account", a ? [timeRow("Account value", `recorded ${dt(a.at)}`, money(a.equity)), timeRow("Cash", "", money(a.cash)), timeRow("Invested", "", money(a.gross)),
+      timeRow("Since the start", a.benchmark_return == null ? "" : `${esc(state.s?.account.benchmark_symbol || "Benchmark")} ${pct(a.benchmark_return)}`, pct(a.return))] : [], "No account record yet.") +
+    panel("Holdings", r.positions.map((p) => timeRow(esc(p.symbol), `${qty(p.qty)} at ${p.mark == null ? "no recorded price yet" : "$" + px(p.mark)} · ${esc(p.strategy)}`, money(p.value))), "Nothing was held.") +
+    panel("Strategies and probes", [...live.map((s) => timeRow(esc(s.name), `${s.probe ? "Probe" : "Strategy"} #${s.id} · ${TIME_STATUS[s.status]}${s.allocation ? ` with ${money(s.allocation)}` : ""}`, s.pnl == null ? "" : money(s.pnl, 2))),
+      ...(retired ? [timeRow(`${retired} retired by then`, "")] : [])], "None had been approved yet.") +
+    panel("Open orders", r.orders.map((o) => timeRow(`${cap(esc(o.side))} ${esc(o.symbol)}`, `Order #${o.id}`, `${qty(o.filled)} of ${qty(o.qty)} filled`)), "No order was waiting.") +
+    panel(`Research <small>${r.research.tested} tested, ${r.research.passed} passed</small>`, r.research.latest.map((e) => timeRow(esc(e.title), `#${e.id} · ${esc(EXP_STATUS[e.status] || cap(e.status))}`, e.test_return == null ? "" : pct(e.test_return))), "Nothing had been tested yet.") +
+    panel("What the analyst believed", r.beliefs.map((b) => timeRow(esc(b.statement), `${MARKET_NAME[b.venue] || "Both markets"} · ${esc(b.confidence)} confidence`)), "No beliefs yet.") +
+    `<section class="time-journal"><h3>Latest in the journal</h3>${r.journal.length ? `<ul>${r.journal.map((j) => `<li><time class="num">${dt(j.ts)}</time><details><summary>${rich(journalPresentation(j).title)}</summary><p>${rich(j.body) || "No more was written."}</p></details></li>`).join("")}</ul>` : '<p class="muted">Nothing had been written yet.</p>'}</section>`;
+}
+$("#time-slider").addEventListener("input", (e) => {
+  timeAt = +e.target.value; timeLabel(); timeRun++;
+  clearTimeout(timeTimer); timeTimer = setTimeout(() => travel(timeAt), 120);
+});
+$("#time-exact").addEventListener("change", (e) => { const at = Date.parse(e.target.value) / 1000; if (at) travel(at); });
+$("#time-controls").addEventListener("submit", (e) => e.preventDefault());
+$("#time-controls").addEventListener("click", (e) => {
+  const step = e.target.closest("[data-step]")?.dataset.step;
+  if (step && timeView?.[step] != null) travel(timeView[step]);
+});
+
 function evidenceLinks(ev) {
   return (ev || []).map((r) => {
     const [t, id] = String(r).split(":");
@@ -2026,7 +2088,7 @@ function openFromHash(event) {
   }
   const tab = Object.hasOwn(HASH_TAB, key) ? HASH_TAB[key] : null;
   if (tab) { goTo(tab, { hash: false }); return true; }
-  if (["overview", "pipeline", "journal"].includes(key) || (!hash && event)) { goTo(key || "overview", { hash: false }); return; }
+  if (["overview", "pipeline", "journal", "time"].includes(key) || (!hash && event)) { goTo(key || "overview", { hash: false }); return; }
   drawerRequest++;
   closeDrawer?.({ keepHash: true });
   if (hash === "#chats") {

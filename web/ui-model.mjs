@@ -197,6 +197,18 @@ export function liveLabel(strategies, probes) {
   const part = (n, one, many) => n ? `${n} ${n === 1 ? one : many}` : "";
   return [part(strategies, "strategy", "strategies"), part(probes, "probe", "probes")].filter(Boolean).join(" and ") || "nothing";
 }
+// The time machine's headline for one past moment, from /api/rewind.
+export function rewindSummary({ account, strategies, controls }) {
+  const usd = (v) => v.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+  const live = strategies.filter((s) => s.status === "live"), probes = live.filter((s) => s.probe).length;
+  const change = account && Math.abs(account.return * 100).toFixed(1), flat = change === "0.0";
+  return [account ? `The paper account stood at ${usd(account.equity)}, ${flat ? "level with" : `${change}% ${account.return > 0 ? "above" : "below"}`} its start.` : "The desk had no account record yet.",
+    controls.emergency_stop ? "The emergency stop was on." : controls.paused ? "The agent was paused." : "",
+    controls.system_halt ? "A failed ledger check blocked new positions." : controls.drawdown_halt ? "The drawdown limit blocked new positions." :
+      controls.daily_loss ? "The daily loss limit blocked new positions." : "",
+    `${live.length ? cap(liveLabel(live.length - probes, probes)) : "Nothing"} ${live.length > 1 ? "were" : "was"} live.`].filter(Boolean).join(" ");
+}
+
 // A probe on a closed market is not waiting for the next bar anywhere; name the market instead.
 const MARKET = { NASDAQ: "stock market", CRYPTO: "crypto market" };
 function singleLiveVenue(s) {

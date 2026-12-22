@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&display=swap">
-  <link rel="stylesheet" href="/static/app.css?v=shorts">
+  <link rel="stylesheet" href="/static/app.css?v=time">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1117'/%3E%3Cpath d='M7 21l6-6 4 4 8-9' stroke='%2379c0ff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -43,6 +43,7 @@
         <a class="nav-item" href="#graveyard" data-nav="graveyard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10a6 6 0 0 1 12 0v10M3 20h18M12 8v6m-2-4h4"/></svg><span>Graveyard</span></a>
         <a class="nav-item" href="#orders" data-nav="orders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4"/></svg><span>Orders &amp; fills</span></a>
         <a class="nav-item" href="#market" data-nav="market"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4m0 16h16M7 14l4-5 4 3 5-7"/></svg><span>Market</span></a>
+        <a class="nav-item" href="#time" data-nav="time"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.6 10a8 8 0 1 1-.5 4M12 8v5l3 2"/></svg><span>Time machine</span></a>
       </nav>
       <div class="nav-label">Operations</div>
       <nav class="desk-nav" aria-label="Operations">
@@ -170,6 +171,23 @@
         </section>
       </div>
 
+      <section class="card time" id="time" tabindex="-1" aria-labelledby="time-heading">
+        <div class="card-h"><h2 id="time-heading">Time machine</h2></div>
+        <form class="time-controls" id="time-controls">
+          <button class="btn" type="button" data-step="earlier">Earlier entry</button>
+          <button class="btn" type="button" data-step="later">Later entry</button>
+          <label>Go to <input type="datetime-local" id="time-exact" required></label>
+          <div class="time-track"><div id="time-line" aria-hidden="true"></div>
+            <input type="range" id="time-slider" step="any" aria-label="Moment to look at"></div>
+        </form>
+        <div class="time-now" role="status"><h3 id="time-at"></h3><p id="time-summary"></p></div>
+        <div class="time-grid" id="time-grid"></div>
+        <details class="record-details time-about"><summary>What this can and cannot show</summary>
+          <p>Everything above was on record at that moment. Later changes, such as a new verdict on a test or a strategy that was retired, are taken back out. Record numbers match the other pages, which show today's version.</p>
+          <p>Account values and prices are the desk's own records: every minute for 30 days, then hourly for a year, then daily. So the last record can be a little older than the moment you pick.</p>
+          <p>Not kept, so not shown: live quotes, price charts as they looked then (old prices are corrected later), what the analyst was doing or planning at that second, headlines, the rivals' books, and limits as they were set then. The list of beliefs is worked out by running today's rule for replacing old ones over the beliefs written by then.</p></details>
+      </section>
+
       <aside class="journal-col" id="journal" tabindex="-1" aria-labelledby="journal-heading">
         <div class="card">
            <div class="card-h"><h2 id="journal-heading">Analyst journal</h2><div class="spacer"></div><span class="badge" id="live-badge"><span class="dot"></span>connecting</span></div>
@@ -199,6 +217,6 @@
 
   <div id="drawer-root"></div>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
-  <script type="module" src="/static/app.js?v=shorts"></script>
+  <script type="module" src="/static/app.js?v=time"></script>
 </body>
 </html>
