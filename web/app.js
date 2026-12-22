@@ -586,13 +586,12 @@ function forwardTables(s) {
 // ---------------------------------------------------------------- trading floor
 const MOOD = { stopped: "Stopped", offline: "Away", asleep: "Asleep", paused: "On a break", trading: "Trading", researching: "Researching", testing: "Testing",
   celebrating: "Celebrating", panicking: "Panicking", watching: "Watching" };
-const FLOOR_ROOMS = [["Analyst", (p) => p.role === "analyst"], ["Strategies and probes", (p) => ["strategy", "probe"].includes(p.role), "No strategy or probe is live, so these desks are empty."],
-  ["Rivals · stocks", (p) => p.role === "rival" && p.venue === "NASDAQ", "The rivals start with the next market update."],
-  ["Rivals · crypto", (p) => p.role === "rival" && p.venue === "CRYPTO", "The rivals start with the next market update."]];
+// Who sits in each of the four lists in #floor-rooms, in page order, and what an empty one says.
+const FLOOR_ROOMS = [[(p) => p.role === "analyst"], [(p) => ["strategy", "probe"].includes(p.role), "No strategy or probe is live, so these desks are empty."],
+  ...["NASDAQ", "CRYPTO"].map((venue) => [(p) => p.role === "rival" && p.venue === venue, "The rivals start with the next market update."])];
 const stillFloor = matchMedia("(prefers-reduced-motion: reduce)");
 const floorDesks = new Map();  // key -> { el, person }: desks stay mounted, so an update never drops keyboard focus
-let floorTimer = null, floorFrame = 0, floorColors = {};
-$("#floor-rooms").innerHTML = FLOOR_ROOMS.map(([title]) => `<section><h3>${title}</h3><ul></ul></section>`).join("");
+let floorTimer = null, floorFrame = 0, floorColors = {}, floorNoted = null;
 $("#floor-key").innerHTML = `<p class="secondary">Everything here follows stored records and moves nothing. The first rule that fits wins.</p><dl>${[
   ["Stopped", "An emergency stop, the drawdown limit or an integrity halt is on. Rivals stop with the floor here, but their simulated books keep updating."],
   ["Away", "The worker is offline."], ["Asleep", "Their market is closed."],
@@ -604,13 +603,11 @@ function renderFloor(s = state.s) {
   if (!s || $("#dashboard").dataset.view !== "floor") return;
   const cast = floorCast(s, state.equityRows), markets = floorMarkets(s, state.equityRows);
   const reading = (name, { open, move }, note = open ? "open" : "closed") => `<div><dt>${esc(name)} <span>${note}</span></dt>
-    <dd class="${!move ? "" : move.change < 0 ? "fell" : "rose"}">${move ? pct(move.change) : "–"}</dd><dd class="since">${move ? `since ${dt(move.since)}` : "no recent reading"}</dd></div>`;
+    <dd class="${!move?.change ? "" : move.change < 0 ? "fell" : "rose"}">${move ? pct(move.change) : "–"}</dd><dd class="since">${move ? `since ${dt(move.since)}` : "no recent reading"}</dd></div>`;
   updatePipelineSection("#floor-board", reading(`Stocks ${s.account.benchmark_symbol}`, markets.NASDAQ) + reading("Crypto BTC", markets.CRYPTO) + reading("Your desk", markets.desk, "equity"));
-  const count = Object.entries(MOOD).map(([k, label]) => [cast.filter((p) => p.mood === k).length, label.toLowerCase()]).filter(([n]) => n);
-  $("#floor-count").textContent = count.map(([n, label]) => `${n} ${label}`).join(" · ");
   for (const [key, { el }] of floorDesks) if (!cast.some((p) => p.key === key)) { el.remove(); floorDesks.delete(key); }
   document.querySelectorAll("#floor-rooms ul").forEach((list, room) => {
-    const [, belongs, empty] = FLOOR_ROOMS[room], people = cast.filter(belongs);
+    const [belongs, empty] = FLOOR_ROOMS[room], people = cast.filter(belongs);
     if (!people.length) { if (!list.querySelector(".muted")) list.innerHTML = `<li class="muted">${empty}</li>`; return; }
     list.querySelector(".muted")?.remove();
     people.forEach((person, i) => {
@@ -620,7 +617,10 @@ function renderFloor(s = state.s) {
         el.innerHTML = `<a class="floor-desk"><canvas width="${w}" height="${PERSON_H}" style="--w:${w}" aria-hidden="true"></canvas><b></b><span></span></a>`;
         el.querySelector("b").textContent = person.name;
         floorDesks.set(person.key, desk = { el });
-        el.firstChild.addEventListener("focus", () => floorNote(desk.person)); el.addEventListener("pointerenter", () => floorNote(desk.person));
+        for (const [on, off] of [["focus", "blur"], ["pointerenter", "pointerleave"]]) {
+          el.firstChild.addEventListener(on, () => { floorNoted = person.key; floorNote(); });
+          el.firstChild.addEventListener(off, () => { floorNoted = null; floorNote(); });
+        }
       }
       desk.person = person;
       const link = desk.el.firstChild, exp = person.experiment;
@@ -634,21 +634,29 @@ function renderFloor(s = state.s) {
       if (list.children[i] !== desk.el) list.insertBefore(desk.el, list.children[i] || null);
     });
   });
-  if (!$("#floor-note").textContent) floorNote(cast[0]);
+  floorNote();
   paintFloor();
 }
 const floorRole = (p) => p.role === "analyst" ? "runs the desk" : `${p.venue === "NASDAQ" ? "stocks" : "crypto"} ${p.role}`;
-function floorNote(p) {
+// The person pointed at or focused, else how many people are in each mood.
+function floorNote() {
+  const p = floorDesks.get(floorNoted)?.person;
+  if (!p) {
+    const moods = [...floorDesks.values()].map((desk) => desk.person.mood);
+    $("#floor-note").textContent = Object.entries(MOOD).map(([k, label]) => [moods.filter((m) => m === k).length, label.toLowerCase()]).filter(([n]) => n).map(([n, label]) => `${n} ${label}`).join(" · ");
+    return;
+  }
   const opens = p.id ? "the strategy record" : p.role === "rival" ? "the rival league" : p.experiment ? `experiment #${p.experiment}` : "the journal";
   $("#floor-note").innerHTML = `<b>${esc(p.name)}</b> · ${esc(MOOD[p.mood])}. ${esc(p.why)} <span class="muted">Opens ${opens}.</span>`;
 }
 function paintFloor() {
-  const wall = $("#floor-wall"), h = 44, w = Math.ceil(wall.clientWidth / (wall.clientHeight / h || 1));
-  if (!w) return;
+  const wall = $("#floor-wall"), h = 44, scale = wall.clientHeight / h, w = Math.ceil(wall.clientWidth / scale);
+  if (!scale) return;
+  const board = $("#floor-board"), left = Math.floor(board.offsetLeft / scale), right = Math.ceil((board.offsetLeft + board.offsetWidth) / scale);
   floorColors = Object.fromEntries(["wall", "wallEdge", "skirting", "frame", "sill", "day", "night", "cloud", "cityDay", "cityNight", "paneDay", "shadow", "chair", "desk", "deskTop",
     "deskEdge", "metal", "screen", "screenOff", "glass", "steam", "dim", "neutral", "good", "bad"].map((k) => [k, cssVar(`--fl-${k}`)]));
   wall.width = w; wall.height = h;
-  drawWall(wall.getContext("2d"), w, h, state.s.sessions.NASDAQ.open, floorColors);
+  drawWall(wall.getContext("2d"), w, h, [[0, left], [right, w]], state.s.sessions.NASDAQ.open, floorColors);
   drawFloor();
 }
 function drawFloor() {

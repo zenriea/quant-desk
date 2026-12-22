@@ -161,12 +161,14 @@ export function drawPerson(ctx, person, frame, c) {
 }
 
 // The back wall: windows onto a city that is lit by day while the stock market is open.
-export function drawWall(ctx, w, h, open, c) {
+// `spans` are the free stretches of wall beside the board; each holds as many whole windows as fit.
+export function drawWall(ctx, w, h, spans, open, c) {
   const raw = (x, y, width, height, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, width, height); };
   raw(0, 0, w, h, c.wall); raw(0, h - 4, w, 4, c.skirting); raw(0, h - 5, w, 1, c.wallEdge);
-  const n = Math.max(1, Math.floor((w - 6) / 62)), step = w / n;
-  for (let i = 0; i < n; i++) {
-    const x = Math.round(i * step + (step - 54) / 2), y = 5, height = h - 16;
+  const windows = spans.flatMap(([from, to]) => { const n = Math.floor((to - from) / 64), step = (to - from) / n;
+    return Array.from({ length: n }, (_, k) => Math.round(from + k * step + (step - 54) / 2)); });
+  windows.forEach((x, i) => {
+    const y = 5, height = h - 16;
     raw(x - 1, y - 1, 56, height + 2, c.frame);
     raw(x, y, 54, height, open ? c.day : c.night);
     if (open) { if (i === 0) raw(x + 6, y + 4, 5, 5, "#f0d78a"); raw(x + 25, y + 5, 12, 2, c.cloud); raw(x + 28, y + 3, 6, 2, c.cloud); }
@@ -178,5 +180,5 @@ export function drawWall(ctx, w, h, open, c) {
       bx += bw + 1;
     }
     raw(x + 26, y, 1, height, c.frame); raw(x - 3, y + height + 1, 60, 2, c.sill);
-  }
+  });
 }

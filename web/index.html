@@ -172,11 +172,15 @@
       </div>
 
       <section class="card floor" id="floor" tabindex="-1" aria-labelledby="floor-heading">
-        <div class="card-h"><h2 id="floor-heading">Trading floor</h2><div class="spacer"></div><span class="muted card-note" id="floor-count"></span></div>
+        <div class="card-h"><h2 id="floor-heading">Trading floor</h2></div>
         <div class="floor-scene" id="floor-scene">
           <div class="floor-wall"><canvas id="floor-wall" aria-hidden="true"></canvas><dl class="floor-board" id="floor-board"></dl></div>
           <p class="floor-note" id="floor-note" aria-hidden="true"></p>
-          <div id="floor-rooms"></div>
+          <div class="floor-rooms" id="floor-rooms">
+            <section><h3>Analyst</h3><ul></ul></section>
+            <section><h3>Strategies and probes</h3><ul></ul></section>
+            <section><h3>Rivals</h3><h4>Stocks</h4><ul></ul><h4>Crypto</h4><ul></ul></section>
+          </div>
         </div>
         <details class="record-details floor-key"><summary>What decides how they act</summary><div id="floor-key"></div></details>
       </section>
