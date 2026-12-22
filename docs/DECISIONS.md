@@ -191,7 +191,7 @@ Rules can use `days_since_earnings`, `days_to_fed` and `days_since_fed`. They ar
 - Rules see a report four hours after it was filed, in backtests too. The worker checks every three hours, so live trading normally has it by then.
 - Company numbers are typed in, because the SEC's ticker list refuses scripts. A company added to the universe needs a line there before it has earnings data.
 - Fed days are typed in from the Federal Reserve's calendar through 2027. After that the two Fed series are empty until 2028 is added.
-- Headlines come from Alpaca's news feed, once an hour, and are kept for a week. Only the daily strategy review and the operator see them. The analyst does not get them when it looks for ideas, because today's news would tell it what happened during the sealed test. They are untrusted text, and they are hidden from viewers because the feed is licensed.
+- Headlines come from Alpaca's news feed, once an hour, and are kept for a week. Only the daily strategy review and the operator see them. The analyst does not get them when it looks for ideas, because today's news would tell it what happened during the sealed test. They are untrusted text, and they are hidden from viewers because the feed is licensed. In practice they are stock news only: on 2026-12-22 the feed held nothing on Bitcoin or Ethereum for the last 30 days.
 - News is not a rule signal. That would need years of stored articles for every symbol.
 
 ## Strategy evolution (2026-12-22)
