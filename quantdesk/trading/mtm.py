@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .. import clock, db, settings
-from ..config import load_config
+from ..config import DEFAULT_SETTINGS, load_config
 from ..marketdata import store
 from . import ledger, risk, forward
 
@@ -19,6 +19,21 @@ def _bench_equity(symbol: str) -> float | None:
         start = px
     from .corporate import benchmark_value
     return load_config().initial_capital * benchmark_value(symbol, float(start), px)
+
+
+def benchmark_names():
+    """Whose value a snapshot's ``benchmark_equity`` is, by snapshot time, from the operator's change log.
+
+    None when it changed during that snapshot's own minute: the row may hold either one. Each benchmark is scaled
+    from its own first use, so values of two different ones must never be compared."""
+    changes = [(0.0, DEFAULT_SETTINGS["benchmarks"]["account"])] + [(r["ts"], r["symbol"]) for r in db.q(
+        "SELECT ts, json_extract(detail,'$.account') symbol FROM audit_log WHERE action='settings.benchmarks' "
+        "AND symbol IS NOT NULL ORDER BY id")]
+
+    def name(ts: float) -> str | None:
+        symbol = [s for t, s in changes if t <= ts][-1]
+        return symbol if all(s == symbol for t, s in changes if ts < t <= ts + 60) else None
+    return name
 
 
 def snapshot() -> dict:

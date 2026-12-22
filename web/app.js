@@ -1,7 +1,7 @@
 // QuantDesk UI. Vanilla JS; every server string is escaped before it touches the DOM.
-import { changeDirection, deskHealth, displayedActivity, equityComparison, equityInRange, floorCast, floorMarkets, FLOOR_MOVES, formatLimit, friendlyGates, fromDisplay, gateCount, gateLabel,
-  briefingScript, checkinSummary, compareExperiments, directionText, englishVoice, groupJournal, holdoutLabel, journalMatches, journalPresentation, leagueRows, limitUsage, LIMIT_FIELDS, parseSymbols, rewindSummary, sameValue, symbolDiff, showAnnualizedReturn, toDisplay, tradingVerdict, UNIT_SUFFIX } from "./ui-model.mjs?v=time";
-import { drawFreeDesk, drawPerson, drawWall, PERSON_H, personWidth } from "./floor.mjs?v=time";
+import { benchmarkRows, changeDirection, deskHealth, displayedActivity, equityComparison, equityInRange, floorCast, floorMarkets, FLOOR_MOVES, formatLimit, friendlyGates, fromDisplay, gateCount, gateLabel,
+  briefingScript, checkinSummary, compareExperiments, directionText, englishVoice, groupJournal, holdoutLabel, journalMatches, journalPresentation, leagueRows, limitUsage, LIMIT_FIELDS, parseSymbols, rewindSummary, sameValue, symbolDiff, showAnnualizedReturn, toDisplay, tradingVerdict, UNIT_SUFFIX } from "./ui-model.mjs?v=bench";
+import { drawFreeDesk, drawPerson, drawWall, PERSON_H, personWidth } from "./floor.mjs?v=bench";
 
 const $ = (s, el = document) => el.querySelector(s);
 // Viewers (read-only share) see results, never controls, prompts or limits.
@@ -455,11 +455,12 @@ async function loadEquity() {
 }
 function renderEquityComparison(rows) {
   if (!$("#equity-difference")) return;
-  const comparison = equityComparison(rows, state.s?.last_fill_ts);
+  const compared = benchmarkRows(rows), comparison = equityComparison(compared, state.s?.last_fill_ts);
+  const since = compared.length < rows.length ? `since ${dt(compared[0].ts)}` : "";
   $("#equity-difference").textContent = !comparison ? "–" : comparison.uninvested ? "Uninvested" : pct(comparison.difference).replace("%", " pp");
   $("#equity-comparison").textContent = !comparison ? "Needs two chart snapshots with benchmark values." : comparison.uninvested
-    ? `Account held cash all range (no positions, no fills); ${state.s?.account.benchmark_symbol || "QQQ"} ${pct(comparison.benchmark)}.`
-    : `Chart range · Account ${pct(comparison.account)} · Benchmark ${pct(comparison.benchmark)}`;
+    ? `Account held cash ${since || "all range"} (no positions, no fills); ${state.s?.account.benchmark_symbol || "QQQ"} ${pct(comparison.benchmark)}.`
+    : `${cap(since) || "Chart range"} · Account ${pct(comparison.account)} · Benchmark ${pct(comparison.benchmark)}`;
   // How much of the gap is just sitting in cash: the benchmark scaled to the desk's own exposure.
   const bs = state.s?.account.benchmark_symbol || "QQQ";
   $("#equity-matched").textContent = !comparison || comparison.matchedDifference == null ? "–" : pct(comparison.matchedDifference).replace("%", " pp");
@@ -576,7 +577,7 @@ function forwardTables(s) {
   const ret = (v) => `<span class="${signCls(v)}">${pct(v)}</span>`;
   const league = leagueRows(baselines, s.account, state.equityRows);
   const place = league.findIndex((b) => b.desk), ranked = league.filter((b) => b.excess != null).length;
-  return { rank: !baselines.length ? "not started" : league[place].excess == null ? "too early to rank your desk" : `your desk is ${place + 1} of ${ranked}`,
+  return { rank: !baselines.length ? "not started" : league[place].excess == null ? (s.account.benchmark_equity ? "your desk is not ranked after a benchmark change" : "too early to rank your desk") : `your desk is ${place + 1} of ${ranked}`,
     sleeves: sleeves.length ? table("Strategies and probes", ["Name", "Since start", "Return", "P&amp;L"], sleeves.map((b) => row(
       `<a href="#" data-strat="${b.id}">${esc(b.name)}</a>`, `${b.probe ? "Probe" : "Validated"} · ${esc(b.venue)} · since ${dt(b.started_at)}`,
       b.curve, b.name, b.unit_return == null ? ["waiting", "–"] : [ret(b.unit_return), money(b.pnl)]))) : `<p class="muted">No strategy or probe has started yet.</p>`,
