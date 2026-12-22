@@ -307,11 +307,12 @@ DEFAULT_SETTINGS: dict = {
     "benchmarks": {"NASDAQ": "QQQ", "CRYPTO": "BTC-USD", "account": "QQQ"},
     "risk": {
         "max_position_pct": 0.15,       # per symbol, of account equity
-        "max_gross_pct": 0.80,          # total long exposure / equity
+        "max_gross_pct": 0.80,          # everything held, long and short added up / equity
         "max_crypto_pct": 0.25,         # crypto exposure / equity
         "max_strategy_pct": 0.25,       # capital allocated to one strategy / equity
         "max_total_allocation_pct": 0.80,
         "idle_cash_qqq_pct": 0.0,       # of cash no strategy has been given; 0 = off (trading/idle_cash.py)
+        "max_short_pct": 0.0,           # everything sold short together / equity; 0 = selling short is off
         "max_order_usd": 20_000.0,
         "min_order_usd": 25.0,
         "daily_loss_limit_pct": 0.025,  # vs. start-of-UTC-day equity; blocks new risk
@@ -331,6 +332,7 @@ DEFAULT_SETTINGS: dict = {
             "unknown_liquidity_bps": 10.0,  # extra slippage when ADV/vol is unknown
             "impact_coef": 0.6,             # square-root impact coefficient
             "backtest_half_spread_bps": 2.0,
+            "short_borrow_bps_per_year": 100.0,  # assumed lending fee; these are large, easily borrowed stocks
         },
         "CRYPTO": {
             "taker_fee_bps": 25.0,
@@ -397,6 +399,7 @@ SETTING_BOUNDS: dict = {
     ("risk", "max_strategy_pct"): (0.0, "ceiling_max_strategy_pct"),
     ("risk", "max_total_allocation_pct"): (0.0, "ceiling_max_gross_pct"),
     ("risk", "idle_cash_qqq_pct"): (0.0, 1.0),
+    ("risk", "max_short_pct"): (0.0, 0.5),
     ("risk", "max_order_usd"): (0.0, "ceiling_max_order_usd"),
     ("risk", "min_order_usd"): (1.0, 10_000.0),
     ("risk", "daily_loss_limit_pct"): (0.001, 0.25),

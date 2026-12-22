@@ -269,6 +269,7 @@ def signals_tick() -> None:
     expire_probes()
     from .trading import corporate, idle_cash
     corporate.expire_holds()
+    ledger.charge_borrow()
     live.reconcile_flattening()
     live.activate_waiting()
     for s in db.q("SELECT * FROM strategies WHERE status='active'"):

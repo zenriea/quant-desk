@@ -12,7 +12,7 @@ import numpy as np
 from .. import db, settings
 from ..marketdata.freshness import SIP_DELAY, signal_usable_after
 from ..research import backtest as B
-from ..trading import sizing, ledger as account_ledger
+from ..trading import costs, sizing, ledger as account_ledger
 from ..research.experiment import build_panel
 from ..research.strategy import compute_signals
 from ..venues import VENUES
@@ -187,7 +187,7 @@ def replay(strat: dict, until: float | None = None) -> dict:
         if row["match"] not in ("live_only", "shadow_only") or row["bar"] is None or explained >= MAX_EXPLAINED:
             continue
         t = idx.get(row["bar"])
-        expr = spec.get("entry") if row["side"] == "buy" else spec.get("exit")
+        expr = spec.get("entry") if row["side"] in costs.OPENS else spec.get("exit")
         if t is None or not expr or row["symbol"] not in syms:
             continue
         row["rule_values_now"] = explain(expr, panel, params, t, syms.index(row["symbol"]), v.periods_per_year, spec)

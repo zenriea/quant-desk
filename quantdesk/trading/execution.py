@@ -3,7 +3,7 @@
 Fill rules
   * not before ``eligible_at`` (latency; NASDAQ orders wait for the regular session),
   * only against a quote OBSERVED at/after eligible_at and younger than max_quote_age,
-  * buy at ask / sell at bid; if the quote is one-sided/too wide (common on the free IEX
+  * buy at ask / sell at bid (a short sells first and buys back later); if the quote is one-sided/too wide (common on the free IEX
     feed) use a fresh last trade +/- the modelled half-spread and label the fill,
   * plus square-root market impact, plus venue fees,
   * per-order size capped at ``max_participation`` x ADV; remainder cancelled,
@@ -50,13 +50,13 @@ def _price_basis(order: dict, q: dict | None, now: float, lim: dict, cost_cfg: d
         mid = (bid + ask) / 2
         spread_bps = (ask - bid) / mid * 1e4
         if spread_bps <= lim["max_spread_bps"]:
-            ref = ask if order["side"] == "buy" else bid
+            ref = ask if order["side"] in C.BUYS else bid
             return ref, {"bid": bid, "ask": ask, "ts": q["ts"], "basis": f"{q['source']} quote",
                          "spread_bps": round(spread_bps, 2)}
     last, lts = q["last"], q["last_ts"]
     if last and lts and math.isfinite(last) and last > 0 and 0 <= now - lts <= min(60, lim["max_quote_age_sec"]):
         hs = cost_cfg["backtest_half_spread_bps"]
-        ref = last * (1 + hs / 1e4) if order["side"] == "buy" else last * (1 - hs / 1e4)
+        ref = last * (1 + hs / 1e4) if order["side"] in C.BUYS else last * (1 - hs / 1e4)
         return ref, {"bid": bid, "ask": ask, "ts": lts, "basis": f"{q['source']} last trade + modelled {hs}bp half-spread",
                      "spread_bps": 2 * hs, "notes": "quote unusable (one-sided, wide or stale); used fresh last trade"}
     return None, f"quote unusable (age {age:.0f}s) and no fresh last trade"
@@ -122,7 +122,7 @@ def _process_order(o: dict, now: float, agent: dict, lim: dict, costs_all: dict)
     if agent.get("emergency_stop") and o["origin"] != "operator":
         oms.close_order(o, "cancelled", "Emergency stop is active.")
         return None
-    if o["side"] == "buy":
+    if o["side"] in C.OPENS:
         st = db.q1("SELECT status FROM strategies WHERE id=?", (o["strategy_id"],))
         if o["strategy_id"] is not None and (not st or st["status"] != "active"
                 or db.get_meta(f"flatten_pending:{o['strategy_id']}")):
@@ -151,7 +151,7 @@ def _process_order(o: dict, now: float, agent: dict, lim: dict, costs_all: dict)
     if adv is not None and adv <= 0:
         # Known zero volume (unknown ADV is None): same policy as the backtester. Entries are blocked;
         # exits stay open and retry each cycle (then via reconcile after the TTL) until volume returns.
-        if o["side"] == "buy":
+        if o["side"] in C.OPENS:
             oms.close_order(o, "cancelled", "No traded volume recently (ADV is zero): entry blocked.")
             return None
         note = "Waiting: no traded volume recently (ADV is zero); the exit retries until volume returns."
@@ -159,7 +159,7 @@ def _process_order(o: dict, now: float, agent: dict, lim: dict, costs_all: dict)
             db.ex("UPDATE orders SET status_note=? WHERE id=?", (note, o["id"]))
             journal.write("order", f"Exit waiting for volume: {o['symbol']}",
                           f"{o['client_order_id']} can't be filled realistically: {o['symbol']} has had no traded volume "
-                          "in the liquidity window. The sell stays open and is retried; it is not dropped.",
+                          "in the liquidity window. The order stays open and is retried; it is not dropped.",
                           refs={"order_id": o["id"], "strategy_id": o["strategy_id"]}, author="rules",
                           dedupe_key=f"noliq:{o['id']}")
         return None
@@ -171,8 +171,8 @@ def _process_order(o: dict, now: float, agent: dict, lim: dict, costs_all: dict)
             cap_note = (f"Liquidity cap: order {remaining:g} > {lim['max_participation']:.2%} of ADV "
                         f"(${adv:,.0f}); filled {capped:g}, remainder cancelled.")
             remaining = capped
-    if o["side"] == "sell":
-        remaining = min(remaining, ledger.sleeve_qty(o["strategy_id"] or 0, o["symbol"]))
+    if o["side"] not in C.OPENS:
+        remaining = min(remaining, abs(ledger.sleeve_qty(o["strategy_id"] or 0, o["symbol"])))
     if remaining <= 0:
         oms.close_order(o, "cancelled", cap_note or "Nothing left to fill.")
         return None
@@ -182,10 +182,10 @@ def _process_order(o: dict, now: float, agent: dict, lim: dict, costs_all: dict)
     if not math.isfinite(px) or px <= 0 or not math.isfinite(fee) or fee < 0:
         oms.close_order(o, "cancelled", "Cost model produced an invalid fill price or fee; no fill booked.")
         return None
-    if o["side"] == "buy":
+    if o["side"] in C.OPENS:
         # The initial impact price is retained if resized: this is conservative,
         # and avoids a sizing/impact feedback loop. Include fees in every cap.
-        req = risk.OrderRequest(o["symbol"], "buy", remaining, px + fee / remaining,
+        req = risk.OrderRequest(o["symbol"], o["side"], remaining, px + fee / remaining,
                                 o["strategy_id"], o["origin"])
         snap = risk.snapshot_for(req, exclude_order_id=o["id"])
         # _price_basis already validated this exact quote/last-trade fallback.
@@ -199,7 +199,7 @@ def _process_order(o: dict, now: float, agent: dict, lim: dict, costs_all: dict)
         if decision.resized:
             cap_note = ((cap_note + " ") if cap_note else "") + f"Fill-time risk check: {decision.reason}; remainder cancelled."
             remaining = decision.qty
-            fee = C.fees(venue, "buy", remaining, px, cost_cfg)
+            fee = C.fees(venue, o["side"], remaining, px, cost_cfg)
     ref["slippage_bps"] = round(imp, 3)
     if cap_note:
         ref["notes"] = ((ref.get("notes") or "") + " " + cap_note).strip()

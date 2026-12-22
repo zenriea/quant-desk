@@ -220,21 +220,24 @@ def _state() -> dict:
         px, as_of, basis = store.mark_price(p["symbol"])
         st = db.q1("SELECT * FROM strategies WHERE id=?", (p["strategy_id"],))
         idle = p["strategy_id"] == ledger.OPERATOR_SLEEVE
-        entry_order = db.q1("SELECT id, rationale, created_at FROM orders WHERE strategy_id IS ? AND symbol=? AND side='buy' "
+        entry_order = db.q1("SELECT id, rationale, created_at FROM orders WHERE strategy_id IS ? AND symbol=? AND side IN ('buy','short') "
                             "AND filled_qty>0 ORDER BY id DESC LIMIT 1", (p["strategy_id"] or None, p["symbol"]))
         spec = db.loads(st["spec"], {}) if st else {}
+        sign = -1 if p["qty"] < 0 else 1  # a short gains when the price falls
         exits = ["Sold when strategies are given the money, or when you lower the share in Limits."] if idle else []
         if spec.get("exit"):
             exits.append(f"Rule: {spec['exit']} {spec.get('fixed_params') or ''}".strip())
         if spec.get("stop_loss_pct"):
-            exits.append(f"Stop-loss -{spec['stop_loss_pct']:.0%} on a bar close (from ${p['avg_cost']:,.2f}: "
-                         f"${p['avg_cost'] * (1 - spec['stop_loss_pct']):,.2f})")
+            exits.append(f"Stop-loss {-sign * spec['stop_loss_pct']:+.0%} on a bar close (from ${p['avg_cost']:,.2f}: "
+                         f"${p['avg_cost'] * (1 - sign * spec['stop_loss_pct']):,.2f})")
         if spec.get("take_profit_pct"):
-            exits.append(f"Take-profit +{spec['take_profit_pct']:.0%}")
+            exits.append(f"Take-profit {sign * spec['take_profit_pct']:+.0%}")
         if spec.get("max_hold_bars"):
             exits.append(f"Time stop after {spec['max_hold_bars']} bars")
         if spec.get("rank_by"):
             exits.append(f"Rotated out if it drops out of the top {spec.get('top_k')} by {spec['rank_by']}")
+        if spec.get("direction") == "pair":
+            exits.append("Closes together with the other half of the pair")
         val = p["qty"] * (px or 0)
         pos_rows.append({
             "strategy_id": p["strategy_id"], "strategy": f"{st['name']} v{st['version']}" if st else "Idle cash" if idle else "-", "idle": idle,
@@ -242,7 +245,7 @@ def _state() -> dict:
             "symbol": p["symbol"], "venue": p["venue"], "qty": p["qty"], "avg_cost": p["avg_cost"], "mark": px,
             "mark_as_of": as_of, "mark_basis": basis, "value": val,
             "unrealized": p["qty"] * ((px or p["avg_cost"]) - p["avg_cost"]),
-            "unrealized_pct": ((px or p["avg_cost"]) / p["avg_cost"] - 1) if p["avg_cost"] else 0,
+            "unrealized_pct": sign * ((px or p["avg_cost"]) / p["avg_cost"] - 1) if p["avg_cost"] else 0,
             "weight": val / eb["equity"] if eb["equity"] else 0, "opened_at": p["opened_at"],
             "entry_rationale": entry_order["rationale"] if entry_order else None,
             "entry_order_id": entry_order["id"] if entry_order else None,
@@ -274,7 +277,7 @@ def _state() -> dict:
                                              "emergency_stop_at": _float_meta("emergency_stop_at"),
                                              "emergency_cancelled": _float_meta("emergency_cancelled"),
                                              "basis_holds": sorted(corporate.basis_holds())},
-        "account": {"equity": eb["equity"], "cash": eb["cash"], "gross": eb["gross"], "crypto_gross": eb["crypto_gross"],
+        "account": {"equity": eb["equity"], "cash": eb["cash"], "gross": eb["gross"], "crypto_gross": eb["crypto_gross"], "short": eb["short"],
                     "initial": init, "pnl": eb["equity"] - init, "return": eb["equity"] / init - 1,
                     "idle": idle_cash.status(), "fees_paid": fees, "peak": peak, "drawdown": (eb["equity"] - peak) / peak if peak else 0,
                     "exposure": eb["gross"] / eb["equity"] if eb["equity"] else 0,
@@ -282,7 +285,7 @@ def _state() -> dict:
                     "benchmark_equity": bench,
                     "benchmark_return": (bench / init - 1) if bench else None,
                     "tracking_since": first["ts"] if first else None, "unpriced": eb["unpriced"], "degraded": eb["degraded"]},
-        "positions": sorted(pos_rows, key=lambda r: -r["value"]),
+        "positions": sorted(pos_rows, key=lambda r: -abs(r["value"])),
         "agent": agent_status,
         "sessions": venues.describe_session(now),
         "data": {"problems": bad, "count": len(data_status)},

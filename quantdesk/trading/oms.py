@@ -15,7 +15,7 @@ from .. import clock, db, settings, venues
 from ..agent import journal
 from ..marketdata import store
 from ..venues import venue_of
-from . import risk, timing
+from . import costs, risk, timing
 
 OPEN = ("submitted", "partially_filled")
 
@@ -70,7 +70,7 @@ def _create_order(*, symbol, side, qty, reason, rationale, idem_key, strategy_id
     open_now = venues.is_open(venue, now)
     dec = risk.check(risk.OrderRequest(symbol, side, qty, px or 0.0, strategy_id, origin), bars_ok=bars_ok,
                      at_submission_time=not open_now)
-    if side == "buy" and strategy_id is not None:
+    if side in costs.OPENS and strategy_id is not None:
         strat = db.q1("SELECT status FROM strategies WHERE id=?", (strategy_id,))
         if not strat or strat["status"] != "active" or db.get_meta(f"flatten_pending:{strategy_id}"):
             dec = risk.Decision(False, 0.0, dec.checks, "strategy is not active or is being flattened")
@@ -107,13 +107,13 @@ def _strategy_name(sid):
 
 
 def _reset_state_if_entry(strategy_id, symbol, side):
-    """A buy that never filled must not leave the state machine thinking it is long."""
-    if strategy_id is None or side != "buy":
+    """An entry that never filled must not leave the state machine thinking it holds something."""
+    if strategy_id is None or side not in costs.OPENS:
         return
     from . import ledger
     db.ex("UPDATE strategy_state SET pending_side=NULL WHERE strategy_id=? AND symbol=? AND pending_side='buy'",
           (strategy_id, symbol))
-    if ledger.sleeve_qty(strategy_id, symbol) <= 0:
+    if not ledger.sleeve_qty(strategy_id, symbol):
         db.ex("UPDATE strategy_state SET in_position=0, entry_price=NULL, entry_bar=NULL, bars_held=0 "
               "WHERE strategy_id=? AND symbol=?", (strategy_id, symbol))
 
@@ -121,13 +121,23 @@ def _reset_state_if_entry(strategy_id, symbol, side):
 def close_order(order: dict, status: str, note: str) -> None:
     db.ex("UPDATE orders SET status=?, closed_at=?, status_note=? WHERE id=? AND status IN ('intent','submitted','partially_filled')",
           (status, clock.now(), note, order["id"]))
-    if order["side"] == "buy":
-        _reset_state_if_entry(order["strategy_id"], order["symbol"], order["side"])
+    _reset_state_if_entry(order["strategy_id"], order["symbol"], order["side"])
     verb = {"expired": "expired", "cancelled": "was cancelled"}.get(status, status)
     filled = f" after filling {_fmt_qty(order['filled_qty'])} of {_fmt_qty(order['qty'])}" if order["filled_qty"] else " unfilled"
     journal.write("order", f"Order {verb}: {order['side']} {order['symbol']}",
                   f"{order['client_order_id']} {verb}{filled}. {note}",
                   refs={"order_id": order["id"]}, author="rules", dedupe_key=f"close:{order['id']}")
+    if order["side"] in costs.OPENS and not order["filled_qty"]:
+        cancel_other_half(order["strategy_id"])
+
+
+def cancel_other_half(strategy_id: int | None) -> None:
+    """One half of a pair could not open, so the waiting half must not open alone. A half that has already
+    filled is closed by the rules on the next bar."""
+    if db.q1("SELECT 1 FROM strategies WHERE id=? AND json_extract(spec,'$.direction')='pair'", (strategy_id,)):
+        for o in open_orders():
+            if o["strategy_id"] == strategy_id and o["side"] in costs.OPENS and not o["filled_qty"]:
+                close_order(o, "cancelled", "The other half of the pair did not open.")
 
 
 def open_orders() -> list[dict]:

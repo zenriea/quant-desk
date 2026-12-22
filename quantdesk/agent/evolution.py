@@ -38,8 +38,8 @@ def parents(venue: str) -> list[dict]:
 def _core(spec: dict) -> str:
     """Two specs with the same core trade the same way, whatever they are called."""
     return spec_hash({**{k: spec.get(k) or None for k in ("entry", "exit", "rank_by", "top_k", "params", "sizing", "stop_loss_pct",
-                                                          "take_profit_pct", "max_hold_bars")},
-                      "universe": sorted(spec.get("universe") or [])})
+                                                          "take_profit_pct", "max_hold_bars", "direction")},
+                      "universe": (list if spec.get("direction") == "pair" else sorted)(spec.get("universe") or [])})
 
 
 def _changes(kind: str, parent: dict, pool: list[dict]):
@@ -48,17 +48,19 @@ def _changes(kind: str, parent: dict, pool: list[dict]):
     if kind == "combine":
         own = describe_rules(spec, parent["chosen_params"] or {})
         for d in pool:
+            if d["spec"].get("direction") != spec.get("direction"):
+                continue
             rules = describe_rules(d["spec"], d["chosen_params"] or {})
             if rules["exit"] != own["exit"]:
-                yield f"selling by the rule of experiment:{d['id']}", {"exit": rules["exit"]}, [d["id"]]
+                yield f"closing by the rule of experiment:{d['id']}", {"exit": rules["exit"]}, [d["id"]]
             if rules["entry"] != own["entry"]:
-                yield (f"buying only when experiment:{d['id']} would too",
+                yield (f"opening only when experiment:{d['id']} would too",
                        {"entry": f"({spec['entry']}) and ({rules['entry']})"}, [d["id"]])
     elif kind == "event":  # "not (...)" keeps trading where a series is empty
         if "days_to_fed" not in spec["entry"]:
-            yield "no buying in the day before a Fed decision", {"entry": f"({spec['entry']}) and not (days_to_fed < 1)"}, []
+            yield "no new trades in the day before a Fed decision", {"entry": f"({spec['entry']}) and not (days_to_fed < 1)"}, []
         if "days_since_earnings" not in spec["entry"] and any(s in CIK for s in spec["universe"]):
-            yield ("no buying shortly before earnings",
+            yield ("no new trades shortly before earnings",
                    {"entry": f"({spec['entry']}) and not (days_since_earnings > 80)"}, [])
     else:
         for name, values in sorted((spec.get("params") or {}).items()):
@@ -73,7 +75,7 @@ def propose(venue: str) -> dict | None:
     specs = [db.loads(r["spec"], {}) for r in db.q("SELECT spec FROM experiments WHERE venue=?", (venue,))]
     tested = {_core(s) for s in specs}
     turn = sum(1 for s in specs if s.get("evolved_from")) % len(KINDS)
-    pool = parents(venue)
+    pool = [p for p in parents(venue) if settings.get("risk")["max_short_pct"] or not p["spec"].get("direction")]
     for kind in KINDS[turn:] + KINDS[:turn]:
         for p in pool[:POOL]:
             if not research_loop.revisions_left(p["id"]):

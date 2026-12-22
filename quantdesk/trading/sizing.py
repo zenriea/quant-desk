@@ -18,5 +18,5 @@ def policy(venue, account=100_000.):
     if venue == "CRYPTO":
         gross = min(gross, limits["max_crypto_pct"])
     return dict(minimum=limits["min_order_usd"], order=min(limits["max_order_usd"],
-                limits["max_position_pct"] * account), gross=gross * account,
+                limits["max_position_pct"] * account), gross=gross * account, short=limits["max_short_pct"] * account,
                 decimals=qty_decimals(venue, settings.get("execution").get("fractional_shares")))

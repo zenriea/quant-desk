@@ -14,9 +14,9 @@ from ..marketdata import freshness
 from ..research import dsl
 from ..research.backtest import StepView
 from ..research.experiment import build_panel
-from ..research.strategy import PosState, compute_signals, dsl_columns, entry_weight, step
+from ..research.strategy import PosState, compute_signals, dsl_columns, entry_weight, short_symbols, step, with_spread
 from ..venues import VENUES, qty_decimals
-from . import ledger, oms
+from . import costs, ledger, oms
 
 
 def _bar_label(venue: str, ts: int) -> str:
@@ -27,6 +27,7 @@ def _bar_label(venue: str, ts: int) -> str:
 def explain(expr: str, panel: dict, params: dict, t: int, j: int, ppy: float, spec: dict) -> list[str]:
     """Values of each comparison inside an expression at bar t for symbol column j."""
     market_col, rank_ex = dsl_columns(spec, panel)  # same columns as compute_signals
+    panel = with_spread(spec, panel)
     out = []
     try:
         tree = ast.parse(expr, mode="eval")
@@ -58,7 +59,7 @@ def _load_states(sid: int, universe: list[str]) -> dict[str, PosState]:
         out[s] = PosState(bool(r["in_position"]), r["entry_price"], r["entry_bar"], r["bars_held"], r["pending_side"]) if r else PosState()
     for o in oms.open_orders():
         if o["strategy_id"] == sid and o["symbol"] in out:
-            out[o["symbol"]].pending = o["side"]
+            out[o["symbol"]].pending = "buy" if o["side"] in costs.OPENS else "sell"
     return out
 
 
@@ -136,33 +137,37 @@ def evaluate_strategy(strat: dict) -> dict:
         invalidated = {spec["universe"][k] for k in res.cancel}
         invalidated.update(spec["universe"][k] for k, _ in res.exit)
         for order in oms.open_orders():
-            if order["strategy_id"] == sid and order["symbol"] in invalidated and order["side"] == "buy":
+            if order["strategy_id"] == sid and order["symbol"] in invalidated and order["side"] in costs.OPENS:
                 oms.close_order(order, "cancelled", "Entry invalidated before completion.")
         _save_states(sid, states, expected)
         sleeve = ledger.sleeve_equity(sid, strat["allocation"])
         created = []
         exited_syms: set[str] = set()
         label = _bar_label(venue, expected)
+        shorts = short_symbols(spec)
         for k, reason in res.exit:
             s = spec["universe"][k]
             qty = ledger.sleeve_qty(sid, s)
-            if qty <= 0:
+            if not qty:
                 continue
+            side = costs.closing(qty)
             ev = explain(spec.get("exit") or "", panel, params, t, cols[k], v.periods_per_year, spec) \
                 if reason == "exit rule" else []
             pos = db.q1("SELECT avg_cost FROM positions WHERE strategy_id=? AND symbol=?", (sid, s))
-            pnl = (close_row[k] / pos["avg_cost"] - 1) if pos and pos["avg_cost"] else None
+            pnl = (close_row[k] / pos["avg_cost"] - 1) * (1 if qty > 0 else -1) if pos and pos["avg_cost"] else None
             rationale = (f"Exit signal for {s} at the {label} close ({close_row[k]:.6g}): {reason}."
-                         + (f" Position is {pnl:+.1%} vs average cost {pos['avg_cost']:.6g}." if pnl is not None else "")
+                         + (f" Position is {pnl:+.1%} vs average {'cost' if qty > 0 else 'sale price'} {pos['avg_cost']:.6g}." if pnl is not None else "")
                          + ("\nRule values: " + "; ".join(ev) if ev else ""))
-            o = oms.create_order(symbol=s, side="sell", qty=qty, reason=reason, rationale=rationale,
-                                 idem_key=f"{sid}:{s}:{expected}:sell", strategy_id=sid,
+            o = oms.create_order(symbol=s, side=side, qty=abs(qty), reason=reason, rationale=rationale,
+                                 idem_key=f"{sid}:{s}:{expected}:{side}", strategy_id=sid,
                                  signal_snapshot={"bar": expected, "close": float(close_row[k]), "rule_values": ev})
             created.append(o["id"])
             exited_syms.add(s)
         thesis = strat["thesis"]
+        halves = []
         for k in res.enter:
             s = spec["universe"][k]
+            side = "short" if s in shorts else "buy"
             col = cols[k]
             w = entry_weight(spec, sig.vol[t, col])
             notional = w * sleeve["equity"]
@@ -181,23 +186,38 @@ def evaluate_strategy(strat: dict) -> dict:
             if spec.get("exit"):
                 exits.append(f"exit rule `{spec['exit']}` with {params}")
             if spec.get("stop_loss_pct"):
-                exits.append(f"stop-loss at -{spec['stop_loss_pct']:.0%} from fill (on a bar close)")
+                exits.append(f"stop-loss at {'+' if s in shorts else '-'}{spec['stop_loss_pct']:.0%} from fill (on a bar close)")
             if spec.get("take_profit_pct"):
-                exits.append(f"take-profit at +{spec['take_profit_pct']:.0%}")
+                exits.append(f"take-profit at {'-' if s in shorts else '+'}{spec['take_profit_pct']:.0%}")
             if spec.get("max_hold_bars"):
                 exits.append(f"time stop after {spec['max_hold_bars']} bars")
-            rationale = (f"Entry signal for {s} at the {label} close ({px:.6g}). Sizing {w:.1%} of the strategy's "
+            rationale = (f"{'Short entry' if s in shorts else 'Entry'} signal for {s} at the {label} close ({px:.6g}). Sizing {w:.1%} of the strategy's "
                          f"${sleeve['equity']:,.0f} capital (~${notional:,.0f}).\n"
                          + ("Rule values: " + "; ".join(ev) + "\n" if ev else "")
                          + f"Thesis (recorded at approval): {thesis}\nWould exit on: " + "; ".join(exits) + ".")
-            o = oms.create_order(symbol=s, side="buy", qty=qty, reason="entry", rationale=rationale,
-                                 idem_key=f"{sid}:{s}:{expected}:buy", strategy_id=sid,
+            o = oms.create_order(symbol=s, side=side, qty=qty, reason="entry", rationale=rationale,
+                                 idem_key=f"{sid}:{s}:{expected}:{side}", strategy_id=sid,
                                  signal_snapshot={"bar": expected, "close": float(px), "weight": w, "rule_values": ev})
             created.append(o["id"])
+            halves.append((o, qty))
+        if spec.get("direction") == "pair" and res.enter:
+            _match_halves(sid, halves, dec)
         db.ex("UPDATE strategies SET last_signal_bar=? WHERE id=?", (expected, sid))
     reconcile_sleeve(strat, expected, skip_symbols=exited_syms)
     return {"status": "evaluated", "bar": expected, "orders": created,
             "entries": [spec["universe"][k] for k in res.enter], "exits": [spec["universe"][k] for k, _ in res.exit]}
+
+
+def _match_halves(sid: int, halves: list[tuple], decimals: int) -> None:
+    """Both halves of a pair open at the same share of their intended size, or neither opens."""
+    share = min(o["qty"] / asked if o["status"] == "submitted" else 0.0 for o, asked in halves) if len(halves) == 2 else 0.0
+    sizes = [(o, sizing.units(asked * share, 1, decimals)) for o, asked in halves]
+    if not all(qty > 0 for _, qty in sizes):
+        oms.cancel_other_half(sid)
+        return
+    for o, qty in sizes:
+        if qty < o["qty"]:
+            db.ex("UPDATE orders SET qty=?, status_note='sized down to match the other half of the pair' WHERE id=?", (qty, o["id"]))
 
 
 def allocation_room(equity: float | None = None) -> float:
@@ -257,14 +277,14 @@ def reconcile_sleeve(strat: dict, bar: int, skip_symbols: set[str] | tuple[str, 
     """Keep state machine and holdings consistent (e.g. after rejected/expired orders)."""
     sid = strat["id"]
     states = {r["symbol"]: r for r in db.q("SELECT * FROM strategy_state WHERE strategy_id=?", (sid,))}
-    open_syms = {(r["symbol"], r["side"]) for r in db.q(
-        "SELECT symbol, side FROM orders WHERE strategy_id=? AND status IN ('intent','submitted','partially_filled')", (sid,))}
+    closing = {r["symbol"] for r in db.q(
+        "SELECT symbol FROM orders WHERE strategy_id=? AND side IN ('sell','cover') AND status IN ('intent','submitted','partially_filled')", (sid,))}
     for p in ledger.sleeve_positions(sid):
         if p["symbol"] in skip_symbols:
             continue
         st = states.get(p["symbol"])
-        if (st is None or not st["in_position"] or st["pending_side"] == "sell") and (p["symbol"], "sell") not in open_syms:
-            oms.create_order(symbol=p["symbol"], side="sell", qty=p["qty"], reason="reconcile",
+        if (st is None or not st["in_position"] or st["pending_side"] == "sell") and p["symbol"] not in closing:
+            oms.create_order(symbol=p["symbol"], side=costs.closing(p["qty"]), qty=abs(p["qty"]), reason="reconcile",
                              rationale=f"The strategy's rules are flat in {p['symbol']} but {p['qty']:g} is still held "
                                        "(an earlier exit did not complete). Closing it.",
                              idem_key=f"{sid}:{p['symbol']}:{bar}:reconcile", strategy_id=sid)
@@ -285,12 +305,12 @@ def flatten_strategy(strat: dict, reason: str, origin: str = "agent") -> list[in
 def _submit_flatten(sid: int, reason: str, origin: str) -> list[int]:
     out = []
     pending = {r["symbol"] for r in db.q(
-        "SELECT symbol FROM orders WHERE strategy_id IS ? AND side='sell' "
+        "SELECT symbol FROM orders WHERE strategy_id IS ? AND side IN ('sell','cover') "
         "AND status IN ('intent','submitted','partially_filled')", (sid or None,))}
     for p in ledger.sleeve_positions(sid):
         if p["symbol"] in pending:
             continue
-        o = oms.create_order(symbol=p["symbol"], side="sell", qty=p["qty"], reason="flatten",
+        o = oms.create_order(symbol=p["symbol"], side=costs.closing(p["qty"]), qty=abs(p["qty"]), reason="flatten",
                              rationale=reason, idem_key=f"{sid}:{p['symbol']}:flatten:{int(clock.now() // 60)}",
                              strategy_id=sid or None, origin=origin)  # sleeve 0 is idle cash, owned by no strategy
         out.append(o["id"])
@@ -302,7 +322,7 @@ def reconcile_flattening() -> None:
     with db.tx():
         # Recover retirees from older versions that did not persist an exit request.
         for s in db.q("SELECT * FROM strategies s WHERE status='retired' "
-                      "AND EXISTS(SELECT 1 FROM positions p WHERE p.strategy_id=s.id AND p.qty>1e-12) "
+                      "AND EXISTS(SELECT 1 FROM positions p WHERE p.strategy_id=s.id AND ABS(p.qty)>1e-12) "
                       "AND NOT EXISTS(SELECT 1 FROM meta m WHERE m.key='flatten_pending:' || s.id)"):
             flatten_strategy(dict(s), "Close remaining holdings of a retired strategy.")
         for r in db.q("SELECT key, value FROM meta WHERE key LIKE 'flatten_pending:%'"):

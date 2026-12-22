@@ -364,7 +364,7 @@ test("the exposure-matched benchmark holds the desk's share in the market and th
   assert.equal(cash.matched, 0);                          // all cash: the fair benchmark is flat
 });
 
-import { compareExperiments } from "../web/ui-model.mjs";
+import { compareExperiments, directionText } from "../web/ui-model.mjs";
 
 test("holdout label shows lifetime reuse next to the lookback count", () => {
   assert.equal(holdoutLabel(6, 3, 24), "6 overlapping tests · 3-day lookback · 24 overall");
@@ -420,4 +420,13 @@ test("operator can tune probe and validated admission separately", async () => {
   const { LIMIT_FIELDS } = await import("../web/ui-model.mjs");
   for (const g of ["probe", "gates"]) assert.ok(LIMIT_FIELDS.some(f => f.g === g && f.k === "min_test_trades"));
   assert.ok(LIMIT_FIELDS.some(f => f.g === "gates" && f.k === "require_concentration"));
+});
+
+test("shares sold short count against the market exposure the benchmark is matched to", () => {
+  const rows = (cash, gross) => [{ ts: 0, equity: 100, cash, gross, benchmark_equity: 100 }, { ts: 10, equity: 100, cash, gross, benchmark_equity: 110 }];
+  assert.equal(equityComparison(rows(100, 40), null).matched, 0);                          // a pair: 20 bought, 20 sold short
+  assert.ok(Math.abs(equityComparison(rows(130, 30), null).matched + 0.03) < 1e-12);       // only short
+  assert.ok(Math.abs(equityComparison(rows(70, 30), null).matched - 0.03) < 1e-12);        // only bought
+  assert.equal(directionText({ universe: ["AAPL"] }), null);
+  assert.match(directionText({ universe: ["AAPL", "MSFT"], direction: "pair" }), /buys AAPL and sells MSFT short/);
 });

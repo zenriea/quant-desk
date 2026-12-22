@@ -1,17 +1,19 @@
 """Deterministic accounting.
 
 Cash is the sum of an append-only ``cash_ledger``. Positions are kept per strategy sleeve
-(strategy_id, symbol); the account position in a symbol is the sum across sleeves.
+(strategy_id, symbol); the account position in a symbol is the sum across sleeves. A holding
+sold short has a negative quantity, and its avg_cost is the average price it was sold at.
 ``rebuild_from_fills`` recomputes everything from fills to verify integrity.
 """
 from __future__ import annotations
 
 import math
 
-from .. import clock, db
+from .. import clock, db, settings
 from ..config import load_config
 from ..marketdata import store
 from ..venues import venue_of
+from . import costs as C
 
 OPERATOR_SLEEVE = 0  # positions not owned by a strategy: idle cash in QQQ
 EPS = 1e-9
@@ -44,9 +46,11 @@ def sleeve_positions(strategy_id: int | None = None) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-def account_positions() -> dict[str, float]:
-    rows = db.q("SELECT symbol, SUM(qty) AS q FROM positions GROUP BY symbol HAVING ABS(SUM(qty)) > 1e-12")
-    return {r["symbol"]: float(r["q"]) for r in rows}
+def account_positions() -> dict[str, tuple]:
+    """Net shares, shares counted without their sign, and shares sold short, per symbol."""
+    rows = db.q("SELECT symbol, SUM(qty) AS q, SUM(ABS(qty)) AS g, -SUM(MIN(qty, 0)) AS s FROM positions "
+                "GROUP BY symbol HAVING SUM(ABS(qty)) > 1e-12")
+    return {r["symbol"]: (float(r["q"]), float(r["g"]), float(r["s"])) for r in rows}
 
 
 def sleeve_qty(strategy_id: int, symbol: str) -> float:
@@ -64,16 +68,19 @@ def equity_breakdown() -> dict:
     m = marks(pos.keys())
     values = {}
     stale = []
-    for s, q in pos.items():
+    for s, (q, g, short) in pos.items():
         px, as_of, basis = m[s]
         if px is None:
             stale.append(s)
             px = 0.0
-        values[s] = {"qty": q, "mark": px, "value": q * px, "as_of": as_of, "basis": basis}
-    gross = sum(v["value"] for v in values.values())
-    crypto = sum(v["value"] for s, v in values.items() if venue_of(s) == "CRYPTO")
-    return {"cash": c, "positions": values, "gross": gross, "crypto_gross": crypto,
-            "equity": c + gross, "unpriced": stale,
+        values[s] = {"qty": q, "mark": px, "value": q * px, "gross": g * px, "short": short * px, "as_of": as_of, "basis": basis}
+    gross = sum(v["gross"] for v in values.values())  # one strategy's short never hides another's long
+    crypto = sum(v["gross"] for s, v in values.items() if venue_of(s) == "CRYPTO")
+    short = sum(v["short"] for v in values.values())
+    # Cash that may buy or back something new: what short sales brought in is not the desk's to spend,
+    # and an equal amount stays aside to buy the shares back. So shorts add no leverage.
+    return {"cash": c, "free_cash": c - 2 * short, "positions": values, "gross": gross, "crypto_gross": crypto, "short": short,
+            "equity": c + sum(v["value"] for v in values.values()), "unpriced": stale,
             "degraded": [s for s, v in values.items() if v["basis"].startswith("degraded")]}
 
 
@@ -89,8 +96,8 @@ def sleeve_equity(strategy_id: int, allocation: float) -> dict:
             continue
         px, _, _ = store.mark_price(r["symbol"])
         px = px if px is not None else r["avg_cost"]
-        value += r["qty"] * px
-        cost += r["qty"] * r["avg_cost"]
+        value += abs(r["qty"]) * px
+        cost += abs(r["qty"]) * r["avg_cost"]
         unreal += r["qty"] * (px - r["avg_cost"])
     fees = sum(r["fees_paid"] for r in rows)
     return {"allocation": allocation, "realized": realized, "unrealized": unreal,
@@ -137,9 +144,10 @@ def apply_fill(order: dict, qty: float, price: float, fee: float, ref: dict) -> 
             raise ValueError("cannot fill an order that is not open")
         order = dict(current)
         side = order["side"]
-        if side not in ("buy", "sell") or qty > order["qty"] - order["filled_qty"] + EPS:
+        if side not in ("buy", "sell", "short", "cover") or qty > order["qty"] - order["filled_qty"] + EPS:
             raise ValueError("fill exceeds the remaining order quantity or has an invalid side")
-        if side == "buy" and qty * price + fee > cash() + 1e-6:
+        opening = side in C.OPENS
+        if opening and qty * price + fee > equity_breakdown()["free_cash"] + 1e-6:
             raise ValueError("fill exceeds available cash (no leverage)")
         fid = db.ex(
             "INSERT INTO fills(order_id, ts, symbol, side, qty, price, fee, ref_bid, ref_ask, ref_ts, price_basis, "
@@ -149,7 +157,7 @@ def apply_fill(order: dict, qty: float, price: float, fee: float, ref: dict) -> 
         sid = order["strategy_id"] if order["strategy_id"] is not None else OPERATOR_SLEEVE
         notional = qty * price
         db.ex("INSERT INTO cash_ledger(ts, delta, kind, fill_id, strategy_id, note) VALUES(?,?,?,?,?,?)",
-              (ts, -notional if side == "buy" else notional, side, fid, sid, f"{side} {qty:g} {order['symbol']} @ {price:.6g}"))
+              (ts, -notional if side in C.BUYS else notional, side, fid, sid, f"{side} {qty:g} {order['symbol']} @ {price:.6g}"))
         if fee:
             db.ex("INSERT INTO cash_ledger(ts, delta, kind, fill_id, strategy_id, note) VALUES(?,?,?,?,?,?)",
                   (ts, -fee, "fee", fid, sid, f"fees on fill {fid}"))
@@ -159,23 +167,28 @@ def apply_fill(order: dict, qty: float, price: float, fee: float, ref: dict) -> 
                   "VALUES(?,?,?,0,0,0,0,?,?)", (sid, order["symbol"], order["venue"], ts, ts))
             pos = db.q1("SELECT * FROM positions WHERE strategy_id=? AND symbol=?", (sid, order["symbol"]))
         q0, c0, rp, fp = pos["qty"], pos["avg_cost"], pos["realized_pnl"], pos["fees_paid"]
-        if side == "buy":
-            q1 = q0 + qty
-            c1 = (q0 * c0 + notional) / q1
+        sign = -1 if side in ("short", "cover") else 1
+        held = sign * q0  # shares held in this order's direction
+        if opening:
+            if held < -EPS:
+                raise ValueError(f"cannot {side} {order['symbol']}: this sleeve holds it in the other direction")
+            left = held + qty
+            c1 = (held * c0 + notional) / left
             rp1 = rp - fee
-            opened = pos["opened_at"] if q0 > EPS else ts
+            opened = pos["opened_at"] if held > EPS else ts
         else:
-            if qty > q0 + EPS:
-                raise ValueError(f"sell {qty} exceeds sleeve position {q0} (no shorting)")
-            q1 = q0 - qty
-            c1 = c0 if q1 > EPS else 0.0
-            rp1 = rp + qty * (price - c0) - fee
-            opened = pos["opened_at"] if q1 > EPS else None
+            if qty > held + EPS:
+                raise ValueError(f"{side} {qty} exceeds sleeve position {q0}")
+            left = held - qty
+            c1 = c0 if left > EPS else 0.0
+            rp1 = rp + sign * qty * (price - c0) - fee
+            opened = pos["opened_at"] if left > EPS else None
+        q1 = sign * left
         if abs(q1) < 1e-10:
             q1 = 0.0
         db.ex("UPDATE positions SET qty=?, avg_cost=?, realized_pnl=?, fees_paid=?, opened_at=?, updated_at=? "
               "WHERE strategy_id=? AND symbol=?", (q1, c1, rp1, fp + fee, opened, ts, sid, order["symbol"]))
-        if side == "sell" and q0 > EPS and q1 <= EPS and order["strategy_id"] is not None:
+        if not opening and held > EPS and left <= EPS and order["strategy_id"] is not None:
             db.ex("INSERT INTO completed_trades VALUES(?,?,?)", (fid, sid, ts))
         filled = order["filled_qty"] + qty
         avg = ((order["avg_price"] or 0) * order["filled_qty"] + notional) / filled
@@ -185,23 +198,23 @@ def apply_fill(order: dict, qty: float, price: float, fee: float, ref: dict) -> 
         if order["strategy_id"] is not None:
             from ..research.strategy import PosState
             state = PosState()
-            if q1 > EPS:
+            if left > EPS:
                 state.filled(c1, int(opened or ts))
             db.ex("UPDATE strategy_state SET in_position=?, entry_price=?, entry_bar=?, "
                   "bars_held=CASE WHEN ? THEN 0 ELSE bars_held END, pending_side=? WHERE strategy_id=? AND symbol=?",
-                  (int(state.in_position), state.entry_price, state.entry_bar, q0 <= EPS or q1 <= EPS,
-                   side if status == "partially_filled" or (side == "sell" and q1 > EPS) else None,
+                  (int(state.in_position), state.entry_price, state.entry_bar, held <= EPS or left <= EPS,
+                   ("buy" if opening else "sell") if status == "partially_filled" or (not opening and left > EPS) else None,
                    sid, order["symbol"]))
     return fid
 
 
 def _replay(until: float | None = None) -> tuple[float, dict[tuple, float]]:
-    """Cash and sleeve positions from deposits, fills, splits and dividend credits (before ``until``)."""
+    """Cash and sleeve positions from deposits, borrow fees, fills, splits and dividend credits (before ``until``)."""
     args = () if until is None else (until,)
 
     def before(col: str) -> str:
         return "" if until is None else f" AND {col} < ?"
-    c = float(db.q1("SELECT COALESCE(SUM(delta),0) d FROM cash_ledger WHERE kind='deposit'" + before("ts"), args)["d"])
+    c = float(db.q1("SELECT COALESCE(SUM(delta),0) d FROM cash_ledger WHERE kind IN ('deposit', 'borrow')" + before("ts"), args)["d"])
     pos: dict[tuple, float] = {}
     # replay fills in id order; each split right after the last fill that existed when it was applied
     fills = [("fill", f["id"], 0, f) for f in
@@ -217,7 +230,7 @@ def _replay(until: float | None = None) -> tuple[float, dict[tuple, float]]:
             continue
         sid = f["strategy_id"] if f["strategy_id"] is not None else OPERATOR_SLEEVE
         k = (sid, f["symbol"])
-        if f["side"] == "buy":
+        if f["side"] in C.BUYS:
             c -= f["qty"] * f["price"] + f["fee"]
             pos[k] = pos.get(k, 0.0) + f["qty"]
         else:
@@ -235,14 +248,14 @@ def rebuild_from_fills() -> dict:
 
 
 def holdings_at(ts: float, symbol: str) -> dict[int, float]:
-    """Shares of ``symbol`` each sleeve held just before ``ts`` (replayed from fills and splits)."""
+    """Shares of ``symbol`` each sleeve held (or owed, negative) just before ``ts`` (replayed from fills and splits)."""
     _, pos = _replay(until=ts)
-    return {sid: q for (sid, sym), q in pos.items() if sym == symbol and q > 1e-10}
+    return {sid: q for (sid, sym), q in pos.items() if sym == symbol and abs(q) > 1e-10}
 
 
 def credit_dividend(strategy_id: int, symbol: str, amount: float, note: str) -> None:
     """Book a cash dividend to a sleeve: cash in, and counted as that sleeve's realised P&L.
-    A negative amount is a downward revision of an earlier credit.
+    A negative amount is a downward revision of an earlier credit, or a dividend owed on shares sold short.
     Callers hold a transaction and record the matching corporate_actions row in it."""
     if not math.isfinite(amount) or amount == 0:
         raise ValueError("dividend credit must be non-zero and finite")
@@ -255,12 +268,37 @@ def credit_dividend(strategy_id: int, symbol: str, amount: float, note: str) -> 
           (amount, ts, strategy_id, symbol))
 
 
+def charge_borrow() -> float:
+    """Lending fee on shares sold short: once per UTC day, for each night since the last charge or the sale."""
+    now = clock.now()
+    today, total = int(now // 86400), 0.0
+    last = int(db.get_meta("borrow_charged_day") or 0)
+    if last >= today:
+        return 0.0
+    with db.tx():
+        for p in sleeve_positions():
+            nights = today - max(last, int(p["opened_at"] // 86400)) if p["qty"] < 0 else 0
+            px = store.mark_price(p["symbol"])[0] or p["avg_cost"]
+            fee = C.borrow(-p["qty"] * px, nights, settings.get("costs")[p["venue"]])
+            if nights <= 0 or fee <= 0:
+                continue
+            db.ex("INSERT INTO cash_ledger(ts, delta, kind, strategy_id, note) VALUES(?,?,?,?,?)",
+                  (now, -fee, "borrow", p["strategy_id"], f"borrow fee {p['symbol']} for {nights} night(s)"))
+            db.ex("UPDATE positions SET realized_pnl=realized_pnl-?, fees_paid=fees_paid+?, updated_at=? "
+                  "WHERE strategy_id=? AND symbol=?", (fee, fee, now, p["strategy_id"], p["symbol"]))
+            total += fee
+        db.set_meta("borrow_charged_day", str(today))
+    return total
+
+
 def integrity_check() -> dict:
     rebuilt = rebuild_from_fills()
     live_pos = {f"{r['strategy_id']}:{r['symbol']}": r["qty"] for r in sleeve_positions()}
     cash_ok = abs(rebuilt["cash"] - cash()) < 1e-6
     pos_ok = set(rebuilt["positions"]) == set(live_pos) and all(
         abs(rebuilt["positions"][k] - live_pos[k]) < 1e-8 for k in live_pos)
-    neg = [k for k, v in live_pos.items() if v < -1e-10]
+    shorted = {f"{r['strategy_id']}:{r['symbol']}" for r in
+               db.q("SELECT DISTINCT strategy_id, symbol FROM orders WHERE side='short' AND filled_qty>0")}
+    neg = [k for k, v in live_pos.items() if v < -1e-10 and k not in shorted]
     return {"ok": cash_ok and pos_ok and not neg and cash() > -1e-6, "cash_ok": cash_ok,
             "positions_ok": pos_ok, "negative_positions": neg, "cash": cash(), "rebuilt_cash": rebuilt["cash"]}

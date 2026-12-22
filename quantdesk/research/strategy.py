@@ -13,9 +13,11 @@ Spec (JSON):
   "sizing": {"method": "fixed"|"inverse_vol", "weight": 0.2, "max_weight": 0.25,
              "target_vol": 0.2, "vol_lookback": 20},
   "stop_loss_pct": float|null, "take_profit_pct": float|null, "max_hold_bars": int|null,
-  "params": {name: [values...]}                # grid searched on TRAIN data only
+  "params": {name: [values...]},               # grid searched on TRAIN data only
+  "direction": "short" | "pair"                # left out when the strategy buys
 }
-Weights are fractions of the strategy's own capital (its sleeve), long-only.
+Weights are fractions of the strategy's own capital (its sleeve). A "short" strategy sells short what it picks.
+A "pair" buys its first symbol and sells the second short; both halves open and close together.
 """
 from __future__ import annotations
 
@@ -39,6 +41,12 @@ DSL_VERSION = 2
 
 class SpecError(ValueError):
     pass
+
+
+def short_symbols(spec: dict) -> set[str]:
+    """The symbols this strategy sells short instead of buying."""
+    direction = spec.get("direction")
+    return set(spec["universe"]) if direction == "short" else {spec["universe"][1]} if direction == "pair" else set()
 
 
 def spec_hash(spec: dict) -> str:
@@ -66,7 +74,7 @@ def validate_spec(spec: dict, allowed_symbols: dict[str, list[str]], max_combos:
     if not isinstance(params, dict):
         raise SpecError("params must be an object of name -> list of values")
     for k, vals in params.items():
-        if not k.isidentifier() or k in dsl.SERIES or k in dsl.EVENTS or k in dsl.FUNCS:
+        if not k.isidentifier() or k in dsl.NAMES or k in dsl.FUNCS:
             raise SpecError(f"bad parameter name {k!r}")
         if not isinstance(vals, list) or not vals or len(vals) > 6:
             raise SpecError(f"parameter {k} needs 1..6 candidate values")
@@ -118,7 +126,29 @@ def validate_spec(spec: dict, allowed_symbols: dict[str, list[str]], max_combos:
     mh = spec.get("max_hold_bars")
     if mh is not None and (isinstance(mh, bool) or not isinstance(mh, int) or mh < 1):
         raise SpecError("max_hold_bars must be a positive integer or null")
+    _check_direction(spec)
     return spec
+
+
+def _check_direction(spec: dict) -> None:
+    direction = spec.get("direction") or "long"
+    if direction not in ("long", "short", "pair"):
+        raise SpecError("direction must be long, short or pair")
+    if direction != "pair" and spec.get("kind", "dsl") == "dsl" and any(
+            isinstance(n, ast.Name) and n.id == dsl.PAIR for k in ("entry", "exit", "rank_by") if spec.get(k)
+            for n in ast.walk(dsl.parse(spec[k]))):
+        raise SpecError("spread exists only in strategies with direction 'pair'")
+    if direction == "long":
+        return
+    if spec["venue"] != "NASDAQ" or spec.get("kind", "dsl") != "dsl":
+        raise SpecError("only stocks and kind 'dsl' can be sold short")
+    if not spec.get("stop_loss_pct"):
+        raise SpecError("a strategy that sells short needs stop_loss_pct, because its loss has no natural limit")
+    if direction == "pair":
+        if len(spec["universe"]) != 2 or spec.get("rank_by") or spec.get("top_k"):
+            raise SpecError("a pair needs exactly two symbols (the one to buy, then the one to sell short) and no rank_by or top_k")
+        if entry_weight(spec, 1e-9) > 0.5:  # tiny vol -> its largest weight
+            raise SpecError("each half of a pair can use at most 0.5 of the strategy's capital: lower weight and max_weight")
 
 
 def _check_expr(expr: str, grid: list[dict]) -> None:
@@ -156,6 +186,7 @@ def describe_rules(spec: dict, params: dict) -> dict:
         "take_profit_pct": spec.get("take_profit_pct"),
         "max_hold_bars": spec.get("max_hold_bars"),
         "sizing": spec.get("sizing"),
+        **({"direction": spec["direction"]} if spec.get("direction") else {}),
     }
 
 
@@ -184,7 +215,16 @@ def dsl_columns(spec: dict, panel: dict) -> tuple[int | None, int | None]:
     return market_col, rank_ex
 
 
+def with_spread(spec: dict, panel: dict) -> dict:
+    """The panel plus the pair's ``spread``; the same panel for every other strategy."""
+    if spec.get("direction") != "pair":
+        return panel
+    a, b = (panel["close"][:, panel["symbols"].index(s)] for s in spec["universe"])
+    return {**panel, dsl.PAIR: np.broadcast_to(np.log(a / b)[:, None], panel["close"].shape)}
+
+
 def compute_signals(spec: dict, params: dict, panel: dict, sandbox_runner=None) -> Signals:
+    panel = with_spread(spec, panel)
     venue = VENUES[spec["venue"]]
     market_col, rank_ex = dsl_columns(spec, panel)
     if spec.get("kind", "dsl") == "dsl":
@@ -218,6 +258,9 @@ def compute_signals(spec: dict, params: dict, panel: dict, sandbox_runner=None) 
         exit_ = exit_ & available(spec["exit"])
         if score is not None:
             score = np.where(available(spec["rank_by"]), score, np.nan)
+        if spec.get("direction") == "pair":  # one trade: both halves must agree to open, either can close
+            entry[:, traded] = entry[:, traded].all(axis=1, keepdims=True)
+            exit_[:, traded] = exit_[:, traded].any(axis=1, keepdims=True)
     lb = int((spec.get("sizing") or {}).get("vol_lookback", 20))
     with np.errstate(divide="ignore", invalid="ignore"):
         lr = np.log(panel["close"] / dsl.lag(panel["close"], 1))
@@ -231,7 +274,7 @@ class PosState:
     entry_price: float | None = None
     entry_bar: int | None = None
     bars_held: int = 0
-    pending: str | None = None
+    pending: str | None = None  # "buy" while opening, "sell" while closing, also for a short holding
 
     def filled(self, price: float, bar: int):
         self.pending = None
@@ -250,7 +293,7 @@ class PosState:
 @dataclass
 class StepResult:
     cancel: list[int] = field(default_factory=list)
-    enter: list[int] = field(default_factory=list)   # column indices to buy
+    enter: list[int] = field(default_factory=list)   # column indices to open
     exit: list[tuple[int, str]] = field(default_factory=list)  # (col, reason)
 
 
@@ -266,6 +309,7 @@ def step(spec: dict, states: list[PosState], t: int, sig: Signals, close_row: np
     tp = spec.get("take_profit_pct")
     mh = spec.get("max_hold_bars")
     n = len(states)
+    shorts = short_symbols(spec)
     # 1) exits for held positions
     for j in range(n):
         st = states[j]
@@ -283,22 +327,27 @@ def step(spec: dict, states: list[PosState], t: int, sig: Signals, close_row: np
             continue  # delayed close from before the fill
         st.bars_held += 1
         px = close_row[j]
+        short = bool(shorts) and spec["universe"][j] in shorts
         reason = None
         if bool(sig.exit[t, j]):
             reason = "exit rule"
-        elif sl and st.entry_price and px <= st.entry_price * (1 - sl):
+        elif sl and st.entry_price and (px >= st.entry_price * (1 + sl) if short else px <= st.entry_price * (1 - sl)):
             reason = f"stop-loss {sl:.0%}"
-        elif tp and st.entry_price and px >= st.entry_price * (1 + tp):
+        elif tp and st.entry_price and (px <= st.entry_price * (1 - tp) if short else px >= st.entry_price * (1 + tp)):
             reason = f"take-profit {tp:.0%}"
         elif mh and st.bars_held >= mh:
             reason = f"max holding period {mh} bars"
         if reason:
             res.exit.append((j, reason))
+    if spec.get("direction") == "pair":
+        _close_together(states, res)
     exiting = {j for j, _ in res.exit}
     # 2) entries (and optional top-k rotation)
     candidates = [j for j in range(n) if not states[j].in_position and not states[j].pending
                   and j not in res.cancel and bool(sig.entry[t, j])
                   and np.isfinite(close_row[j])]
+    if spec.get("direction") == "pair" and len(candidates) < 2:
+        candidates = []
     if spec.get("rank_by") and spec.get("top_k"):
         if not np.isfinite(close_row).all() or not np.isfinite(sig.score[t]).all():
             for j, _ in res.exit:
@@ -327,6 +376,21 @@ def step(spec: dict, states: list[PosState], t: int, sig: Signals, close_row: np
         states[j].pending = "buy"
         res.enter.append(j)
     return res
+
+
+def _close_together(states: list[PosState], res: StepResult) -> None:
+    """A pair never keeps one half: when a half closes, or is held while the other never opened, close both."""
+    alone = states[0].in_position != states[1].in_position and not any(st.pending for st in states)
+    if not (res.exit or res.cancel or alone):
+        return
+    why = res.exit[0][1] if res.exit else "the other half of the pair is not held"
+    leaving = {j for j, _ in res.exit}
+    for j, st in enumerate(states):
+        if st.pending == "buy":
+            res.cancel.append(j)
+            st.pending = None
+        if st.in_position and st.pending != "sell" and j not in leaving:
+            res.exit.append((j, why))
 
 
 def entry_weight(spec: dict, vol_now: float) -> float:

@@ -51,7 +51,7 @@ def test_every_variant_is_valid_new_and_limited_per_family(env):
         db.ex("INSERT INTO experiments(hypothesis_id, created_at, venue, kind, spec, spec_hash, status, bar_seconds) "
               "VALUES(?,1,'NASDAQ','dsl',?,'h','failed',900)", (hid, db.dumps(spec)))
     assert len(kinds) == 4                                        # two revisions for each of the two families
-    assert f"selling by the rule of experiment:{b}" in kinds[0]   # n is still used by the entry
+    assert f"closing by the rule of experiment:{b}" in kinds[0]   # n is still used by the entry
     assert "Fed" in kinds[1] and "times" in kinds[2] and str(a) in kinds[3]
 
 

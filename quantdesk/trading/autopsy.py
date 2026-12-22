@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 from .. import db
+from . import costs
 
 
 def autopsies(limit: int = 200, strategy_id: int | None = None, since: float = 0) -> list[dict]:
-    """Newest first. A trade runs from the first buy to the sell that emptied the holding."""
+    """Newest first. A trade runs from the order that opened the holding to the one that closed it."""
     return [_autopsy(c) for c in db.q(
-        "SELECT c.fill_id, c.strategy_id, c.ts, f.symbol, s.name, s.version, s.probe, s.expectations "
+        "SELECT c.fill_id, c.strategy_id, c.ts, f.symbol, s.name, s.version, s.probe, s.expectations, "
+        "json_extract(s.spec,'$.direction') direction "
         "FROM completed_trades c JOIN fills f ON f.id=c.fill_id JOIN strategies s ON s.id=c.strategy_id "
         "WHERE c.ts>? AND (? IS NULL OR c.strategy_id=?) ORDER BY c.fill_id DESC LIMIT ?",
         (since, strategy_id, strategy_id, limit))]
@@ -37,24 +39,30 @@ def _autopsy(c) -> dict:
     fills = db.q("SELECT f.*, o.rationale, o.signal_snapshot FROM fills f JOIN orders o ON o.id=f.order_id "
                  "WHERE o.strategy_id=? AND f.symbol=? AND f.id>? AND f.id<=? ORDER BY f.id",
                  (sid, symbol, previous, c["fill_id"]))
-    buys = [f for f in fills if f["side"] == "buy"]
-    sells = [f for f in fills if f["side"] == "sell"]
-    opened = buys[0]["ts"]
-    paid = sum(f["qty"] * f["price"] + f["fee"] for f in buys)
+    opens = [f for f in fills if f["side"] in costs.OPENS]
+    closes = [f for f in fills if f["side"] not in costs.OPENS]
+    opened = opens[0]["ts"]
+    short = opens[0]["side"] == "short"
+
+    def cash(rows):
+        return sum((-1 if f["side"] in costs.BUYS else 1) * f["qty"] * f["price"] - f["fee"] for f in rows)
+    paid = abs(cash(opens))  # for a short: what selling the shares brought in
     dividends = _dividends(sid, symbol, opened, c["ts"])
-    pnl = sum(f["qty"] * f["price"] - f["fee"] for f in sells) + dividends - paid
-    fees = sum(f["fee"] for f in fills)
+    borrow = -db.q1("SELECT COALESCE(SUM(delta),0) d FROM cash_ledger WHERE kind='borrow' AND strategy_id=? AND ts>? AND ts<=? "
+                    "AND note LIKE 'borrow fee ' || ? || ' %'", (sid, opened, c["ts"], symbol))["d"] if short else 0.0
+    pnl = cash(opens) + cash(closes) + dividends - borrow
+    fees = sum(f["fee"] for f in fills) + borrow
     # Half the quoted spread plus the modelled impact is what each fill gave up against the mid price.
     slippage = sum(f["qty"] * f["price"] * ((f["spread_bps"] or 0) / 2 + (f["slippage_bps"] or 0)) / 1e4 for f in fills)
     test = (db.loads(c["expectations"], {}) or {}).get("test") or {}
     out = {"fill_id": c["fill_id"], "strategy_id": sid, "strategy": f"{c['name']} v{c['version']}", "probe": bool(c["probe"]),
-           "symbol": symbol, "opened_at": opened, "closed_at": c["ts"], "entry": _why(buys[0]), "exit": _why(sells[-1]),
+           "symbol": symbol, "opened_at": opened, "closed_at": c["ts"], "entry": _why(opens[0]), "exit": _why(closes[-1]), "short": short,
            "paid": paid, "pnl": pnl, "return": pnl / paid, "fees": fees, "slippage": slippage, "dividends": dividends}
-    out["verdict"] = _verdict(out, test)
+    out["verdict"] = _verdict(out, None if c["direction"] == "pair" else test)
     return out
 
 
-def _verdict(t: dict, test: dict) -> str:
+def _verdict(t: dict, test: dict | None) -> str:
     costs = t["fees"] + t["slippage"]
     if t["pnl"] > 0:
         text = "It made money after costs."
@@ -62,6 +70,8 @@ def _verdict(t: dict, test: dict) -> str:
         text = "The price moved the right way, but costs were larger than the gain."
     else:
         text = "The price moved against it."
+    if test is None:
+        return text + " This is one half of a pair, and only both halves together compare with the sealed test."
     average = test.get("avg_trade_return")
     if average is None:
         return text + " The test recorded no average trade to compare with."

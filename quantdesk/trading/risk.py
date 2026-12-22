@@ -1,8 +1,8 @@
 """Independent pre-trade risk engine. Deterministic; no LLM involvement.
 
 ``evaluate`` is a pure function of (order request, account snapshot, limits). It may
-approve, shrink (resize a buy to fit limits) or reject. Risk-reducing orders (sells) are
-allowed even when loss limits are hit; only the emergency stop blocks them (except the
+approve, shrink (resize an opening order to fit limits) or reject. Risk-reducing orders (sells, and
+buying back a short) are allowed even when loss limits are hit; only the emergency stop blocks them (except the
 operator's own flatten orders).
 """
 from __future__ import annotations
@@ -11,7 +11,7 @@ import math
 from dataclasses import dataclass, field
 
 from .. import clock, db, settings, venues
-from . import sizing
+from . import costs, sizing
 from ..marketdata import store
 from ..venues import qty_decimals, venue_of
 from . import ledger
@@ -20,7 +20,7 @@ from . import ledger
 @dataclass
 class OrderRequest:
     symbol: str
-    side: str            # buy | sell
+    side: str            # buy | sell | short | cover
     qty: float
     price_hint: float    # current reference price for notional checks
     strategy_id: int | None
@@ -31,7 +31,7 @@ class OrderRequest:
 class Snapshot:
     now: float
     equity: float
-    cash: float
+    cash: float          # free cash: shorts have already reserved their share
     gross: float
     crypto_gross: float
     symbol_value: dict
@@ -53,6 +53,8 @@ class Snapshot:
     open_crypto_buy_notional: float = 0.0
     unpriced_pending: bool = False
     unpriced_positions: bool = False
+    short: float = 0.0
+    open_short_notional: float = 0.0
 
 
 @dataclass
@@ -81,9 +83,10 @@ def evaluate(req: OrderRequest, s: Snapshot, lim: dict, *, check_order_rate: boo
     def reject(reason):
         return Decision(False, 0.0, checks, reason)
 
-    if req.side not in ("buy", "sell"):
+    if req.side not in ("buy", "sell", "short", "cover"):
         return reject("invalid order side")
-    reducing = req.side == "sell"
+    reducing = req.side not in costs.OPENS
+    held = -s.sleeve_qty if req.side in ("short", "cover") else s.sleeve_qty  # in this order's direction
     if req.qty <= 0 or not math.isfinite(req.qty):
         note("qty_positive", False, f"qty={req.qty}")
         return reject("quantity must be positive")
@@ -122,16 +125,22 @@ def evaluate(req: OrderRequest, s: Snapshot, lim: dict, *, check_order_rate: boo
         return reject("no reference price")
     qty = req.qty
     if reducing:
-        if not note("no_short", qty <= s.sleeve_qty + 1e-9, f"sell {qty:g} vs sleeve {s.sleeve_qty:g}"):
-            qty = s.sleeve_qty
+        if not note("within_holding", qty <= held + 1e-9, f"{req.side} {qty:g} vs sleeve {s.sleeve_qty:g}"):
+            qty = held
             if qty <= 0:
-                return reject("nothing to sell (shorting not allowed)")
-        if not note("min_notional", qty * px >= min(lim["min_order_usd"], s.sleeve_qty * px) - 1e-9,
+                return reject(f"nothing to {req.side}")
+        if not note("min_notional", qty * px >= min(lim["min_order_usd"], held * px) - 1e-9,
                     f"${qty * px:,.2f}"):
             return reject("below minimum order size")
         return Decision(True, qty, checks, "risk-reducing order approved", qty != req.qty)
 
-    # ---- buys: compute the largest notional every limit allows
+    if held < -1e-9:
+        note("one_direction", False, f"{req.side} vs sleeve {s.sleeve_qty:g}")
+        return reject("this strategy already holds the symbol in the other direction")
+    if req.side == "short" and venue != "NASDAQ":
+        note("shortable", False, venue)
+        return reject("only stocks can be sold short")
+    # ---- opening orders: compute the largest notional every limit allows
     eq = s.equity
     # Idle cash in QQQ belongs to no strategy: the operator's share caps it instead of the position limit.
     position_limit = "max_position_pct" if req.strategy_id is not None else "idle_cash_qqq_pct"
@@ -142,6 +151,8 @@ def evaluate(req: OrderRequest, s: Snapshot, lim: dict, *, check_order_rate: boo
                          - s.open_buy_by_symbol.get(req.symbol, 0.0)),
         "max_gross_pct": lim["max_gross_pct"] * eq - s.gross - s.open_buy_notional,
     }
+    if req.side == "short":
+        caps["max_short_pct"] = lim["max_short_pct"] * eq - s.short - s.open_short_notional
     if venue == "CRYPTO":
         caps["max_crypto_pct"] = lim["max_crypto_pct"] * eq - s.crypto_gross - s.open_crypto_buy_notional
     if s.strategy_allocation is not None:
@@ -188,7 +199,7 @@ def peak_and_day_start(now: float, equity: float) -> tuple[float, float]:
 
 
 def snapshot_for(req: OrderRequest, bars_ok: bool = True, *, exclude_order_id: int | None = None) -> Snapshot:
-    """Reserve all pending buys; exclude only the order currently being filled."""
+    """Reserve all pending opening orders; exclude only the order currently being filled."""
     now = clock.now()
     eb = ledger.equity_breakdown()
     agent = settings.get("agent")
@@ -202,13 +213,14 @@ def snapshot_for(req: OrderRequest, bars_ok: bool = True, *, exclude_order_id: i
         alloc = float(st["allocation"]) if st else 0.0
         for p in ledger.sleeve_positions(req.strategy_id):
             m, _, _ = store.mark_price(p["symbol"])
-            invested += p["qty"] * (m or p["avg_cost"])
+            invested += abs(p["qty"]) * (m or p["avg_cost"])
     open_buys = 0.0
     open_crypto = 0.0
+    open_shorts = 0.0
     open_by_symbol = {}
     unpriced_pending = False
-    for o in db.q("SELECT id, symbol, strategy_id, signal_snapshot, qty-filled_qty AS rem FROM orders "
-                  "WHERE side='buy' AND status IN ('submitted','partially_filled')"):
+    for o in db.q("SELECT id, symbol, side, strategy_id, signal_snapshot, qty-filled_qty AS rem FROM orders "
+                  "WHERE side IN ('buy','short') AND status IN ('submitted','partially_filled')"):
         if o["id"] == exclude_order_id:
             continue
         m, _, _ = store.mark_price(o["symbol"])
@@ -220,6 +232,8 @@ def snapshot_for(req: OrderRequest, bars_ok: bool = True, *, exclude_order_id: i
             continue
         notional = price * max(0.0, o["rem"])
         open_buys += notional
+        if o["side"] == "short":
+            open_shorts += notional
         if (o["strategy_id"] is None) == (req.strategy_id is None):
             open_by_symbol[o["symbol"]] = open_by_symbol.get(o["symbol"], 0.0) + notional
         if venue_of(o["symbol"]) == "CRYPTO":
@@ -227,7 +241,7 @@ def snapshot_for(req: OrderRequest, bars_ok: bool = True, *, exclude_order_id: i
         if o["strategy_id"] == req.strategy_id:
             invested += notional
     # Strategies and idle cash each have their own cap per symbol, so neither counts the other's shares.
-    symbol_value = {s: v["value"] for s, v in eb["positions"].items()}
+    symbol_value = {s: v["gross"] for s, v in eb["positions"].items()}
     idle = {p["symbol"]: p["qty"] * eb["positions"][p["symbol"]]["mark"]
             for p in ledger.sleeve_positions(ledger.OPERATOR_SLEEVE)}
     symbol_value = idle if req.strategy_id is None else {s: v - idle.get(s, 0.0) for s, v in symbol_value.items()}
@@ -236,7 +250,7 @@ def snapshot_for(req: OrderRequest, bars_ok: bool = True, *, exclude_order_id: i
     n_hour = db.q1("SELECT COUNT(*) n FROM orders WHERE created_at > ? "
                   "AND status NOT IN ('intent','rejected')", (now - 3600,))["n"]
     return Snapshot(
-        now=now, equity=eb["equity"], cash=eb["cash"], gross=eb["gross"], crypto_gross=eb["crypto_gross"],
+        now=now, equity=eb["equity"], cash=eb["free_cash"], gross=eb["gross"], crypto_gross=eb["crypto_gross"],
         symbol_value=symbol_value,
         sleeve_qty=ledger.sleeve_qty(ledger.OPERATOR_SLEEVE if req.strategy_id is None else req.strategy_id, req.symbol),
         strategy_allocation=alloc, strategy_invested=invested, peak_equity=peak, day_start_equity=day0,
@@ -246,7 +260,7 @@ def snapshot_for(req: OrderRequest, bars_ok: bool = True, *, exclude_order_id: i
         emergency_stop=bool(agent.get("emergency_stop")), drawdown_halt=db.get_meta("drawdown_halt") == "1",
         bars_ok=bars_ok, open_buy_notional=open_buys, open_buy_by_symbol=open_by_symbol,
         open_crypto_buy_notional=open_crypto, unpriced_pending=unpriced_pending,
-        unpriced_positions=bool(eb["unpriced"]))
+        unpriced_positions=bool(eb["unpriced"]), short=eb["short"], open_short_notional=open_shorts)
 
 
 def check(req: OrderRequest, bars_ok: bool = True, at_submission_time: bool = False) -> Decision:

@@ -19,12 +19,13 @@ export function equityComparison(rows, lastFillTs = null) {
   const account = last.equity / first.equity - 1, benchmark = last.benchmark_equity / first.benchmark_equity - 1;
   const uninvested = rows.every((r) => !(r.gross > 0)) && !(lastFillTs >= first.ts);
   // The benchmarks at the desk's own exposure: between snapshots, hold the previous snapshot's stock share
-  // of equity in the stock benchmark (QQQ), its crypto share in BTC, and the rest in cash.
+  // of equity in the stock benchmark (QQQ), its crypto share in BTC, and the rest in cash. Shares sold short
+  // count against the share, so a pair is close to no market exposure at all.
   // A benchmark price missing where the account held that asset class leaves the comparison unknown,
   // not flat: `matched` is then null rather than a silently cash-like number.
   let matched = 1, stockW = 0, cryptoW = 0, span = 0, missing = new Set();
   const move = (a, b, key, w) => {
-    if (!(w > 0)) return 0;
+    if (!w) return 0;
     if (a[key] > 0 && b[key] > 0) return b[key] / a[key] - 1;
     missing.add(key); return 0;
   };
@@ -33,7 +34,8 @@ export function equityComparison(rows, lastFillTs = null) {
     if (!(dt > 0)) continue;
     const eq = a.equity > 0 ? a.equity : 0;
     const crypto = eq && a.crypto_gross > 0 ? Math.min(1, a.crypto_gross / eq) : 0;
-    const stock = eq && a.gross > 0 ? Math.min(1 - crypto, Math.max(0, (a.gross - (a.crypto_gross || 0)) / eq)) : 0;
+    const net = Number.isFinite(a.cash) ? a.equity - a.cash : a.gross;
+    const stock = eq && a.gross > 0 ? Math.min(1 - crypto, Math.max(-1, (net - (a.crypto_gross || 0)) / eq)) : 0;
     matched *= 1 + stock * move(a, b, "benchmark_equity", stock) + crypto * move(a, b, "crypto_benchmark_equity", crypto);
     stockW += stock * dt; cryptoW += crypto * dt; span += dt;
   }
@@ -155,7 +157,7 @@ export function holdoutLabel(n, days, lifetime) {
 }
 
 // A revision next to the experiment it revises: what changed in the rules, the dates, the costs and the gates.
-const RULE_FIELDS = [["entry", "Entry"], ["exit", "Exit"], ["rank_by", "Rank by"], ["top_k", "Top K"], ["universe", "Universe"],
+const RULE_FIELDS = [["direction", "Direction"], ["entry", "Entry"], ["exit", "Exit"], ["rank_by", "Rank by"], ["top_k", "Top K"], ["universe", "Universe"],
   ["params", "Parameter grid"], ["sizing", "Sizing"], ["stop_loss_pct", "Stop loss"], ["take_profit_pct", "Take profit"],
   ["max_hold_bars", "Max hold (bars)"], ["code", "Custom code"]];
 const stable = (v) => v == null || v === "" ? null : typeof v === "object" ? JSON.stringify(Array.isArray(v) ? v : Object.fromEntries(Object.entries(v).sort())) : v;
@@ -277,6 +279,13 @@ export function symbolDiff(before, after) {
   return { added: after.filter((s) => !b.has(s)), removed: before.filter((s) => !a.has(s)) };
 }
 
+// How a strategy trades, for the rules views; null for the usual kind, which only buys.
+export function directionText(spec) {
+  const [bought, sold] = spec?.universe || [];
+  return spec?.direction === "short" ? "Sells short: it gains when prices fall"
+    : spec?.direction === "pair" ? `Pair: buys ${bought} and sells ${sold} short, as one trade` : null;
+}
+
 // ---------------------------------------------------------------- operator limits
 // Stored values are fractions; the form shows percentages. `loosens` says which direction relaxes
 // a control: +1 when raising it loosens, -1 when lowering it loosens, 0 when neither is riskier.
@@ -284,6 +293,7 @@ export const LIMIT_FIELDS = [
   { g: "risk", k: "max_position_pct", label: "Max position", unit: "pct", hint: "of equity, per symbol", loosens: 1 },
   { g: "risk", k: "max_gross_pct", label: "Max gross exposure", unit: "pct", hint: "of equity", loosens: 1 },
   { g: "risk", k: "max_crypto_pct", label: "Max crypto exposure", unit: "pct", hint: "of equity", loosens: 1 },
+  { g: "risk", k: "max_short_pct", label: "Max sold short", unit: "pct", hint: "of equity, all short sales together; 0 turns selling short off", loosens: 1 },
   { g: "risk", k: "max_strategy_pct", label: "Max per strategy", unit: "pct", hint: "of equity", loosens: 1 },
   { g: "risk", k: "max_total_allocation_pct", label: "Max total allocated", unit: "pct", hint: "of equity, all strategies", loosens: 1 },
   { g: "risk", k: "idle_cash_qqq_pct", label: "Idle cash in QQQ", unit: "pct", hint: "of cash no strategy has been given; 0 turns it off", loosens: 1 },

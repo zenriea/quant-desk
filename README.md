@@ -33,16 +33,10 @@ and I'm adding features again. The first run's database is gone; its results are
 **Added in December:** Discord alerts with a daily recap, plain-language explanations of closed trades,
 a strategy graveyard, an idea box for testing my own ideas, a short case for and against each strategy
 before it starts, a league of rule-based rivals, idle cash in QQQ (off until I set a share), market
-regime labels, a crash test, earnings reports and Fed days as signals, headlines for the daily review, and
-strategy evolution (off until I set a number per day).
+regime labels, a crash test, earnings reports and Fed days as signals, headlines for the daily review,
+strategy evolution (off until I set a number per day), and selling short and pairs trades (off until I set a limit).
 
-**Planned, in rough order.** None of this is built yet, and the order may change.
-
-| Next: smarter trading | The catch |
-|---|---|
-| Shorting and pairs trades | Changes the accounting, risk checks and fills; the desk is long-only today |
-
-After that, for fun: a time machine that shows what the desk knew at any past moment, a one-minute
+**Planned, for fun.** None of this is built yet: a time machine that shows what the desk knew at any past moment, a one-minute
 voice briefing, and a pixel-art trading floor.
 
 ---
@@ -207,11 +201,16 @@ caps and broad unleveraged ETFs, plus crypto majors; saved operator settings are
   on a mismatch, new risk is halted.
 * **Independent risk engine** (`trading/risk.py`), a pure function: emergency stop, pause,
   drawdown halt, daily loss limit, session open, quote freshness, bar freshness, order rate, cash
-  (no leverage), no shorting, per-symbol, gross, crypto, per-strategy and per-order caps. Buys are
+  (no leverage), shares sold short, per-symbol, gross, crypto, per-strategy and per-order caps. Buys are
   resized to fit or rejected. Queued buys reserve cash and gross, symbol, crypto and strategy
   exposure. Buy exposure and loss limits are checked again at the fee-inclusive fill price,
   excluding only that order's own reservation. A resized fill cancels its remainder.
   Sells stay allowed under loss limits. Kill switches are re-checked at fill time.
+* **Selling short and pairs** are off by default. Set "Max sold short" under Limits to allow them, for
+  stocks only. A short strategy sells what its rules pick and buys it back later; a pair buys one stock and
+  sells another short as one trade. Short sales are fully backed by cash, count toward every other cap,
+  need a stop-loss, pay a lending fee each night and owe dividends. Setting the limit back to 0 stops new
+  ones and lets open ones close by their own rules.
 * **Idle cash in QQQ** (`trading/idle_cash.py`) is off by default. You set the share under Limits. It
   uses only cash no strategy has been given, keeps its own books and its own cap, and counts fully
   toward gross exposure, the daily loss limit and the drawdown halt. A halt stops it buying; it does
@@ -555,7 +554,7 @@ runs.
 These notes come from the original build, when research ran on hourly bars (and daily bars for
 NASDAQ). Research and live decisions now use 15-minute bars; see [US stocks vs. crypto](#us-stocks-vs-crypto).
 
-* **Automated tests: 564 pass** as of December 22, 2026 (103 at the original build), plus 7 Playwright
+* **Automated tests: 635 pass** as of December 22, 2026 (103 at the original build), plus 7 Playwright
   browser tests that skip locally without Playwright and run in their own CI job. They cover:
   * ledger math and integrity checks, including split replay
   * split, dividend and unexplained re-adjustment of price history

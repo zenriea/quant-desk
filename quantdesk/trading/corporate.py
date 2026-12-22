@@ -151,11 +151,13 @@ def apply_dividend(div: CashDividend) -> dict | None:
                                "special": div.special, "holders_as_of": cutoff, "credits": credits})))
     total = sum(credits.values())
     if credits:
-        journal.write("data", f"{div.symbol}: dividend ${total:,.2f} credited",
+        journal.write("data", f"{div.symbol}: dividend ${total:+,.2f}" if total < 0 else f"{div.symbol}: dividend ${total:,.2f} credited",
                       f"{div.symbol} went ex-dividend on {div.ex_date} ({'special, ' if div.special else ''}"
-                      f"${div.rate:g} per share, payable {div.payable_date or 'date not given'}). I credited ${total:,.2f} "
-                      f"to {len(credits)} holding{'' if len(credits) == 1 else 's'} opened before that "
-                      "session's open, matching the dividend-adjusted prices the backtests use.",
+                      f"${div.rate:g} per share, payable {div.payable_date or 'date not given'}). I "
+                      + (f"booked ${total:+,.2f} for" if min(credits.values()) < 0 else f"credited ${total:,.2f} to")
+                      + f" {len(credits)} holding{'' if len(credits) == 1 else 's'} opened before that "
+                      "session's open, matching the dividend-adjusted prices the backtests use."
+                      + (" Shares sold short owe the dividend to their lender." if min(credits.values()) < 0 else ""),
                       refs={"symbol": div.symbol}, author="system", dedupe_key=f"dividend:{div.symbol}:{row}")
     return {"symbol": div.symbol, "ex_date": div.ex_date, "rate": div.rate, "credits": credits, "total": total}
 
