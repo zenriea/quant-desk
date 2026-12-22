@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { deskHealth, displayedActivity, equityComparison, equityInRange, journalMatches, journalPresentation, leagueRows, limitUsage, showAnnualizedReturn } from "../web/ui-model.mjs";
+import { dayMove, deskHealth, displayedActivity, equityComparison, equityInRange, floorCast, journalMatches, journalPresentation, leagueRows, limitUsage, showAnnualizedReturn } from "../web/ui-model.mjs";
+import { drawPerson } from "../web/floor.mjs";
 
 const normal = () => ({
   controls: { emergency_stop: false, system_halt: false, drawdown_halt: false, paused: false },
@@ -429,6 +430,101 @@ test("shares sold short count against the market exposure the benchmark is match
   assert.ok(Math.abs(equityComparison(rows(70, 30), null).matched - 0.03) < 1e-12);        // only bought
   assert.equal(directionText({ universe: ["AAPL"] }), null);
   assert.match(directionText({ universe: ["AAPL", "MSFT"], direction: "pair" }), /buys AAPL and sells MSFT short/);
+});
+
+// ---------------------------------------------------------------- trading floor
+test("no two people on the floor are drawn alike, in any mood they can share", () => {
+  const colors = new Proxy({}, { get: (_, k) => k.startsWith("desk") ? `#40404${k.at(-1)}` : `var-${k}` });
+  const names = ["Equal weight", "20-day trend", "Weekly momentum", "Dip buyer", "Breakout chaser", "Low volatility"];
+  const people = [{ role: "analyst", name: "AI analyst" }, ...["NASDAQ", "CRYPTO"].flatMap((venue) => names.map((name) => ({ role: "rival", venue, name }))),
+    ...Array.from({ length: 120 }, (_, i) => ({ role: i % 3 ? "probe" : "strategy", venue: "NASDAQ", name: "Idea", id: i + 1 }))];
+  for (const mood of ["watching", "asleep", "panicking", "celebrating", "trading", "stopped", "paused"]) {
+    const drawings = people.map((person) => {
+      const marks = []; let color;
+      const ctx = { clearRect() {}, set fillStyle(v) { color = v; }, fillRect(...box) { assert.ok(color && box.every(Number.isFinite)); marks.push([color, ...box].join()); } };
+      drawPerson(ctx, { mood, curve: [], move: null, ...person }, null, colors);
+      return marks.join("|");
+    });
+    assert.equal(new Set(drawings).size, people.length, mood);
+  }
+});
+
+const NOW = 1_800_000_000, H = 3600;
+// An hourly line over two days that ends at `end` times its level a day earlier.
+const line = (end, now = NOW) => Array.from({ length: 49 }, (_, i) => [now - (48 - i) * H, i > 24 ? 1 + (end - 1) * (i - 24) / 24 : 1]);
+const floorState = (over = {}) => ({ ...normal(), now: NOW, agent: { activity: "waiting", detail: "Monitoring the markets" },
+  sessions: { NASDAQ: { open: true }, CRYPTO: { open: true } }, open_orders: [], strategies: [], pipeline: { forward: { sleeves: [], baselines: [] } }, ...over });
+const snapshots = ({ equity = 1, stocks = 1, crypto = 1 } = {}) => line(equity).map(([ts, v], i) => ({ ts, equity: v * 1e5,
+  benchmark_equity: line(stocks)[i][1] * 1e5, crypto_benchmark_equity: line(crypto)[i][1] * 1e5 }));
+const strategy = { id: 7, name: "Dip", version: 1, venue: "NASDAQ", status: "active", probe: 1, allocation: 3000, last_fill_at: null };
+const rival = (venue, change) => ({ venue, name: "Dip buyer", curve: line(1 + change).map(([t, v]) => [t, v - 1]) });
+const moods = (s, rows = snapshots()) => Object.fromEntries(floorCast(s, rows).map((p) => [p.role === "rival" ? p.key : p.role, p.mood]));
+
+test("a day's move uses the level a day earlier, or the start of a younger line", () => {
+  const move = dayMove(line(0.97), NOW);
+  assert.ok(Math.abs(move.change + 0.03) < 1e-9 && move.since === NOW - 24 * H);
+  assert.equal(dayMove([[NOW - H, 1], [NOW, 1.02]], NOW).since, NOW - H);
+});
+
+test("no move is claimed from missing, stale or too widely spaced points", () => {
+  assert.equal(dayMove([], NOW), null);
+  assert.equal(dayMove([[NOW, 1]], NOW), null);
+  assert.equal(dayMove(line(0.9, NOW - 3 * H), NOW), null);
+  assert.equal(dayMove([[NOW - 9 * 24 * H, 1], [NOW, 0.5]], NOW), null);
+});
+
+test("a market drop makes that market's people and the analyst panic, not the other market's", () => {
+  const s = floorState({ strategies: [strategy], pipeline: { forward: { sleeves: [], baselines: [rival("NASDAQ", 0), rival("CRYPTO", 0)] } } });
+  assert.deepEqual(moods(s, snapshots({ stocks: 0.98 })),
+    { analyst: "panicking", probe: "panicking", "rival-NASDAQ-Dip buyer": "panicking", "rival-CRYPTO-Dip buyer": "watching" });
+  assert.deepEqual(new Set(Object.values(moods(s, snapshots({ stocks: 0.99, crypto: 0.97 })))), new Set(["watching"]));
+});
+
+test("a closed market sends its people to sleep and scares nobody", () => {
+  const s = floorState({ strategies: [strategy], open_orders: [{ strategy_id: 7, side: "buy", symbol: "AAPL" }] });
+  s.sessions.NASDAQ.open = false;
+  assert.deepEqual(moods(s, snapshots({ stocks: 0.9 })), { analyst: "watching", probe: "asleep" });
+});
+
+test("people celebrate their own gain, even on a falling market, and panic at their own loss", () => {
+  const s = floorState({ pipeline: { forward: { sleeves: [], baselines: [rival("CRYPTO", 0.02)] } } });
+  assert.equal(moods(s, snapshots({ crypto: 0.9 }))["rival-CRYPTO-Dip buyer"], "celebrating");
+  s.pipeline.forward.baselines = [rival("CRYPTO", -0.02)];
+  assert.equal(moods(s)["rival-CRYPTO-Dip buyer"], "panicking");
+  assert.equal(moods(s, snapshots({ equity: 1.02 })).analyst, "celebrating");
+});
+
+test("recorded work shows before feelings: orders, fresh fills and the analyst's activity", () => {
+  const s = floorState({ strategies: [strategy], open_orders: [{ strategy_id: 7, side: "buy", symbol: "AAPL" }] });
+  const falling = snapshots({ stocks: 0.95 });
+  assert.equal(moods(s, falling).probe, "trading");
+  s.open_orders[0].strategy_id = 8;
+  assert.equal(moods(s, falling).probe, "panicking");
+  s.strategies = [{ ...strategy, last_fill_at: NOW - 600 }];
+  assert.equal(moods(s, falling).probe, "trading");
+  s.strategies = [{ ...strategy, last_fill_at: NOW - 3600 }];
+  assert.equal(moods(s, falling).probe, "panicking");
+  for (const [activity, mood] of [["researching", "researching"], ["deciding", "researching"], ["testing", "testing"], ["reviewing", "researching"], ["trading", "trading"]]) {
+    s.agent = { activity, detail: "Experiment 12: Idea" };
+    const analyst = floorCast(s, falling)[0];
+    assert.deepEqual([analyst.mood, analyst.experiment], [mood, 12]);
+  }
+});
+
+test("every halt stops the whole floor, and an offline worker or pause is told apart", () => {
+  const s = floorState({ strategies: [strategy], pipeline: { forward: { sleeves: [], baselines: [rival("CRYPTO", 0.05)] } } });
+  s.agent.activity = "testing";
+  for (const flag of ["emergency_stop", "drawdown_halt", "system_halt"]) {
+    s.controls[flag] = true;
+    assert.deepEqual(new Set(Object.values(moods(s))), new Set(["stopped"]));
+    s.controls[flag] = false;
+  }
+  s.worker.alive = false;
+  assert.deepEqual(new Set(Object.values(moods(s))), new Set(["offline"]));
+  s.worker.alive = true; s.controls.paused = true;
+  assert.deepEqual(moods(s), { analyst: "paused", probe: "paused", "rival-CRYPTO-Dip buyer": "celebrating" });
+  s.pipeline.forward.baselines = [rival("CRYPTO", 0)];
+  assert.equal(moods(s)["rival-CRYPTO-Dip buyer"], "watching");  // a pause does not reach the rivals
 });
 
 // ---------------------------------------------------------------- time machine

@@ -131,7 +131,7 @@ async def security_headers(request: Request, call_next):
     resp.headers["Referrer-Policy"] = "no-referrer"
     if request.url.path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-store"
-    elif request.url.path in ("/", "/static/app.js", "/static/app.css", "/static/ui-model.mjs"):
+    elif request.url.path in ("/", "/static/app.js", "/static/app.css", "/static/ui-model.mjs", "/static/floor.mjs"):
         resp.headers["Cache-Control"] = "no-cache"
     resp.headers["Content-Security-Policy"] = (
         "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
@@ -293,14 +293,15 @@ def _state() -> dict:
         "limits": settings.get("risk"),
         "pipeline": _pipeline(now), "storage": db.storage(), "backups": offsite.status(),
         "strategies": [dict(r) | {"spec": None} for r in db.q("SELECT id, name, version, venue, status, allocation, "
-                                                                 "approved_allocation, created_at, probe FROM strategies "
+                                                                 "approved_allocation, created_at, probe, (SELECT MAX(f.ts) FROM fills f JOIN orders o "
+                                                                 "ON o.id=f.order_id WHERE o.strategy_id=strategies.id) AS last_fill_at FROM strategies "
                                                                  "WHERE status IN ('active','incubating') ORDER BY id")],
         "beliefs": _distinct_beliefs(),
         "last_fill_ts": db.q1("SELECT MAX(ts) t FROM fills")["t"],
         "counts": {k: db.q1(f"SELECT COUNT(*) n FROM {t}")["n"] for k, t in
                    (("experiments", "experiments"), ("hypotheses", "hypotheses"), ("orders", "orders"),
                     ("fills", "fills"), ("strategies", "strategies"))},
-        "open_orders": [dict(o) for o in db.q("SELECT id, symbol, side, qty, filled_qty, status, eligible_at, expires_at, "
+        "open_orders": [dict(o) for o in db.q("SELECT id, strategy_id, symbol, side, qty, filled_qty, status, eligible_at, expires_at, "
                                               "reason FROM orders WHERE status IN ('intent','submitted','partially_filled') ORDER BY id")],
     }
 

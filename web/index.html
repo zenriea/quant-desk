@@ -37,6 +37,7 @@
       <div class="nav-label">Workspace</div>
       <nav class="desk-nav" aria-label="Workspace">
         <a class="nav-item active" href="#overview" data-nav="overview" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Overview</span></a>
+        <a class="nav-item" href="#floor" data-nav="floor"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="7" r="3"/><path d="M3 14c0-2 2-4 5-4s5 2 5 4M2 14h20M4 14v6m16-6v6M15 5h6v5h-6zM18 10v4"/></svg><span>Trading floor</span></a>
         <a class="nav-item" href="#pipeline" data-nav="pipeline"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8L3 5Z"/></svg><span>Pipeline</span><span class="nav-count" id="nav-live-count">–</span></a>
         <a class="nav-item" href="#research" data-nav="research"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6L4 19a1.4 1.4 0 0 0 1.2 2h13.6a1.4 1.4 0 0 0 1.2-2L14 9V3M7 15h10"/></svg><span>Research</span><span class="nav-count" id="nav-research-count">–</span></a>
         <a class="nav-item" href="#strategies" data-nav="strategies"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></svg><span>Strategies</span></a>
@@ -171,6 +172,21 @@
         </section>
       </div>
 
+      <section class="card floor" id="floor" tabindex="-1" aria-labelledby="floor-heading">
+        <div class="card-h"><h2 id="floor-heading">Trading floor</h2></div>
+        <div class="floor-scene" id="floor-scene">
+          <div class="floor-wall"><canvas id="floor-wall" aria-hidden="true"></canvas><dl class="floor-board" id="floor-board"></dl></div>
+          <p class="floor-note" id="floor-note" aria-hidden="true"></p>
+          <div class="floor-rooms" id="floor-rooms">
+            <section><h3>Analyst</h3><ul></ul></section>
+            <section><h3>Strategies and probes</h3><ul></ul></section>
+            <section><h3>Stock rivals</h3><ul></ul></section>
+            <section><h3>Crypto rivals</h3><ul></ul></section>
+          </div>
+        </div>
+        <details class="record-details floor-key"><summary>What decides how they act</summary><div id="floor-key"></div></details>
+      </section>
+
       <section class="card time" id="time" tabindex="-1" aria-labelledby="time-heading">
         <div class="card-h"><h2 id="time-heading">Time machine</h2></div>
         <form class="time-controls" id="time-controls">
@@ -178,7 +194,7 @@
           <button class="btn" type="button" data-step="later">Later entry</button>
           <label>Go to <input type="datetime-local" id="time-exact" required></label>
           <div class="time-track"><div id="time-line" aria-hidden="true"></div>
-            <input type="range" id="time-slider" step="any" aria-label="Moment to look at"></div>
+            <input type="range" id="time-slider" step="any" disabled aria-label="Moment to look at"></div>
         </form>
         <div class="time-now" role="status"><h3 id="time-at"></h3><p id="time-summary"></p></div>
         <div class="time-grid" id="time-grid"></div>

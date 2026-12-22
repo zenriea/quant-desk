@@ -35,9 +35,9 @@ a strategy graveyard, an idea box for testing my own ideas, a short case for and
 before it starts, a league of rule-based rivals, idle cash in QQQ (off until I set a share), market
 regime labels, a crash test, earnings reports and Fed days as signals, headlines for the daily review,
 strategy evolution (off until I set a number per day), selling short and pairs trades (off until I set a limit),
-and a time machine that shows what the desk knew at any past moment.
+a pixel-art trading floor, and a time machine that shows what the desk knew at any past moment.
 
-**Planned, for fun.** None of this is built yet: a one-minute voice briefing and a pixel-art trading floor.
+**Planned, for fun.** Not built yet: a one-minute voice briefing.
 
 ---
 
@@ -99,6 +99,7 @@ end, and treat paper results as the only evidence that counts.
 | Equity chart | Account vs. QQQ and BTC buy-and-hold of the same $100k, plus excess return, the same comparison against benchmarks held at the account's own exposure (its stock share in QQQ, its crypto share in BTC, the rest in cash, from the previous snapshot; not shown when a needed benchmark price is missing), and fees |
 | Agent activity | Current activity, open orders and scheduled next actions |
 | Beliefs | Current views, each linked to the experiments or trades that support it (beliefs without verifiable evidence are discarded) |
+| Trading floor | A pixel-art view of the desk: the analyst, each strategy and probe, and the rivals act out what the records say (researching, trading, celebrating, panicking on a drop, asleep while their market is closed, stopped on a halt). Each person opens their record |
 | Research | Every experiment: hypothesis, frozen rules, train/validation/test split, metrics, stress tests, gate checklist, leakage notes, decision, lessons; test-window reuse in the deflation lookback and over the whole history; re-judge, start a probe or compare a revision with the experiment it revises (rules, test dates, costs, gates that flipped) from the drawer |
 | Idea box | Operator only, on the Research tab: type a trading idea in plain words (3 a day). The analyst turns it into rules and it takes the same sealed test and gates as every other experiment, or it says why it cannot |
 | Strategies | Live strategies and probes: allocation, live return vs. expectation, slippage, reviews, and a bar-by-bar replay of paper trading against the frozen rules' backtest |

@@ -63,6 +63,7 @@ def past(env, monkeypatch):
 
 
 def slide(page, at):
+    page.locator("#time-slider:enabled").wait_for()  # off until the desk's first and last moment are known
     page.locator("#time-slider").evaluate("(el, at) => { el.value = at; el.dispatchEvent(new Event('input', {bubbles: true})); }", at)
     page.clock.run_for(200)
 
@@ -103,11 +104,12 @@ def test_stepping_by_keyboard_and_going_to_an_exact_time(past):
     journal = page.locator(".time-journal li")
     slide(page, moments["holding"] - 60)
     pw.expect(journal).to_have_count(2)
-    before = page.locator("#time-at").inner_text()
-    earlier.focus()
+    earlier.evaluate("el => { el.click(); el.click(); }")  # the second press comes before the first has loaded
+    pw.expect(journal).to_have_count(1)
+    later.focus()
     page.keyboard.press("Enter")
-    pw.expect(page.locator("#time-at")).not_to_have_text(before)
-    pw.expect(page.locator("#time-grid")).to_contain_text("Pullback")
+    pw.expect(journal).to_have_count(2)
+    earlier.focus()
     page.keyboard.press("Enter")
     pw.expect(journal).to_have_count(1)
     pw.expect(earlier).to_have_attribute("aria-disabled", "true")
