@@ -156,7 +156,7 @@ export function floorMarkets(s, equityRows) {
 
 // The halts and the worker first, then a closed market, then recorded work, then feelings, then waiting.
 // `busy` is recorded work as { mood, why }; someone without a venue (the analyst) feels both markets.
-export function floorMood({ venue, busy, move }, { controls, alive, markets }) {
+export function floorMood({ role, venue, busy, move }, { controls, alive, markets }) {
   const halt = controls.emergency_stop ? "The emergency stop is on." : controls.system_halt ? "The ledger integrity halt is on."
     : controls.drawdown_halt ? "The drawdown limit was reached. Exits still run." : null;
   if (halt) return { mood: "stopped", why: halt };
@@ -167,7 +167,7 @@ export function floorMood({ venue, busy, move }, { controls, alive, markets }) {
   const fallen = (venue ? [venue] : ["NASDAQ", "CRYPTO"]).find((v) => markets[v].open && markets[v].move?.change <= -FLOOR_MOVES[v]);
   if (fallen) return { mood: "panicking", why: `The ${MARKET[fallen]} moved ${signed(markets[fallen].move.change)} in a day.` };
   if (move?.change <= -FLOOR_MOVES.own) return { mood: "panicking", why: `Own result ${signed(move.change)} in a day.` };
-  if (controls.paused) return { mood: "paused", why: "The agent is paused. Exits still run." };
+  if (controls.paused && role !== "rival") return { mood: "paused", why: "The agent is paused. Exits still run." };
   return { mood: "watching", why: "Nothing to react to right now." };
 }
 

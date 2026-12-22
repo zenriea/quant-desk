@@ -51,12 +51,12 @@ def test_floor_layout_is_one_grid_at_every_width(floor):
     page.goto("http://desk.test/#floor", wait_until="networkidle")
     desks = page.locator(".floor-desk")
     pw.expect(desks).to_have_count(15)
-    rivals = page.locator("#floor-rooms section").nth(2).locator("ul")
+    rivals = page.locator("#floor-rooms ul")
     for width, columns in ((1440, 6), (1100, 6), (390, 3), (320, 2)):
         page.set_viewport_size({"width": width, "height": 1000})
         page.wait_for_timeout(300)
         assert page.evaluate("document.documentElement.scrollWidth") == width
-        rows = [rivals.nth(i).locator(".floor-desk").evaluate_all("els => els.map(e => Math.round(e.getBoundingClientRect().x))") for i in (0, 1)]
+        rows = [rivals.nth(i).locator(".floor-desk").evaluate_all("els => els.map(e => Math.round(e.getBoundingClientRect().x))") for i in (2, 3)]
         assert rows[0] == rows[1] and len(set(rows[0])) == columns  # a rival style keeps its column in both markets
         assert desks.evaluate_all("els => els.every(e => e.scrollWidth <= e.clientWidth)")
         _shot(page, f"{width}-dark")

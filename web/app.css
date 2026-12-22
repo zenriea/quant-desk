@@ -1088,12 +1088,12 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; font: 600 12px v
 
 /* ------------------------------------------------------------------ trading floor: pixel people on one shared floor */
 :root { --fl-wall: #dfe4ea; --fl-wallEdge: #c3cad3; --fl-skirting: #b3bbc6; --fl-frame: #8e98a6; --fl-sill: #a8b1bd; --fl-day: #b9d9ef; --fl-night: #34435e; --fl-cloud: #f4f9fd;
-  --fl-cityDay: #92aec4; --fl-cityNight: #222d42; --fl-paneDay: #d6e6f1; --fl-shadow: rgba(17, 21, 27, .14); --fl-chair: #7d8896; --fl-desk: #c2a583; --fl-deskTop: #dcc3a1;
-  --fl-deskEdge: #a98c6a; --fl-metal: #59636f; --fl-screen: #18202b; --fl-screenOff: #39424e; --fl-glass: #a9c6cc; --fl-steam: #8a96a4; --fl-dim: #56657a; --fl-neutral: #6f9fd0;
+  --fl-cityDay: #92aec4; --fl-cityNight: #222d42; --fl-paneDay: #d6e6f1; --fl-shadow: rgba(17, 21, 27, .14); --fl-chair: #7d8896; --fl-desk0: #bf9f7b; --fl-desk1: #a3adb8;
+  --fl-desk2: #b08a72; --fl-desk3: #a9a083; --fl-metal: #59636f; --fl-screen: #18202b; --fl-screenOff: #39424e; --fl-glass: #a9c6cc; --fl-steam: #8a96a4; --fl-dim: #56657a; --fl-neutral: #6f9fd0;
   --fl-good: #4fc06a; --fl-bad: #ee6a62; --fl-floor: #e4e8ed; --fl-carpet: #f4f6f8; }
 :root[data-theme="dark"] { --fl-wall: #1d242f; --fl-wallEdge: #2c3542; --fl-skirting: #141922; --fl-frame: #3b4554; --fl-sill: #313a48; --fl-day: #46698a; --fl-night: #10192b; --fl-cloud: #86a3bc;
-  --fl-cityDay: #2f4962; --fl-cityNight: #1a2437; --fl-paneDay: #7f9fb8; --fl-shadow: rgba(0, 0, 0, .35); --fl-chair: #39424f; --fl-desk: #4b4039; --fl-deskTop: #64564b;
-  --fl-deskEdge: #3a312c; --fl-metal: #59636f; --fl-screen: #0b1018; --fl-screenOff: #1c232d; --fl-glass: #5f7c86; --fl-steam: #9aa4b2; --fl-dim: #46556a; --fl-neutral: #79a8d6;
+  --fl-cityDay: #2f4962; --fl-cityNight: #1a2437; --fl-paneDay: #7f9fb8; --fl-shadow: rgba(0, 0, 0, .35); --fl-chair: #39424f; --fl-desk0: #54463b; --fl-desk1: #414a57;
+  --fl-desk2: #573f38; --fl-desk3: #4a4a3e; --fl-metal: #59636f; --fl-screen: #0b1018; --fl-screenOff: #1c232d; --fl-glass: #5f7c86; --fl-steam: #9aa4b2; --fl-dim: #46556a; --fl-neutral: #79a8d6;
   --fl-good: #56c46b; --fl-bad: #ee6a62; --fl-floor: #10151d; --fl-carpet: #171d26; }
 .layout[data-view="floor"] > :not(#floor), .layout:not([data-view="floor"]) > #floor { display: none; }
 .floor { container: floor / inline-size; }
@@ -1115,13 +1115,13 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; font: 600 12px v
 .floor-rooms section { grid-column: 1 / -1; min-width: 0; background: var(--fl-carpet); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .floor-rooms section:nth-child(1) { grid-column: span 2; } .floor-rooms section:nth-child(2) { grid-column: span 4; }
 .floor-rooms h3 { margin: 0; padding: 9px 14px; font-size: 12.5px; font-weight: 600; border-bottom: 1px solid var(--border); }
-.floor-rooms h4 { margin: 0; padding: 12px 14px 0; font-size: 12px; font-weight: 550; color: var(--text-secondary); }
-.floor-rooms ul + h4 { border-top: 1px solid var(--border); }
 .floor-rooms ul { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 0; margin: 0; padding: 8px 0 12px; list-style: none; }
-.floor-rooms section:nth-child(1) ul { grid-template-columns: 1fr; } .floor-rooms section:nth-child(2) ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.floor-rooms section:nth-child(1) { display: flex; flex-direction: column; }
+.floor-rooms section:nth-child(1) ul { grid-template-columns: 1fr; margin-block: auto; } .floor-rooms section:nth-child(2) ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .floor-rooms li.muted { grid-column: 1 / -1; padding: 8px 14px; font-size: 13px; }
 .floor-desk { display: flex; flex-direction: column; align-items: center; height: 100%; padding: 6px 0 8px; border-radius: var(--radius-sm); color: var(--text-primary); text-align: center; }
-.floor-desk canvas { width: calc(var(--w) * var(--px)); height: calc(46 * var(--px)); }
+.floor-free { display: flex; justify-content: center; align-items: flex-start; padding-top: 6px; opacity: .4; }
+.floor-rooms canvas { width: calc(var(--w) * var(--px)); height: calc(46 * var(--px)); }
 .floor-desk b { max-width: calc(100% - 8px); margin-top: 6px; font-size: 12.5px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .floor-desk span { font-size: 12px; color: var(--text-muted); }
 .floor-desk b span { font-size: inherit; color: inherit; }

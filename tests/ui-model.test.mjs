@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { dayMove, deskHealth, displayedActivity, equityComparison, equityInRange, floorCast, journalMatches, journalPresentation, leagueRows, limitUsage, showAnnualizedReturn } from "../web/ui-model.mjs";
+import { drawPerson } from "../web/floor.mjs";
 
 const normal = () => ({
   controls: { emergency_stop: false, system_halt: false, drawdown_halt: false, paused: false },
@@ -432,6 +433,22 @@ test("shares sold short count against the market exposure the benchmark is match
 });
 
 // ---------------------------------------------------------------- trading floor
+test("no two people on the floor are drawn alike, in any mood they can share", () => {
+  const colors = new Proxy({}, { get: (_, k) => k.startsWith("desk") ? `#40404${k.at(-1)}` : `var-${k}` });
+  const names = ["Equal weight", "20-day trend", "Weekly momentum", "Dip buyer", "Breakout chaser", "Low volatility"];
+  const people = [{ role: "analyst", name: "AI analyst" }, ...["NASDAQ", "CRYPTO"].flatMap((venue) => names.map((name) => ({ role: "rival", venue, name }))),
+    ...Array.from({ length: 120 }, (_, i) => ({ role: i % 3 ? "probe" : "strategy", venue: "NASDAQ", name: "Idea", id: i + 1 }))];
+  for (const mood of ["watching", "asleep", "panicking", "celebrating", "trading", "stopped", "paused"]) {
+    const drawings = people.map((person) => {
+      const marks = []; let color;
+      const ctx = { clearRect() {}, set fillStyle(v) { color = v; }, fillRect(...box) { assert.ok(color && box.every(Number.isFinite)); marks.push([color, ...box].join()); } };
+      drawPerson(ctx, { mood, curve: [], move: null, ...person }, null, colors);
+      return marks.join("|");
+    });
+    assert.equal(new Set(drawings).size, people.length, mood);
+  }
+});
+
 const NOW = 1_800_000_000, H = 3600;
 // An hourly line over two days that ends at `end` times its level a day earlier.
 const line = (end, now = NOW) => Array.from({ length: 49 }, (_, i) => [now - (48 - i) * H, i > 24 ? 1 + (end - 1) * (i - 24) / 24 : 1]);
@@ -506,4 +523,6 @@ test("every halt stops the whole floor, and an offline worker or pause is told a
   assert.deepEqual(new Set(Object.values(moods(s))), new Set(["offline"]));
   s.worker.alive = true; s.controls.paused = true;
   assert.deepEqual(moods(s), { analyst: "paused", probe: "paused", "rival-CRYPTO-Dip buyer": "celebrating" });
+  s.pipeline.forward.baselines = [rival("CRYPTO", 0)];
+  assert.equal(moods(s)["rival-CRYPTO-Dip buyer"], "watching");  // a pause does not reach the rivals
 });
