@@ -35,15 +35,18 @@ def _snapshot(at: float):
 
 
 def _account(at: float) -> dict | None:
+    from .trading import mtm
     s = _snapshot(at)
     if not s:
         return None
     initial = float(db.get_meta("initial_capital"))
-    # Changed during the record's own minute: it may hold either benchmark, so it is left out.
-    benchmark, after = (_settings("benchmarks", t)["account"] for t in (s["ts"], s["ts"] + SNAPSHOT_SEC))
+    name = mtm.benchmark_names()
+    benchmark = name(s["ts"])
+    # "Since the start" needs a benchmark that was there from the start.
+    whole = benchmark and benchmark == name(db.q1("SELECT MIN(ts) t FROM equity_snapshots")["t"])
     return {"at": s["ts"], "equity": s["equity"], "cash": s["cash"], "gross": s["gross"], "return": s["equity"] / initial - 1,
             "benchmark": benchmark,
-            "benchmark_return": s["benchmark_equity"] / initial - 1 if s["benchmark_equity"] and benchmark == after else None}
+            "benchmark_return": s["benchmark_equity"] / initial - 1 if s["benchmark_equity"] and whole else None}
 
 
 def _positions(at: float, strategies: list[dict]) -> list[dict]:

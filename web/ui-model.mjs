@@ -12,6 +12,10 @@ export function equityInRange(rows, range, now) {
 
 // Compare the same snapshot endpoints shown in the selected chart range.
 // `uninvested`: no exposure in any snapshot and no fill since the range began, so the gap is cash vs. QQQ, not skill.
+// The part of the range that has the current benchmark's own records: it may have been chosen later.
+export function benchmarkRows(rows) {
+  return rows.slice(Math.max(0, rows.findIndex((r) => r.benchmark_equity > 0)));
+}
 export function equityComparison(rows, lastFillTs = null) {
   const first = rows[0], last = rows.at(-1);
   if (!first || first === last || last.ts <= first.ts || !(first.equity > 0) || !(first.benchmark_equity > 0) ||

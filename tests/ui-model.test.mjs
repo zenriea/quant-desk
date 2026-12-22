@@ -620,3 +620,15 @@ test("the time machine sums up a past moment in the past tense", () => {
   assert.equal(rewindSummary({ account: { equity: 100001, return: 0.00001 }, strategies: [s("live", true)], controls: { ...none, emergency_stop: true, paused: true, drawdown_halt: true } }),
     "The paper account stood at $100,001, level with its start. The emergency stop was on. The drawdown limit blocked new positions. 1 probe was live.");
 });
+
+// ---------------------------------------------------------------- change of benchmark
+import { benchmarkRows } from "../web/ui-model.mjs";
+test("the comparison starts at the benchmark's first record", () => {
+  const row = (ts, equity, benchmark_equity) => ({ ts, equity, benchmark_equity });
+  const rows = [row(0, 90000, null), row(100, 100000, 100000), row(200, 101000, 100500)];
+  assert.deepEqual(benchmarkRows(rows), rows.slice(1));
+  const c = equityComparison(benchmarkRows(rows));
+  assert.ok(Math.abs(c.account - 0.01) < 1e-12 && Math.abs(c.benchmark - 0.005) < 1e-12);
+  assert.equal(benchmarkRows(rows.slice(1)).length, 2);
+  assert.deepEqual(benchmarkRows([row(0, 1, null)]), [row(0, 1, null)]);  // none at all: nothing to start from
+});

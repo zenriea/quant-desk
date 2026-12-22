@@ -35,7 +35,7 @@ from ..agent.llm import budget_status, llm_status
 from ..config import DEFAULT_SETTINGS, GATE_PRESETS, SETTING_BOUNDS, load_config
 from ..marketdata import store
 from ..research.sandbox import isolation_report
-from ..trading import corporate, idle_cash, ledger, live, oms, risk
+from ..trading import corporate, idle_cash, ledger, live, mtm, oms, risk
 
 log = logging.getLogger(__name__)
 
@@ -254,7 +254,8 @@ def _state() -> dict:
         })
     agent_status = db.row_dict(db.q1("SELECT * FROM agent_status WHERE id=1"), ["next_actions"])
     hb = db.q1("SELECT * FROM worker_lock WHERE id=1")
-    bench = snap["benchmark_equity"] if snap else None
+    bench_name, benchmark = mtm.benchmark_names(), settings.get("benchmarks")["account"]
+    bench = snap["benchmark_equity"] if snap and bench_name(snap["ts"]) == benchmark else None
     data_status = store.status_all()
     uni = settings.get("universe")
     from ..worker import market_symbols
@@ -281,9 +282,10 @@ def _state() -> dict:
                     "initial": init, "pnl": eb["equity"] - init, "return": eb["equity"] / init - 1,
                     "idle": idle_cash.status(), "fees_paid": fees, "peak": peak, "drawdown": (eb["equity"] - peak) / peak if peak else 0,
                     "exposure": eb["gross"] / eb["equity"] if eb["equity"] else 0,
-                    "benchmark_symbol": settings.get("benchmarks")["account"],
+                    "benchmark_symbol": benchmark,
                     "benchmark_equity": bench,
-                    "benchmark_return": (bench / init - 1) if bench else None,
+                    # Over the account's whole life, so only for a benchmark that was there from the start.
+                    "benchmark_return": (bench / init - 1) if bench and bench_name(first["ts"]) == benchmark else None,
                     "tracking_since": first["ts"] if first else None, "unpriced": eb["unpriced"], "degraded": eb["degraded"]},
         "positions": sorted(pos_rows, key=lambda r: -abs(r["value"])),
         "agent": agent_status,
@@ -330,7 +332,8 @@ async def equity(points: int = Query(600, ge=2, le=3000)):
             sampled AS (SELECT ts FROM ranked WHERE n<=? OR i=round(round(i*(?-1.0)/(n-1))*(n-1)/(?-1.0)))
             SELECT ts, equity, benchmark_equity, crypto_benchmark_equity, gross, crypto_gross, cash, idle_value, idle_pnl
             FROM sampled JOIN equity_snapshots USING(ts) ORDER BY ts""", (points,points,points))
-        return [dict(r) for r in rows]
+        name, benchmark = mtm.benchmark_names(), settings.get("benchmarks")["account"]
+        return [dict(r) if name(r["ts"]) == benchmark else {**dict(r), "benchmark_equity": None} for r in rows]
     return await run_in_threadpool(f)
 
 
