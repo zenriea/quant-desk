@@ -32,7 +32,7 @@ def benchmark_names():
 
     def name(ts: float) -> str | None:
         symbol = [s for t, s in changes if t <= ts][-1]
-        return symbol if all(s == symbol for t, s in changes if ts < t <= ts + 60) else None
+        return symbol if all(s == symbol for t, s in changes if ts < t < ts + 60) else None
     return name
 
 

@@ -53,3 +53,13 @@ def test_a_record_from_the_minute_of_the_change_belongs_to_neither(client):
           "VALUES(?,100000,100000,0,0,100000,100000,100000)", (ts,))
     settings.operator_update("benchmarks", {"account": "SPY"})
     assert shown(client)[0] == [None]
+
+
+def test_a_change_at_the_next_minutes_start_leaves_the_record_alone(client):
+    ts = clock.now() // 60 * 60 + 60
+    clock.advance(ts + 60 - clock.now())
+    db.ex("INSERT INTO equity_snapshots(ts, equity, cash, gross, crypto_gross, benchmark_equity, crypto_benchmark_equity, peak_equity) "
+          "VALUES(?,100000,100000,0,0,100000,100000,100000)", (ts,))
+    settings.operator_update("benchmarks", {"account": "SPY"})
+    settings.operator_update("benchmarks", {"account": "QQQ"})
+    assert shown(client)[0] == [100_000]
