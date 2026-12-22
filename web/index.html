@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&display=swap">
-  <link rel="stylesheet" href="/static/app.css?v=shorts">
+  <link rel="stylesheet" href="/static/app.css?v=floor">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1117'/%3E%3Cpath d='M7 21l6-6 4 4 8-9' stroke='%2379c0ff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -37,6 +37,7 @@
       <div class="nav-label">Workspace</div>
       <nav class="desk-nav" aria-label="Workspace">
         <a class="nav-item active" href="#overview" data-nav="overview" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Overview</span></a>
+        <a class="nav-item" href="#floor" data-nav="floor"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="7" r="3"/><path d="M3 14c0-2 2-4 5-4s5 2 5 4M2 14h20M4 14v6m16-6v6M15 5h6v5h-6zM18 10v4"/></svg><span>Trading floor</span></a>
         <a class="nav-item" href="#pipeline" data-nav="pipeline"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8L3 5Z"/></svg><span>Pipeline</span><span class="nav-count" id="nav-live-count">–</span></a>
         <a class="nav-item" href="#research" data-nav="research"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6L4 19a1.4 1.4 0 0 0 1.2 2h13.6a1.4 1.4 0 0 0 1.2-2L14 9V3M7 15h10"/></svg><span>Research</span><span class="nav-count" id="nav-research-count">–</span></a>
         <a class="nav-item" href="#strategies" data-nav="strategies"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></svg><span>Strategies</span></a>
@@ -170,6 +171,21 @@
         </section>
       </div>
 
+      <section class="card floor" id="floor" tabindex="-1" aria-labelledby="floor-heading">
+        <div class="card-h"><h2 id="floor-heading">Trading floor</h2></div>
+        <div class="floor-scene" id="floor-scene">
+          <div class="floor-wall"><canvas id="floor-wall" aria-hidden="true"></canvas><dl class="floor-board" id="floor-board"></dl></div>
+          <p class="floor-note" id="floor-note" aria-hidden="true"></p>
+          <div class="floor-rooms" id="floor-rooms">
+            <section><h3>Analyst</h3><ul></ul></section>
+            <section><h3>Strategies and probes</h3><ul></ul></section>
+            <section><h3>Stock rivals</h3><ul></ul></section>
+            <section><h3>Crypto rivals</h3><ul></ul></section>
+          </div>
+        </div>
+        <details class="record-details floor-key"><summary>What decides how they act</summary><div id="floor-key"></div></details>
+      </section>
+
       <aside class="journal-col" id="journal" tabindex="-1" aria-labelledby="journal-heading">
         <div class="card">
            <div class="card-h"><h2 id="journal-heading">Analyst journal</h2><div class="spacer"></div><span class="badge" id="live-badge"><span class="dot"></span>connecting</span></div>
@@ -199,6 +215,6 @@
 
   <div id="drawer-root"></div>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
-  <script type="module" src="/static/app.js?v=shorts"></script>
+  <script type="module" src="/static/app.js?v=floor"></script>
 </body>
 </html>
