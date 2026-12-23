@@ -518,7 +518,7 @@ def run_evolution(now: float) -> None:
         if not per_day or not job_due(job, 86400 / per_day) or research_blocker(venue, now):
             continue
 
-        def cycle():
+        def cycle(venue=venue):
             try:
                 return evolution.cycle(venue)
             except Exception as e:

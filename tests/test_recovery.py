@@ -1,7 +1,6 @@
-import numpy as np
 import pytest
 
-from conftest import NASDAQ_OPEN_TS, make_strategy, put_bars, put_quote
+from conftest import NASDAQ_OPEN_TS, make_strategy, put_quote
 
 
 def test_worker_lock_prevents_two_workers(env):
@@ -63,7 +62,7 @@ def _daily_setup():
 
 
 def test_live_evaluation_is_idempotent_and_skips_missed_bars(env):
-    from quantdesk import clock, db
+    from quantdesk import db
     from quantdesk.trading import live
     last = _daily_setup()
     sid = make_strategy({"entry": "close > sma(close, 20)", "exit": "close < sma(close, 20)"})
@@ -102,8 +101,8 @@ def test_stale_bars_stop_signal_evaluation(env):
 
 def test_rejected_entry_resets_state_and_reconcile_closes_orphans(env):
     from quantdesk import db, settings
-    from quantdesk.trading import ledger, live
-    last = _daily_setup()
+    from quantdesk.trading import live
+    _daily_setup()
     settings.operator_update("agent", {"paused": True})   # risk engine will reject the buy
     sid = make_strategy({"entry": "close > 0", "exit": "close < 0"})
     put_quote("AAPL", 160.0, 160.05)

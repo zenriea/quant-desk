@@ -32,6 +32,8 @@ jobs:
         run: python -m pip check
       - name: Check Python syntax
         run: python -m compileall -q quantdesk tests
+      - name: Lint Python
+        run: ruff check quantdesk tests
       - name: Run tests (including Linux sandbox isolation)
         run: python -m pytest -q
       - name: Check JavaScript syntax
@@ -56,6 +58,16 @@ jobs:
           python -m playwright install --with-deps chromium
       # The browser tests skip when Playwright is missing; -rs plus this guard makes a skip fail the job.
       - name: Run browser tests
+        env:
+          QD_SHOTS: shots
         run: |
           python -m pytest -q -rs tests/test_browser_*.py | tee browser.log
           ! grep -q "SKIPPED" browser.log
+      - name: Keep the page screenshots for review
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: page-screenshots
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 14

@@ -21,7 +21,7 @@ def test_the_funnel_counts_ideas_and_only_recorded_gate_failures(client):  # noq
                                           ("failed", None), ("error", None), ("running", None)], 901):
         _experiment(n, status, failed)
     before = client.get("/api/research/summary").json()
-    live, probe, retired = make_strategy(), make_strategy(), make_strategy()
+    _live, probe, retired = make_strategy(), make_strategy(), make_strategy()
     db.ex("UPDATE strategies SET probe=1 WHERE id IN (?,?)", (probe, retired))
     db.ex("UPDATE strategies SET status='retired' WHERE id=?", (retired,))
     r = client.get("/api/research/summary").json()

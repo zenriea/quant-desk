@@ -520,7 +520,8 @@ are retired on their next bar and their holdings are sold.
 4. Service → **Settings → Networking → Generate Domain**. Set `QD_PUBLIC_ORIGIN` to the full HTTPS
    origin of that domain, then open it and sign in. Replace any old `QD_TRUSTED_PROXIES=*` setting.
    Leave the allowlist empty unless you have verified source IPs or CIDRs for the ingress. With an
-   empty allowlist, login attempts from clients sharing an ingress address share its rate limit.
+   empty allowlist, login attempts from clients sharing an ingress address share its rate limit. The
+   [Railway guide](docs/RAILWAY.md#sign-in-limit-behind-railways-proxy) shows how to check this.
 5. Check **Deployments → Logs** for `worker ... started`. Redeploys happen automatically when `main`
    changes; state survives because it lives on the volume.
 

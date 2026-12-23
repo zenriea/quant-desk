@@ -8,11 +8,11 @@
   --text-primary: #11151b; --text-secondary: #3d4552; --text-muted: #5c6573;
   --series-1: #1f5fd1; --series-2: #5c6573; --series-3: #8a929e;
   --accent: #1f5fd1; --accent-2: #174aa6; --accent-ink: #ffffff; --accent-soft: rgba(31, 95, 209, .09);
-  --live: #0b7a84; --live-soft: rgba(11, 122, 132, .10);
-  --good: #1a7f37; --good-mark: #1f883d; --good-soft: rgba(31, 136, 61, .10);
+  --live: #075f67; --live-soft: rgba(11, 122, 132, .10);
+  --good: #18752f; --good-mark: #1f883d; --good-soft: rgba(31, 136, 61, .10);
   --warning: #8a5a00; --warning-mark: #bf8700; --warning-soft: rgba(191, 135, 0, .13);
   --critical: #c2302f; --critical-mark: #cf222e; --critical-soft: rgba(207, 34, 46, .09);
-  --violet: #8250df; --chip: #f0f2f5;
+  --violet: #6639ba; --chip: #f0f2f5;
   --shadow: none;
   --shadow-lg: 0 16px 48px rgba(17, 21, 27, .18);
   --on-danger: #ffffff; --on-warning: #1a1300;
@@ -373,7 +373,7 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); 
 .entry-meta { display: flex; align-items: center; font-size: 12px; color: var(--text-muted); flex-wrap: wrap; margin-top: 5px; gap: 8px; }
 .kind { font-family: var(--mono); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; font-size: 12px; padding: 1px 6px; border-radius: 4px;
   background: color-mix(in srgb, var(--k, var(--text-muted)) 15%, transparent);
-  color: color-mix(in srgb, var(--k, var(--text-muted)) 75%, var(--text-primary)); }
+  color: color-mix(in srgb, var(--k, var(--text-muted)) 62%, var(--text-primary)); }
 .kind.intent { border: 1px dashed currentColor; background: transparent; }
 .author { font-weight: 600; color: var(--text-secondary); }
 .entry-title { font-weight: 600; line-height: 1.45; letter-spacing: -.015em; margin-top: 0; font-size: 13.5px; }
@@ -468,7 +468,15 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); 
 .sel { padding: 7px 10px; border-radius: 5px; border: 1px solid var(--border-strong); background: var(--surface-1); color: var(--text-primary); font: inherit; }
 
 /* ------------------------------------------------------------------ login */
-#login-view { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+#login-view { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 400px); place-content: center; gap: 32px; padding: 24px; }
+@media (min-width: 900px) { #login-view { grid-template-columns: 400px minmax(0, 440px); align-items: center; gap: 64px; } }
+.login-about h2 { margin: 0 0 18px; font-size: 20px; line-height: 1.35; font-weight: 650; letter-spacing: -.01em; text-wrap: balance; }
+.login-about ol { margin: 0 0 18px; padding-left: 20px; display: grid; gap: 10px; }
+.login-about :is(li, p) { color: var(--text-secondary); max-width: 62ch; }
+.login-about li::marker { color: var(--text-muted); font-family: var(--mono); font-size: 12px; }
+.login-about strong { color: var(--text-primary); }
+.login-about p { margin: 0 0 10px; }
+.login-about a { color: var(--accent); }
 .login { width: min(400px, 100%); padding: 36px 32px; box-shadow: none; }
 .login .brand { margin-bottom: 26px; }
 .login h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: -.015em; font-weight: 650; }

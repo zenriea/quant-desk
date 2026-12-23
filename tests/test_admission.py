@@ -57,7 +57,7 @@ def test_unexecutable_replay_spends_no_probe_slot(env):
 
 def test_automatic_probe_checks_actual_funded_replay(env, monkeypatch):
     from quantdesk.research import deployment
-    eid = _experiment()
+    _experiment()
     returns = iter([.02, -.01])
 
     def replay(*args):

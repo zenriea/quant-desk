@@ -195,7 +195,7 @@ def test_helper_with_persistent_failure_is_benched(compat, monkeypatch):
     """Daily quota, a retired free model or a prompt above the tokens-per-minute cap will fail
     again on the next call: no retries, and the router skips that helper for a while."""
     from quantdesk import clock
-    from quantdesk.agent.llm import LLM, LLMError, Router
+    from quantdesk.agent.llm import LLM, Router
     sleeps = []
     monkeypatch.setattr(LLM, "_sleep", staticmethod(lambda s: sleeps.append(s)))
     route = lambda n: {"name": n, "base_url": f"https://{n}.example/v1", "api_key": "k", "model": f"{n}-free"}

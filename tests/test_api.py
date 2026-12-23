@@ -47,6 +47,20 @@ def test_login_rate_limit(client):
     assert 429 in codes
 
 
+@pytest.mark.parametrize("trusted, owner_gets_in", (("", False), ("100.64.0.7", True)))
+def test_visitors_behind_an_unlisted_proxy_share_the_sign_in_limit(client, trusted, owner_gets_in):
+    """docs/RAILWAY.md explains this: until the proxy is listed, one visitor's wrong guesses also block the owner."""
+    from fastapi.testclient import TestClient
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+    proxied = TestClient(ProxyHeadersMiddleware(client.app, trusted) if trusted else client.app, client=("100.64.0.7", 5000))
+    # the visitor forges a different address each time; the proxy appends the real one, and only that counts
+    visitor = [proxied.post("/api/login", json={"password": "x" * 12}, headers={"X-Forwarded-For": f"203.0.113.{i}, 198.51.100.1"}).status_code
+               for i in range(6)]
+    assert visitor[-1] == 429
+    owner = proxied.post("/api/login", json={"password": "correct horse"}, headers={"X-Forwarded-For": "198.51.100.2"})
+    assert owner.status_code == (200 if owner_gets_in else 429)
+
+
 def test_static_ui_served(client):
     r = client.get("/")
     assert r.status_code == 200 and "QuantDesk" in r.text

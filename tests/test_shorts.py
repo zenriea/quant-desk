@@ -345,7 +345,7 @@ def test_variants_keep_the_direction_and_stop_while_shorting_is_off(env):
     assert evolution._core(pair) != evolution._core({**pair, "universe": pair["universe"][::-1]})
 
 
-def test_a_pair_idea_is_refused_until_shorting_is_on_then_tested(desk):
+def test_a_pair_idea_is_refused_until_shorting_is_on_then_tested(desk):  # noqa: F811
     from quantdesk.agent import ideas
     pair = {**HYP, "spec": {**HYP["spec"], "universe": ["AAPL", "MSFT"], "direction": "pair", "stop_loss_pct": 0.2,
                             "entry": "zscore(spread, n) < -1", "exit": "zscore(spread, n) > 0"}}

@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from conftest import NASDAQ_OPEN_TS, put_bars
+from conftest import put_bars
 
 H = 3600.0
 STEP = 900
@@ -55,7 +55,6 @@ def _new_qqq_bar():
 
 
 def test_crypto_researches_on_its_own_faster_clock(desk):
-    from quantdesk import clock
     thread, calls, _ = desk
     thread.tick()
     thread.tick()
@@ -68,7 +67,6 @@ def test_crypto_researches_on_its_own_faster_clock(desk):
 
 
 def test_nasdaq_waits_for_a_new_bar(desk):
-    from quantdesk import clock
     thread, calls, _ = desk
     thread.tick(); thread.tick()
     _advance(21 * H)
@@ -81,7 +79,6 @@ def test_nasdaq_waits_for_a_new_bar(desk):
 
 
 def test_failed_ai_call_retries_the_same_venue(desk):
-    from quantdesk import clock
     thread, calls, outcome = desk
     thread.tick(); thread.tick()                        # both venues done
     _advance(4 * H + 60)
@@ -140,7 +137,6 @@ def test_requested_research_runs_even_when_not_due(desk):
 
 
 def test_crash_mid_experiment_closes_it_out(env, monkeypatch):
-    import threading
     from quantdesk import db, worker
     from quantdesk.research import gates
     from test_agent import _seed_nasdaq
