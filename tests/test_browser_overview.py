@@ -100,6 +100,7 @@ def test_phone_warnings_follow_to_every_page(desk):  # noqa: F811
     stop, offline = page.get_by_text("Emergency stop is on since"), page.get_by_text("The background worker is not running,")
     lost, demo = page.locator("#connection-alert"), page.get_by_text("Demo mode.")
     pw.expect(stop).to_be_visible(timeout=30000)
+    page.wait_for_load_state("networkidle")  # the refresh timer starts once everything has loaded
     page.route("**/api/state", lambda route: route.abort())
     page.clock.fast_forward(11000)
     for key in ("journal", "pipeline", "research", "strategies", "system", "floor", "time"):
