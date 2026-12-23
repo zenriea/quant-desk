@@ -1,5 +1,5 @@
 // The analyst journal.
-import { gateLabel, groupJournal, journalMatches, journalPresentation, readable, strategyName } from "../ui-model.mjs";
+import { gateLabel, groupJournal, journalMatches, journalPresentation, readable, storedWords, strategyName } from "../ui-model.mjs";
 import { $, isOperator, state } from "../core/state.mjs";
 import { authorLabel, cap, clock24, day, dt, esc, pct, rich, technical, zone } from "../core/format.mjs";
 import { api } from "../core/api.mjs";
@@ -63,6 +63,7 @@ Object.assign(moreButton, { type: "button", className: "btn feed-more", textCont
 moreButton.dataset.jid = "more";
 moreButton.addEventListener("click", async () => {
   if (moreButton.ariaBusy === "true") return;  // not disabled: that would drop the keyboard focus
+  if (moreButton.dataset.loaded) { state.paged += PAGE; renderFeed(); return; }  // already here, only past the display cap
   moreButton.ariaBusy = "true";
   try { await loadOlder(); } catch (err) { fail(err, "Could not load older journal entries."); }
   moreButton.ariaBusy = "false";
@@ -91,9 +92,10 @@ async function searchJournal() {
   const kinds = [...activeKinds()].join(",");
   if (!query) { state.search = { query: "", kinds: "", rows: [] }; return; }
   try {
-    const rows = await api(`/api/journal?limit=200&q=${encodeURIComponent(query)}${kinds ? `&kind=${encodeURIComponent(kinds)}` : ""}`);
+    const stored = storedWords(query);
+    const rows = await api(`/api/journal?limit=200&q=${encodeURIComponent(query)}${stored.map((s) => `&stored=${encodeURIComponent(s)}`).join("")}${kinds ? `&kind=${encodeURIComponent(kinds)}` : ""}`);
     if ($("#journal-search").value.trim() !== query) return;  // a newer search is on its way
-    state.search = { query, kinds, rows };
+    state.search = { query, kinds, rows: stored.length ? rows.filter((j) => journalMatches(j, query)) : rows, capped: rows.length >= 200 };
     renderFeed();
   } catch (err) { fail(err, "Could not search the full journal."); }
 }
@@ -171,7 +173,7 @@ function renderFeed(freshIds = new Set()) {
   const items = groupJournal(shown);
   const results = $("#journal-results");
   const more = matches.length > shown.length ? ` · showing ${shown.length}` : "";
-  const summary = query ? `${matches.length}${searched && state.search.rows.length >= 200 ? "+" : ""} ${matches.length === 1 ? "match" : "matches"} ${searched ? "in the full history" : "in loaded entries · searching the full history…"}${more}` :
+  const summary = query ? `${matches.length}${searched && state.search.capped ? "+" : ""} ${matches.length === 1 ? "match" : "matches"} ${searched ? "in the full history" : "in loaded entries · searching the full history…"}${more}` :
     matches.length > shown.length ? `Showing ${shown.length} of ${matches.length} loaded entries` : "";
   if (results.textContent !== summary) results.textContent = summary;
   if (!items.length) {
@@ -204,6 +206,7 @@ function renderFeed(freshIds = new Set()) {
     }
     desired.push(row); previous.delete(id);
   }
+  moreButton.dataset.loaded = matches.length > shown.length ? "1" : "";
   if (!query && (end > 0 || matches.length > shown.length)) { desired.push(moreButton); previous.delete("more"); }
   else if (document.activeElement === moreButton) $("#journal").focus({ preventScroll: true });
   previous.forEach((node) => node.remove());
