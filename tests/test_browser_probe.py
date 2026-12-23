@@ -44,6 +44,7 @@ def test_cash_only_probe_from_overview_to_detail(env, monkeypatch):
         pw.expect(overview).to_contain_text("All $100,000 is in cash.", timeout=30000)
         pw.expect(overview).to_contain_text("1 probe")
         pw.expect(overview).to_contain_text("No orders or fills yet.")
+        page.goto("http://desk.test/#pipeline")
         probes = page.get_by_role("heading", name="Active paper probes").locator("+ ul")
         pw.expect(probes).to_contain_text("NASDAQ")
         probes.get_by_role("link").click()

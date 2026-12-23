@@ -109,7 +109,7 @@ document.addEventListener("keydown", (e) => {
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   const tabs = TAB_KEYS.filter((x) => x !== "system" || isOperator());
   if (k === "?") showShortcuts();
-  else if (k === "/" && isOperator()) { $("#ask-input").focus(); $("#ask-input").scrollIntoView({ block: "nearest" }); }
+  else if (k === "/" && isOperator()) { goTo("journal"); $("#ask-input").focus(); $("#ask-input").scrollIntoView({ block: "nearest" }); }
   else if (k === "o") goTo("overview");
   else if (k === "j") goTo("journal");
   else if (k === "f") goTo("floor");

@@ -1,7 +1,7 @@
 // Limits, universe and system records.
 import { changeDirection, formatLimit, formatMoney as money, fromDisplay, LIMIT_FIELDS, parseSymbols, sameValue, symbolDiff, toDisplay, UNIT_SUFFIX } from "../ui-model.mjs";
 import { $, state } from "../core/state.mjs";
-import { ago, dt, esc, kv, pct } from "../core/format.mjs";
+import { ago, dt, esc, kv, num, pct } from "../core/format.mjs";
 import { api } from "../core/api.mjs";
 import { refresh } from "../core/boot.mjs";
 import { confirmDialog, fail, toast } from "../components/ui.mjs";
@@ -75,6 +75,8 @@ export async function renderSystem(body, version) {
         ${state.s.controls.basis_holds?.length ? `<button class="btn" data-ctl="release_basis_holds">Release held symbols (${esc(state.s.controls.basis_holds.join(", "))})…</button>` : ""}</div></div></div></div>
     <div class="section"><h3>Integrity & isolation</h3><div class="secondary small-text">
       Ledger rebuilt from fills: <b class="${sys.integrity.ok ? "passed-text" : "err"}">${sys.integrity.ok ? "matches" : "MISMATCH"}</b> (cash ${money(sys.integrity.cash, 2)}).
+      Database ${num((state.s.storage?.database_bytes || 0) / 1048576, 1)} MiB, write-ahead log ${num((state.s.storage?.wal_bytes || 0) / 1048576, 1)} MiB.
+      Off-platform backups ${state.s.backups?.enabled ? esc(state.s.backups.result || "scheduled") : "disabled"}${state.s.backups?.last_verified ? `, last verified ${dt(state.s.backups.last_verified)}` : ""}.
       Research-code sandbox: ${esc(sys.sandbox.mode)}, env ${esc(sys.sandbox.env)}, network namespace ${sys.sandbox.network_namespace ? "yes" : "no"},
       ${sys.sandbox.mode === "local" && !sys.sandbox.local_supported ? "<b>Python sandbox unavailable: requires Linux/Docker.</b>" : ""}
       ${sys.sandbox.cpu_seconds}s CPU / ${sys.sandbox.memory_mb} MB. LLM: ${esc(sys.llm.demo ? "demo (no key)" : sys.llm.model + " · effort " + sys.llm.effort)},

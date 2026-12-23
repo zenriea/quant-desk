@@ -37,7 +37,6 @@
       <div class="nav-label">Workspace</div>
       <nav class="desk-nav" aria-label="Workspace">
         <a class="nav-item active" href="#overview" data-nav="overview" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Overview</span></a>
-        <a class="nav-item" href="#floor" data-nav="floor"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="7" r="3"/><path d="M3 14c0-2 2-4 5-4s5 2 5 4M2 14h20M4 14v6m16-6v6M15 5h6v5h-6zM18 10v4"/></svg><span>Trading floor</span></a>
         <a class="nav-item" href="#pipeline" data-nav="pipeline"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8L3 5Z"/></svg><span>Pipeline</span><span class="nav-count" id="nav-live-count">–</span></a>
         <a class="nav-item" href="#research" data-nav="research"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6L4 19a1.4 1.4 0 0 0 1.2 2h13.6a1.4 1.4 0 0 0 1.2-2L14 9V3M7 15h10"/></svg><span>Research</span><span class="nav-count" id="nav-research-count">–</span></a>
         <a class="nav-item" href="#strategies" data-nav="strategies"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></svg><span>Strategies</span></a>
@@ -45,18 +44,19 @@
         <a class="nav-item" href="#orders" data-nav="orders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4"/></svg><span>Orders &amp; fills</span></a>
         <a class="nav-item" href="#market" data-nav="market"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4m0 16h16M7 14l4-5 4 3 5-7"/></svg><span>Market</span></a>
         <a class="nav-item" href="#time" data-nav="time"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.6 10a8 8 0 1 1-.5 4M12 8v5l3 2"/></svg><span>Time machine</span></a>
+        <a class="nav-item" href="#floor" data-nav="floor"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="7" r="3"/><path d="M3 14c0-2 2-4 5-4s5 2 5 4M2 14h20M4 14v6m16-6v6M15 5h6v5h-6zM18 10v4"/></svg><span>Trading floor</span></a>
       </nav>
       <div class="nav-label">Operations</div>
       <nav class="desk-nav" aria-label="Operations">
         <a class="nav-item" href="#journal" data-nav="journal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h10a2 2 0 0 1 2 2v16H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3ZM8 17h12M10 7h6M10 11h6"/></svg><span>Analyst journal</span></a>
         <a class="nav-item operator-only" href="#limits" data-nav="system"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z"/><path d="m8 12 3 3 5-6"/></svg><span>Limits &amp; system</span></a>
       </nav>
-      </div>
       <div class="sidebar-footer">
         <div class="environment-label"><span class="environment-dot"></span>Paper trading</div>
         <p>Simulated execution. No real money.</p>
         <button type="button" class="keys-hint" id="btn-keys"><kbd>?</kbd> Keyboard shortcuts</button>
         <button type="button" class="keys-hint about-hint" id="btn-about" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg> About QuantDesk</button>
+      </div>
       </div>
     </aside>
 
@@ -65,7 +65,7 @@
         <div class="desk-health" id="desk-health" role="status"><span class="health-indicator"></span><div><b>Connecting to the desk</b><small>Waiting for the first update</small></div></div>
         <div class="spacer"></div>
         <div class="operator-actions">
-          <a class="btn ghost theme-toggle" href="https://github.com/zenriea/quant-desk" target="_blank" rel="noopener noreferrer" title="Source on GitHub" aria-label="QuantDesk source on GitHub"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a>
+          <a class="btn ghost theme-toggle source-link" href="https://github.com/zenriea/quant-desk" target="_blank" rel="noopener noreferrer" title="Source on GitHub" aria-label="QuantDesk source on GitHub"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a>
           <button class="btn ghost theme-toggle" id="btn-theme" title="Toggle light/dark theme" aria-label="Toggle light/dark theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
           <button class="btn ghost hidden" id="btn-signin">Sign in</button>
           <button class="btn ghost hidden" id="btn-logout">Sign out</button>
@@ -81,17 +81,45 @@
       <div class="alert critical hidden" id="connection-alert" role="status"></div>
 
       <main class="layout" id="dashboard" data-view="overview">
-      <div class="col" id="overview" tabindex="-1">
+      <div class="col" data-panel="overview" id="overview" tabindex="-1">
         <h1 class="sr-only">QuantDesk overview</h1>
-         <section class="checkin" id="checkin" aria-label="Check-in summary" tabindex="-1"></section>
-        <section class="card briefing" id="briefing" aria-labelledby="briefing-heading">
+        <section class="checkin" id="checkin" aria-label="Check-in summary" tabindex="-1" hidden>
+          <div class="checkin-body" id="checkin-body"></div>
           <button class="btn" type="button" id="briefing-play"></button>
-          <h2 id="briefing-heading">Voice briefing</h2>
-          <p class="muted" id="briefing-note" role="status">The last 24 hours in about a minute</p>
-          <details id="briefing-text"><summary>Transcript</summary><ol></ol></details>
+        </section>
+        <section class="card briefing" id="briefing" aria-labelledby="briefing-heading" hidden>
+          <h2 id="briefing-heading">The last 24 hours</h2>
+          <p class="muted" id="briefing-note" role="status"></p>
+          <button class="btn small ghost" type="button" id="briefing-close">Hide text</button>
+          <ol id="briefing-text"></ol>
         </section>
         <section class="kpis" id="kpis" aria-label="Performance summary"></section>
 
+        <section class="card performance-card" aria-labelledby="performance-heading">
+          <div class="card-h"><h2 id="performance-heading">Account performance</h2><div class="spacer"></div>
+            <div class="range-control" id="equity-ranges" role="group" aria-label="Equity chart time range">
+              <button type="button" data-range="day" aria-pressed="false">1D</button><button type="button" data-range="week" aria-pressed="false">1W</button><button type="button" data-range="month" aria-pressed="false">1M</button><button type="button" class="active" data-range="all" aria-pressed="true">All</button>
+            </div></div>
+          <div class="performance-meta"><span id="equity-since">Waiting for equity snapshots</span><span>Net of simulated costs</span></div>
+          <div class="chart-tip" id="equity-tip"></div>
+           <div class="chart-wrap" id="equity-chart" role="img" aria-label="Account equity and benchmark chart"></div>
+          <div class="chart-range-note hidden" id="equity-range-note" role="status"></div>
+          <div class="chart-legend" id="equity-legend"></div>
+          <div class="performance-stats" id="performance-stats"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-h"><h2>Open positions</h2><div class="spacer"></div><span class="badge" id="pos-summary">No open positions</span></div>
+          <div class="card-b tbl-scroll" id="positions"></div>
+        </section>
+
+        <section class="card" aria-labelledby="events-heading">
+          <div class="card-h"><h2 id="events-heading">Recent events</h2><div class="spacer"></div><a href="#journal" data-nav="journal">Open the journal</a></div>
+          <ol class="card-b events" id="events"></ol>
+        </section>
+      </div>
+
+      <div class="col" data-panel="pipeline" hidden>
         <section class="card pipeline-card" id="pipeline" tabindex="-1" aria-labelledby="pipeline-heading">
           <div class="card-h"><h2 id="pipeline-heading">Trading pipeline</h2></div>
           <div class="card-b hidden" id="pipeline-body">
@@ -112,24 +140,6 @@
           </div>
         </section>
 
-        <section class="card">
-          <div class="card-h"><h2>Open positions</h2><div class="spacer"></div><span class="badge" id="pos-summary">No open positions</span></div>
-          <div class="card-b tbl-scroll" id="positions"></div>
-        </section>
-
-        <section class="card performance-card" aria-labelledby="performance-heading">
-          <div class="card-h"><h2 id="performance-heading">Account performance</h2><div class="spacer"></div>
-            <div class="range-control" id="equity-ranges" role="group" aria-label="Equity chart time range">
-              <button type="button" data-range="day" aria-pressed="false">1D</button><button type="button" data-range="week" aria-pressed="false">1W</button><button type="button" data-range="month" aria-pressed="false">1M</button><button type="button" class="active" data-range="all" aria-pressed="true">All</button>
-            </div></div>
-          <div class="performance-meta"><span id="equity-since">Waiting for equity snapshots</span><span>Net of simulated costs</span></div>
-          <div class="chart-tip" id="equity-tip"></div>
-           <div class="chart-wrap" id="equity-chart" role="img" aria-label="Account equity and benchmark chart"></div>
-          <div class="chart-range-note hidden" id="equity-range-note" role="status"></div>
-          <div class="chart-legend" id="equity-legend"></div>
-          <div class="performance-stats" id="performance-stats"></div>
-        </section>
-
         <section class="desk">
           <div class="card">
             <div class="card-h"><h2>Agent activity</h2></div>
@@ -140,7 +150,9 @@
             <div class="card-b" id="beliefs"></div>
           </div>
         </section>
+      </div>
 
+      <div class="col" data-panel="records" hidden>
         <section class="card records-card" id="records" tabindex="-1" aria-labelledby="records-heading">
           <div class="card-h"><h2 id="records-heading">Research</h2></div>
           <div class="tabs" role="tablist" aria-label="Desk records" id="tabs">
@@ -178,7 +190,7 @@
         </section>
       </div>
 
-      <section class="card floor" id="floor" tabindex="-1" aria-labelledby="floor-heading">
+      <section class="card floor" data-panel="floor" hidden id="floor" tabindex="-1" aria-labelledby="floor-heading">
         <div class="card-h"><h2 id="floor-heading">Trading floor</h2></div>
         <div class="floor-scene" id="floor-scene">
           <div class="floor-wall"><canvas id="floor-wall" aria-hidden="true"></canvas><dl class="floor-board" id="floor-board"></dl></div>
@@ -193,7 +205,7 @@
         <details class="record-details floor-key"><summary>What decides how they act</summary><div id="floor-key"></div></details>
       </section>
 
-      <section class="card time" id="time" tabindex="-1" aria-labelledby="time-heading">
+      <section class="card time" data-panel="time" hidden id="time" tabindex="-1" aria-labelledby="time-heading">
         <div class="card-h"><h2 id="time-heading">Time machine</h2></div>
         <form class="time-controls" id="time-controls">
           <button class="btn" type="button" data-step="earlier">Earlier entry</button>
@@ -210,7 +222,7 @@
           <p>Not kept, so not shown: live quotes, price charts as they looked then (old prices are corrected later), what the analyst was doing or planning at that second, headlines and the rivals' books. Past limits are not shown either; the operator finds each change in the audit log under Limits &amp; system. The list of beliefs is worked out by running today's rule for replacing old ones over the beliefs written by then.</p></details>
       </section>
 
-      <aside class="journal-col" id="journal" tabindex="-1" aria-labelledby="journal-heading">
+      <aside class="journal-col" data-panel="journal" hidden id="journal" tabindex="-1" aria-labelledby="journal-heading">
         <div class="card">
            <div class="card-h"><h2 id="journal-heading">Analyst journal</h2><div class="spacer"></div><span class="badge" id="live-badge"><span class="dot"></span>connecting</span></div>
            <div class="journal-search">

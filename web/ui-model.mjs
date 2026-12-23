@@ -132,6 +132,24 @@ export function groupJournal(entries) {
   return out.map((item) => item.entries?.length === 1 ? { entry: item.entries[0] } : item);
 }
 
+// The latest things that changed the desk. Fills that follow each other read as one event.
+export const EVENT_KINDS = ["decision", "fill", "risk", "review"];
+export function recentEvents(entries, n = 5) {
+  const out = [];
+  for (const entry of entries.filter((e) => EVENT_KINDS.includes(e.kind))) {
+    const fill = entry.kind === "fill" && /^Filled: (\w+) \S+ (\S+)/.exec(entry.title ?? ""), last = out.at(-1);
+    if (fill && last?.side === fill[1] && last.day === Math.floor(entry.ts / 86400)) {
+      last.symbols.push(fill[2]); last.refs = {};
+      const names = [...new Set(last.symbols)];
+      last.title = `${last.symbols.length} orders filled: ${fill[1]} ${names.slice(0, 5).join(", ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""}`;
+      continue;
+    }
+    if (out.length === n) break;
+    out.push({ ts: entry.ts, refs: entry.refs, ...journalPresentation(entry), ...(fill ? { side: fill[1], symbols: [fill[2]], day: Math.floor(entry.ts / 86400) } : {}) });
+  }
+  return out;
+}
+
 export function deskHealth(s) {
   const c = s.controls;
   if (c.emergency_stop) return { tone: "bad", label: "Emergency stop active" };
