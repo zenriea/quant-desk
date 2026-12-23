@@ -90,8 +90,18 @@ export function journalMatches(entry, query) {
   const { kind, title } = journalPresentation(entry);
   const refs = Object.entries(entry.refs || {}).flatMap(([key, id]) => [key.replace(/_id$/, ""), `#${id}`]);
   if (entry.llm_call_id) refs.push("model inputs", `#${entry.llm_call_id}`);
-  const text = [title, entry.title, entry.body, kind, String(entry.author ?? "").replaceAll("_", " "), ...refs].map(friendlyGates).join(" ").toLowerCase();
+  const text = [title, entry.title, entry.body, kind, entry.kind, String(entry.author ?? "").replaceAll("_", " "), ...refs].flatMap((part) => [part, readable(part)]).join(" ").toLowerCase();
   return query.toLowerCase().trim().split(/\s+/).every((word) => text.includes(word));
+}
+
+// The server searches the text as stored. These are the stored names whose wording on screen contains a typed word,
+// as "<word> <stored text>". They only widen the search: journalMatches decides which of its results are shown.
+export function storedWords(query) {
+  const wording = [...Object.entries(GATE_LABEL), ["strategy_allocation", settingLabel("strategy_allocation")], ...LIMIT_FIELDS.map((f) => [f.k, f.label]),
+    ["rejected:", "Not promoted (missed gates):"], ["new probe live:", "Probe started:"], ["exp:", "experiment"]];
+  const words = query.toLowerCase().trim().split(/\s+/).slice(0, 8).filter((word) => word.length > 1);
+  return [...new Set(words.flatMap((word) => wording.filter(([stored, label]) => label.toLowerCase().includes(word) && !stored.includes(word))
+    .map(([stored]) => `${word} ${stored}`)))].slice(0, 60);  // the server takes no more
 }
 
 // "<strategy>: waiting for the <time> <bar> bar" is written once per strategy for the same bar.
@@ -188,7 +198,7 @@ export function floorCast(s, equityRows) {
   const traders = s.strategies.map((t) => {
     const order = s.open_orders.find((o) => o.strategy_id === t.id);
     const curve = levels(sleeves.find((b) => b.id === t.id)?.curve);
-    return place({ key: `strategy-${t.id}`, id: t.id, role: t.probe ? "probe" : "strategy", name: t.name, venue: t.venue, curve, move: dayMove(curve, s.now) },
+    return place({ key: `strategy-${t.id}`, id: t.id, role: t.probe ? "probe" : "strategy", name: strategyName(t.name), venue: t.venue, curve, move: dayMove(curve, s.now) },
       order ? { mood: "trading", why: `Order open: ${order.side} ${order.symbol}.` }
         : t.last_fill_at && s.now - t.last_fill_at < 900 ? { mood: "trading", why: "An order filled in the last 15 minutes." } : null);
   });
@@ -259,6 +269,39 @@ export function gateCount(total, failed) {
 }
 
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
+// ---------------------------------------------------------------- display copy
+// US separators, like the text the server writes. A loss that rounds away is zero, never "−$0".
+export function formatMoney(v, digits = 0) {
+  if (v == null || isNaN(v)) return "–";
+  const text = Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return (v < 0 && /[1-9]/.test(text) ? "−$" : "$") + text;
+}
+// Five significant digits, whole units always kept: the rest is worth under a cent per hundred dollars held.
+export function formatQty(v) {
+  if (v == null) return "–";
+  const digits = v ? Math.min(10, Math.max(0, 4 - Math.floor(Math.log10(Math.abs(v))))) : 0;
+  return Number(v).toLocaleString("en-US", { maximumFractionDigits: digits });
+}
+export const strategyName = (name) => /_/.test(name ?? "") ? cap(name.replaceAll("_", " ")) : String(name ?? "");
+
+// Stored text names things the way the code does. This rewords it for reading; the page keeps the original
+// one click away. Code in backticks and the rules on a "Rule:" line stay as written.
+const IDENTIFIER = /(?<![\w./:-])[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?![\w(]|\.\w)/g;
+const settingLabel = (key) => key === "strategy_allocation" ? "Strategy allocation limit" : LIMIT_FIELDS.find((f) => f.k === key)?.label;
+function readableLine(line) {
+  const text = friendlyGates(line).replace(/ with \{\}/g, "").replace(/->/g, "→")
+    .replace(/(?:(with )|([\w)] ))?\{\s*((?:'\w+'|"\w+")\s*:[^{}]*)\}/g, (_, joined = "", after, pairs) => (after ? `${after}with ` : joined) + pairs.replace(/(['"])(\w+)\1\s*:\s*/g, (_m, _q, key) => `${settingLabel(key) || key.replaceAll("_", " ")} = `))
+    .replace(/\b(exp|experiment|strategy|order|hypothesis):(\d+)\b/g, (_, kind, id) => `${kind === "exp" ? "experiment" : kind} #${id}`);
+  return /^Rule( values)?: /.test(line) ? text : text
+    .replace(/(?<![\w.])\d[\d,]*\.\d{5,}(?= (?:[A-Z]|to \d|by ))/g, (n) => formatQty(Number(n.replaceAll(",", ""))))  // "7.211538 SOL-USD"
+    .replace(IDENTIFIER, (key, at, whole) => settingLabel(key) ||
+    (/(^|: )$/.test(whole.slice(0, at)) || /^ v\d/.test(whole.slice(at + key.length)) ? strategyName(key) : key.replaceAll("_", " ")));
+}
+export function readable(text) {
+  return String(text ?? "").split(/(`[^`\n]{1,300}`)/).map((part, i) => i % 2 ? friendlyGates(part) : part.split("\n").map(readableLine).join("\n")).join("");
+}
+
 // "1 strategy and 2 probes", never "3 strategies" when some of them are probes.
 export function liveLabel(strategies, probes) {
   const part = (n, one, many) => n ? `${n} ${n === 1 ? one : many}` : "";
@@ -464,7 +507,7 @@ export function briefingScript(b, zone) {
   const made = (v) => `${v < 0 ? "lost" : "made"} ${usd(v)}`;
   const count = (n, one) => `${n} ${n === 1 ? one : one === "strategy" ? "strategies" : one + "s"}`;
   const coin = (symbol) => symbol.replace(/-USD$/, "");
-  const people = (rows) => rows.slice(0, 2).map((r) => `the ${r.kind.toLowerCase()} ${r.name.length > 50 ? r.name.slice(0, 50).trimEnd() + "…" : r.name}`).join(" and ") +
+  const people = (rows) => rows.slice(0, 2).map((r) => ({ ...r, name: strategyName(r.name) })).map((r) => `the ${r.kind.toLowerCase()} ${r.name.length > 50 ? r.name.slice(0, 50).trimEnd() + "…" : r.name}`).join(" and ") +
     (rows.length > 2 ? `, and ${rows.length - 2} more` : "");
   const hour = +date(b.now, { hour: "numeric", hourCycle: "h23" }), a = b.account, c = b.closed;
   const out = [`Good ${hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}. This is your QuantDesk briefing for ${weekday(b.now)}.`];

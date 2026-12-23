@@ -33,11 +33,16 @@ def _like(word: str) -> str:
     return "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
-def search_clause(query: str) -> tuple[str, list]:
+def search_clause(query: str, stored: list[str] | tuple = ()) -> tuple[str, list]:
     """Every word must match. ``#12`` matches an entry that references record 12 (any kind) or model call 12;
-    other words match the title, body, kind, author or a referenced record type (``strategy``, ``experiment``)."""
+    other words match the title, body, kind, author or a referenced record type (``strategy``, ``experiment``).
+    ``stored`` holds "<word> <stored text>" pairs: the page rewords some stored names, so that text counts as the word."""
+    reworded: dict[str, list[str]] = {}
+    for word, _, text in (pair.lower().partition(" ") for pair in stored):
+        if text.strip():
+            reworded.setdefault(word, []).append(_like(text))
     parts, params = [], []
-    for word in query.lower().split()[:8]:
+    for word in dict.fromkeys(query.lower().split()[:8]):
         if word.startswith("#") and word[1:].isdigit():
             parts.append("(EXISTS (SELECT 1 FROM json_each(journal.refs) WHERE json_each.type IN ('integer', 'text') "
                          "AND CAST(json_each.value AS TEXT) = ?) OR llm_call_id = ?)")
@@ -45,15 +50,17 @@ def search_clause(query: str) -> tuple[str, list]:
             continue
         like = _like(word)
         key = like[1:]  # a record type: "strategy" matches the strategy_id key
+        also = reworded.get(word, [])
         parts.append("(lower(title) LIKE ? ESCAPE '\\' OR lower(body) LIKE ? ESCAPE '\\' OR kind LIKE ? ESCAPE '\\' "
                      "OR replace(author, '_', ' ') LIKE ? ESCAPE '\\' "
-                     "OR EXISTS (SELECT 1 FROM json_each(journal.refs) WHERE json_each.key LIKE ? ESCAPE '\\'))")
-        params += [like, like, like, like, key]
+                     "OR EXISTS (SELECT 1 FROM json_each(journal.refs) WHERE json_each.key LIKE ? ESCAPE '\\')"
+                     + " OR lower(title) LIKE ? ESCAPE '\\' OR lower(body) LIKE ? ESCAPE '\\'" * len(also) + ")")
+        params += [like, like, like, like, key, *(p for text in also for p in (text, text))]
     return " AND ".join(parts), params
 
 
 def recent(limit: int = 100, after_id: int = 0, kinds: list[str] | None = None, query: str | None = None,
-           before_id: int | None = None) -> list[dict]:
+           before_id: int | None = None, stored: list[str] | tuple = ()) -> list[dict]:
     sql = "SELECT * FROM journal WHERE id>?"
     params: list = [after_id]
     if before_id:
@@ -63,7 +70,7 @@ def recent(limit: int = 100, after_id: int = 0, kinds: list[str] | None = None, 
         sql += f" AND kind IN ({','.join('?' * len(kinds))})"
         params += kinds
     if query and query.strip():
-        clause, qp = search_clause(query)
+        clause, qp = search_clause(query, stored)
         if clause:
             sql += " AND " + clause
             params += qp

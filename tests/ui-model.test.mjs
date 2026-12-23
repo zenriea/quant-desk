@@ -632,3 +632,64 @@ test("the comparison starts at the benchmark's first record", () => {
   assert.equal(benchmarkRows(rows.slice(1)).length, 2);
   assert.deepEqual(benchmarkRows([row(0, 1, null)]), [row(0, 1, null)]);  // none at all: nothing to start from
 });
+
+test("money never shows a negative zero", async () => {
+  const { formatMoney } = await import("../web/ui-model.mjs");
+  assert.equal(formatMoney(-0.3), "$0");
+  assert.equal(formatMoney(-0.004, 2), "$0.00");
+  assert.equal(formatMoney(-0.3, 2), "−$0.30");
+  assert.equal(formatMoney(-0.6), "−$1");
+  assert.equal(formatMoney(1234.5, 2), "$1,234.50");
+  assert.equal(formatMoney(null), "–");
+});
+
+test("quantities keep five significant digits and never lose a whole unit", async () => {
+  const { formatQty } = await import("../web/ui-model.mjs");
+  assert.equal(formatQty(5.717916), "5.7179");
+  assert.equal(formatQty(12.617412), "12.617");
+  assert.equal(formatQty(8123.456789), "8,123.5");
+  assert.equal(formatQty(1234567.89), "1,234,568");
+  assert.equal(formatQty(0.010315), "0.010315");
+  assert.equal(formatQty(0.00012345), "0.00012345");
+  assert.equal(formatQty(-1.5), "-1.5");
+  assert.equal(formatQty(1000), "1,000");
+  assert.equal(formatQty(0), "0");
+  assert.equal(formatQty(null), "–");
+});
+
+test("stored text reads in words, while rules and code stay as written", async () => {
+  const { readable, strategyName } = await import("../web/ui-model.mjs");
+  assert.equal(strategyName("defensive_lowvol_rotation_trend v2"), "Defensive lowvol rotation trend v2");
+  assert.equal(strategyName("Pullback in big tech v1"), "Pullback in big tech v1");
+  assert.equal(readable("Probe started: defensive_lowvol v1"), "Probe started: Defensive lowvol v1");
+  assert.equal(readable("defensive_lowvol: waiting"), "Defensive lowvol: waiting");
+  assert.equal(readable("resized from 4.782152 to 1.594051 by strategy_allocation"), "resized from 4.7822 to 1.5941 by Strategy allocation limit");
+  assert.equal(readable("no room under max_gross_pct (room $0.00)"), "no room under Max gross exposure (room $0.00)");
+  assert.equal(readable("see exp:1 and strategy:12 -> weak"), "see experiment #1 and strategy #12 → weak");
+  assert.equal(readable("exit rule `close < x_y` with {'thr': 84, 'fast_len': 10}; time stop"), "exit rule `close < x_y` with thr = 84, fast len = 10; time stop");
+  assert.equal(readable("exit rule `close < 0` with {}; time stop"), "exit rule `close < 0`; time stop");
+  assert.equal(readable('{"max_gross_pct": 0.8}'), "Max gross exposure = 0.8");
+  // A rule is code even without backticks: only its result arrow and its settings are reworded.
+  assert.equal(readable("Rule values: rolling_max(close, fast_len) = 3 > my_level = 2 -> true"), "Rule values: rolling_max(close, fast_len) = 3 > my_level = 2 → true");
+  assert.equal(readable("Rule: close < my_level {'thr': 84}"), "Rule: close < my_level with thr = 84");
+  assert.equal(readable("defensive_lowvol: bought 1,017.211538 SOL-USD at 124.80."), "Defensive lowvol: bought 1,017.2 SOL-USD at 124.80.");
+  assert.equal(readable("bought 0.010315 BTC-USD at 87250.123456"), "bought 0.010315 BTC-USD at 87250.123456");
+  assert.equal(readable("Failed gates: deflated_psr"), "Failed gates: Deflated PSR");
+  assert.equal(readable("at https://x.test/a_b and QD_LLM_KEY"), "at https://x.test/a_b and QD_LLM_KEY");
+  assert.equal(readable(null), "");
+});
+
+test("journal search finds the words on screen as well as the stored ones", () => {
+  const entry = { kind: "risk", title: "Risk engine resized buy SPY", body: "resized from 2 to 1 by strategy_allocation" };
+  assert.ok(journalMatches(entry, "allocation limit"));
+  assert.ok(journalMatches(entry, "strategy_allocation"));
+  assert.ok(journalMatches({ kind: "decision", title: "Probe started: Momentum", refs: { probe: true } }, "decision"));  // the stored kind too
+});
+
+test("a full-history search names the stored words behind the ones on screen", async () => {
+  const { storedWords } = await import("../web/ui-model.mjs");
+  assert.deepEqual(storedWords("Allocation LIMIT"), ["limit strategy_allocation"]);
+  assert.deepEqual(storedWords("2× costs"), ["2× test_return_cost_x2", "2× min_cost_stress_return", "costs test_return_cost_x2", "costs min_cost_stress_return"]);
+  assert.ok(storedWords("not promoted").includes("promoted rejected:"));
+  assert.deepEqual(storedWords("momentum #17 a"), []);
+});

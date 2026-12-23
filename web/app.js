@@ -1,17 +1,23 @@
 // QuantDesk UI. Vanilla JS; every server string is escaped before it touches the DOM.
-import { benchmarkRows, changeDirection, deskHealth, displayedActivity, equityComparison, equityInRange, floorCast, floorMarkets, FLOOR_MOVES, formatLimit, friendlyGates, fromDisplay, gateCount, gateLabel,
-  briefingScript, checkinSummary, compareExperiments, directionText, englishVoice, groupJournal, holdoutLabel, journalMatches, journalPresentation, leagueRows, limitUsage, LIMIT_FIELDS, parseSymbols, rewindSummary, sameValue, symbolDiff, showAnnualizedReturn, toDisplay, tradingVerdict, UNIT_SUFFIX } from "./ui-model.mjs?v=bench";
-import { drawFreeDesk, drawPerson, drawWall, PERSON_H, personWidth } from "./floor.mjs?v=bench";
+import { benchmarkRows, changeDirection, deskHealth, displayedActivity, equityComparison, equityInRange, floorCast, floorMarkets, FLOOR_MOVES, formatLimit, formatMoney as money, formatQty as qty, fromDisplay, gateCount, gateLabel,
+  briefingScript, checkinSummary, compareExperiments, directionText, englishVoice, groupJournal, holdoutLabel, journalMatches, journalPresentation, leagueRows, limitUsage, LIMIT_FIELDS, parseSymbols, readable, rewindSummary, sameValue, storedWords, strategyName, symbolDiff, showAnnualizedReturn, toDisplay, tradingVerdict, UNIT_SUFFIX } from "./ui-model.mjs?v=quick";
+import { drawFreeDesk, drawPerson, drawWall, PERSON_H, personWidth } from "./floor.mjs?v=quick";
 
 const $ = (s, el = document) => el.querySelector(s);
 // Viewers (read-only share) see results, never controls, prompts or limits.
 const isOperator = () => state.role !== "viewer";
-const state = { s: null, journal: [], search: { query: "", kinds: "", rows: [] }, lastId: 0, filter: new Set(), tab: "research", charts: {}, symbol: null, es: null,
+const state = { s: null, journal: [], oldest: {}, paged: 0, search: { query: "", kinds: "", rows: [] }, lastId: 0, filter: new Set(), tab: "research", charts: {}, symbol: null, es: null,
   timers: [], booting: false, role: "operator", researchSort: { key: "id", dir: -1 }, researchRows: null, tabVersion: 0, lastRefresh: null, equityRows: [], equityRange: "all", equityDecimals: 0, tabKey: null };
 
 // ---------------------------------------------------------------- helpers
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const rich = (v) => friendlyGates(esc(v)).replace(/`([^`\n]{1,300})`/g, "<code>$1</code>");
+const rich = (v) => esc(readable(v)).replace(/`([^`\n]{1,300})`/g, "<code>$1</code>");
+// What the records say word for word, one click away. Nothing when the page shows the same words already.
+function technical(texts, facts = []) {
+  const raw = [...facts.filter(Boolean), ...new Set(texts.filter((t) => t && readable(t) !== t))];
+  return raw.length ? `<details class="entry-details raw"><summary>Technical details</summary><div class="pre">${raw.map(esc).join("\n\n")}</div></details>` : "";
+}
+const exactQty = (label, v) => v == null || Number(qty(v).replaceAll(",", "")) === v ? "" : `${label} ${v}`;
 // Objects from the records (grids, sizing, invalidation, audit detail) read as key = value pairs, not JSON.
 function kv(obj) {
   if (obj == null || (typeof obj === "object" && !Object.keys(obj).length)) return `<span class="muted">none</span>`;
@@ -22,21 +28,21 @@ function kv(obj) {
 // The desk is written in English and its journal text is generated server-side with
 // US number formatting; keep both sides of the same figure identical.
 const LOCALE = "en-US";
-const money = (v, d = 0) => v == null || isNaN(v) ? "–" : (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d });
 const pct = (v, d = 2, sign = true) => {
   if (v == null || !Number.isFinite(v)) return "–";
   const magnitude = Math.abs(v * 100).toFixed(d);
   return (Number(magnitude) === 0 ? "" : v < 0 ? "−" : sign ? "+" : "") + magnitude + "%";
 };
 const num = (v, d = 2) => v == null || isNaN(v) ? "–" : Number(v).toLocaleString(LOCALE, { maximumFractionDigits: d, minimumFractionDigits: Math.min(d, 2) > 0 && Math.abs(v) < 1000 ? Math.min(d, 2) : 0 });
-const qty = (v) => v == null ? "–" : Number.isInteger(v) ? v.toLocaleString(LOCALE) : Number(v).toLocaleString(LOCALE, { maximumFractionDigits: 6 });
 const px = (v) => v == null ? "–" : Number(v).toLocaleString(LOCALE, { maximumFractionDigits: v < 0.01 ? 10 : v < 1 ? 6 : v < 100 ? 4 : 2, minimumFractionDigits: 2 });
 const signCls = (v) => (v > 0 ? "up" : v < 0 ? "down" : "");
 // Drawn marks in the rail's stroke style, never text glyphs.
 const svgMark = (d, cls = "") => `<svg class="mark-svg ${cls}" viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
 const MARK = { up: svgMark("M8 3.5 13 11H3z", "fill"), down: svgMark("M8 12.5 3 5h10z", "fill"), pass: svgMark("m3.5 8.5 3 3 6-7"), fail: svgMark("m4.5 4.5 7 7m0-7-7 7") };
 const arrow = (v) => (v > 0 ? MARK.up : v < 0 ? MARK.down : "");
-const dt = (ts) => ts ? new Date(ts * 1000).toLocaleString(LOCALE, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "–";
+// Times are the browser's own, while the desk's written explanations use UTC: every clock names its zone.
+const dt = (ts) => ts ? new Date(ts * 1000).toLocaleString(LOCALE, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "short" }) : "–";
+const zone = (ts) => new Intl.DateTimeFormat(LOCALE, { timeZoneName: "short" }).formatToParts(ts * 1000).find((part) => part.type === "timeZoneName").value;
 const day = (ts) => ts ? new Date(ts * 1000).toLocaleDateString(LOCALE, { year: "numeric", month: "short", day: "numeric" }) : "–";
 function ago(ts) {
   if (!ts) return "–";
@@ -124,8 +130,8 @@ function notifyFromJournal(j) {
   const failed = j.kind === "system" && /failed|paused|could not/i.test(t);
   if (!(research || failed || j.kind === "fill" || j.kind === "risk")) return;
   const tone = j.kind === "risk" || failed ? "bad" : kind === "probe" ? "probe" : /^(Allocating|New strategy live)/.test(t) || j.kind === "fill" ? "good" : "info";
-  const body = Array.isArray(refs.trade_checks) ? "See the journal for recorded evidence and the analyst’s rationale." : friendlyGates(j.body || "");
-  toast(friendlyGates(t), { tone, detail: body.slice(0, 160) + (body.length > 160 ? "…" : ""), exp: refs.experiment_id });
+  const body = Array.isArray(refs.trade_checks) ? "See the journal for recorded evidence and the analyst’s rationale." : readable(j.body);
+  toast(readable(t), { tone, detail: body.slice(0, 160) + (body.length > 160 ? "…" : ""), exp: refs.experiment_id });
 }
 const CTL_MSG = { research_nasdaq: ["NASDAQ research started", "Takes about a minute. You'll get a notification with the result."],
   research_crypto: ["Crypto research started", "Takes about a minute. You'll get a notification with the result."],
@@ -261,7 +267,7 @@ $("#btn-theme").addEventListener("click", () => {
 
 // ---------------------------------------------------------------- top bar & alerts
 const clock24 = (ts, seconds = false) => new Date(ts * 1000).toLocaleTimeString(undefined,
-  { hour: "2-digit", minute: "2-digit", ...(seconds ? { second: "2-digit" } : {}), hourCycle: "h23" });
+  { hour: "2-digit", minute: "2-digit", ...(seconds ? { second: "2-digit" } : {}), hourCycle: "h23" }) + (seconds ? ` ${zone(ts)}` : "");
 function renderBadges(s) {
   // Mode badges (paper, demo, synthetic) and anything in trouble always show; routine status folds away on phones.
   const b = [];
@@ -418,7 +424,7 @@ function themedChartOptions() {
           : d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); } },
     crosshair: { mode: 0 },
     // Enough decimals for the visible range: a flat $100,000 account must not show "$100,000" four times.
-    localization: { priceFormatter: (v) => Math.abs(v) >= 1000
+    localization: { timeFormatter: dt, priceFormatter: (v) => Math.abs(v) >= 1000
       ? "$" + v.toLocaleString(LOCALE, { minimumFractionDigits: state.equityDecimals, maximumFractionDigits: state.equityDecimals })
       : Math.abs(v) < 1 ? String(Number(v.toPrecision(4))) : v.toFixed(Math.abs(v) < 10 ? 3 : 2) },
   };
@@ -513,7 +519,7 @@ function renderEquity() {
   $("#equity-legend").innerHTML = [[live ? "--live" : "--text-primary", "Account (net of costs)", ""], ["--series-2", `${bs} buy & hold`, "dashed"], ["--series-3", "BTC-USD buy & hold", "dotted"], ...(idle ? [["--series-1", "Account without idle cash in QQQ", ""]] : [])]
     .map(([v, l, k]) => `<span><span class="sw ${k}" style="--sw:var(${v})"></span>${esc(l)}</span>`).join("") +
     `<a class="chart-credit" href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">Charts: TradingView Lightweight Charts</a>`;
-  $("#equity-since").textContent = rows.length ? dateSpan(rows[0].ts, rows.at(-1).ts) : "No recorded marks in this period";
+  $("#equity-since").textContent = rows.length ? `${dateSpan(rows[0].ts, rows.at(-1).ts)} · times in ${zone(rows.at(-1).ts)}` : "No recorded marks in this period";
   $("#equity-chart").setAttribute("aria-label", `Account equity, ${bs} and BTC-USD benchmarks · ${$("#equity-since").textContent}`);
   renderEquityComparison(rows);
 }
@@ -535,9 +541,9 @@ function renderNow(s) {
   const nexts = (a.next_actions || []).slice(0, 4);
   $("#now").innerHTML = `
     <div class="now-activity act-${esc(a.activity || "starting")}">${esc(cap(a.activity || "starting"))}</div>
-    <div class="now-detail">${esc(a.detail || "")}${a.updated_at ? ` <span class="muted">· ${ago(a.updated_at)}</span>` : ""}</div>
+    <div class="now-detail">${esc(readable(a.detail))}${a.updated_at ? ` <span class="muted">· ${ago(a.updated_at)}</span>` : ""}</div>
     ${s.open_orders.length && !s.controls.emergency_stop ? `<div class="now-orders"><b>${s.open_orders.length}</b> open order${s.open_orders.length > 1 ? "s" : ""} waiting for a fill</div>` : ""}
-    <ul class="next-list">${nexts.map((n) => `<li><span>${esc(n.what)}</span>${actionTime(n)}</li>`).join("")}</ul>`;
+    <ul class="next-list">${nexts.map((n) => `<li><span>${esc(readable(n.what))}</span>${actionTime(n)}</li>`).join("")}</ul>`;
 }
 const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
 
@@ -579,8 +585,8 @@ function forwardTables(s) {
   const place = league.findIndex((b) => b.desk), ranked = league.filter((b) => b.excess != null).length;
   return { rank: !baselines.length ? "not started" : league[place].excess == null ? (s.account.benchmark_equity ? "your desk is not ranked after a benchmark change" : "too early to rank your desk") : `your desk is ${place + 1} of ${ranked}`,
     sleeves: sleeves.length ? table("Strategies and probes", ["Name", "Since start", "Return", "P&amp;L"], sleeves.map((b) => row(
-      `<a href="#" data-strat="${b.id}">${esc(b.name)}</a>`, `${b.probe ? "Probe" : "Validated"} · ${esc(b.venue)} · since ${dt(b.started_at)}`,
-      b.curve, b.name, b.unit_return == null ? ["waiting", "–"] : [ret(b.unit_return), money(b.pnl)]))) : `<p class="muted">No strategy or probe has started yet.</p>`,
+      `<a href="#" data-strat="${b.id}">${esc(strategyName(b.name))}</a>`, `${b.probe ? "Probe" : "Validated"} · ${esc(b.venue)} · since ${dt(b.started_at)}`,
+      b.curve, strategyName(b.name), b.unit_return == null ? ["waiting", "–"] : [ret(b.unit_return), money(b.pnl)]))) : `<p class="muted">No strategy or probe has started yet.</p>`,
     league: baselines.length ? table("Rival league", ["Name", "Since start", "Return", "Vs. benchmark", "Worst drawdown", "Exposure", "Costs", "Closed trades"],
       league.map((b, i) => b.desk ? row(`${b.excess == null ? "" : `${i + 1}. `}<b>Your desk</b>`, `The AI analyst's account${s.account.idle.pnl ? ", without idle cash in QQQ" : ""}${b.started ? ` · since ${day(b.started)}` : ""}`, b.curve, b.name,
         [ret(b.total_return), b.excess == null ? "–" : pp(b.excess), pct(b.drawdown), b.exposure == null ? "–" : pct(b.exposure, 0, false), "–", "–"]) :
@@ -630,7 +636,7 @@ function renderFloor(s = state.s) {
       }
       desk.person = person;
       const link = desk.el.firstChild, exp = person.experiment;
-      link.className = `floor-desk ${person.mood}`;
+      link.className = `floor-desk ${person.mood} ${person.role}`;
       link.href = person.id ? `#strategy-${person.id}` : person.role === "rival" ? "#pipeline" : exp ? `#experiment-${exp}` : "#journal";
       for (const [k, v] of Object.entries({ strat: person.id, nav: person.role === "rival" ? "pipeline" : person.role === "analyst" && !exp ? "journal" : null, exp, league: person.role === "rival" ? "1" : null })) {
         if (v) link.dataset[k] = v; else delete link.dataset[k];
@@ -664,7 +670,7 @@ function paintFloor() {
   if (!scale) return;
   const board = $("#floor-board"), left = Math.floor(board.offsetLeft / scale), right = Math.ceil((board.offsetLeft + board.offsetWidth) / scale);
   floorColors = Object.fromEntries(["wall", "wallEdge", "skirting", "frame", "sill", "day", "night", "cloud", "cityDay", "cityNight", "paneDay", "shadow", "chair", "desk0", "desk1", "desk2", "desk3",
-    "metal", "screen", "screenOff", "glass", "steam", "dim", "neutral", "good", "bad"].map((k) => [k, cssVar(`--fl-${k}`)]));
+    "metal", "screen", "screenOff", "glass", "steam", "dim", "neutral", "good", "bad", "probe"].map((k) => [k, cssVar(`--fl-${k}`)]));
   wall.width = w; wall.height = h;
   drawWall(wall.getContext("2d"), w, h, [[0, left], [right, w]], state.s.sessions.NASDAQ.open, floorColors);
   document.querySelectorAll(".floor-free canvas").forEach((canvas) => drawFreeDesk(canvas.getContext("2d"), floorColors));
@@ -756,7 +762,7 @@ function renderPipeline(s) {
   updatePipelineSection("#pipeline-body .pipeline-grid", `
       <div><h3>Active paper probes</h3>
         ${activeProbes.length ? `<ul class="cands">${activeProbes.map((s) => `<li><div class="cand-main">
-          <a href="#" data-strat="${s.id}">${esc(s.name)}</a>
+          <a href="#" data-strat="${s.id}">${esc(strategyName(s.name))}</a>
           <small>${esc(s.venue)} · Forward paper test · ${esc(s.status)}</small></div></li>`).join("")}</ul>`
           : `<p class="muted">No paper probes running.</p>`}
         <h3>Candidates for review</h3>
@@ -781,15 +787,15 @@ function renderPipeline(s) {
 // Phone check-in: is it trading, why, what happened last, what happens next. Shown above the KPIs on narrow screens.
 function renderCheckin(s = state.s, v = s && tradingVerdict(s)) {
   if (!s) return;
-  const last = state.journal[0];
+  const last = state.journal.find((j) => j.kind !== "system");  // a restart is not news about the desk's work
   const { text, next, nextLabel } = checkinSummary(s, v);
   $("#checkin").className = `checkin ${esc(v.tone)}`;
-  $("#checkin").innerHTML = `<div class="verdict ${esc(v.tone)}"><span class="verdict-dot" aria-hidden="true"></span><p>${esc(text)}</p></div>
+  $("#checkin").innerHTML = `<div class="verdict ${esc(v.tone)}"><span class="verdict-dot" aria-hidden="true"></span><p>${esc(readable(text))}</p></div>
     <dl class="checkin-rows">
       ${last ? `<div><dt>Latest</dt><dd><a href="#journal" data-nav="journal">${rich(journalPresentation(last).title)}</a> <span class="muted num">${ago(last.ts)}</span></dd></div>` : ""}
       ${v.exp ? `<div><dt>Evidence</dt><dd><a href="#" data-exp="${esc(v.exp)}">Experiment #${esc(v.exp)}</a>${v.gates?.length ?
         ` <span class="muted">· failed ${v.gates.map((g) => esc(gateLabel(g))).join(", ")}</span>` : ""}</dd></div>` : ""}
-      ${next ? `<div><dt>${esc(nextLabel)}</dt><dd>${esc(next.what)} ${actionTime(next)}</dd></div>` : ""}
+      ${next ? `<div><dt>${esc(nextLabel)}</dt><dd>${esc(readable(next.what))} ${actionTime(next)}</dd></div>` : ""}
     </dl>`;
 }
 
@@ -874,7 +880,7 @@ let timeAt = null, timeRun = 0, timeView = null, timeTimer = null, timeLoad = nu
 const timeRow = (title, note, value = "") => `<li><div><b>${title}</b>${note ? `<span>${note}</span>` : ""}</div>${value ? `<span class="num">${value}</span>` : ""}</li>`;
 const TIME_STATUS = { live: "Live", waiting: "Waiting for money", retired: "Retired" };
 function timeLabel() {
-  $("#time-at").textContent = new Date(timeAt * 1000).toLocaleString(LOCALE, { weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  $("#time-at").textContent = new Date(timeAt * 1000).toLocaleString(LOCALE, { weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "short" });
   $("#time-slider").setAttribute("aria-valuetext", $("#time-at").textContent);
 }
 // While a moment loads, the figures on screen still belong to the one before it.
@@ -918,13 +924,13 @@ function renderTime(r) {
   const live = r.strategies.filter((s) => s.status !== "retired"), retired = r.strategies.length - live.length;
   $("#time-grid").innerHTML = panel("Account", a ? [timeRow("Account value", `recorded ${dt(a.at)}`, money(a.equity)), timeRow("Cash", "", money(a.cash)), timeRow("Invested", "", money(a.gross)),
       timeRow("Since the start", a.benchmark_return == null ? "" : `${esc(a.benchmark)} ${pct(a.benchmark_return)}`, pct(a.return))] : [], "No account record yet.") +
-    panel("Holdings", r.positions.map((p) => timeRow(esc(p.symbol), `${qty(p.qty)} at ${p.mark == null ? "no recorded price yet" : "$" + px(p.mark)} · ${esc(p.strategy)}`, money(p.value))), "Nothing was held.") +
-    panel("Strategies and probes", [...live.map((s) => timeRow(esc(s.name), `${s.probe ? "Probe" : "Strategy"} #${s.id} · ${TIME_STATUS[s.status]}${s.allocation ? ` with ${money(s.allocation)}` : ""}`, s.pnl == null ? "" : money(s.pnl, 2))),
+    panel("Holdings", r.positions.map((p) => timeRow(esc(p.symbol), `${qty(p.qty)} at ${p.mark == null ? "no recorded price yet" : "$" + px(p.mark)} · ${esc(strategyName(p.strategy))}`, money(p.value))), "Nothing was held.") +
+    panel("Strategies and probes", [...live.map((s) => timeRow(esc(strategyName(s.name)), `${s.probe ? "Probe" : "Strategy"} #${s.id} · ${TIME_STATUS[s.status]}${s.allocation ? ` with ${money(s.allocation)}` : ""}`, s.pnl == null ? "" : money(s.pnl, 2))),
       ...(retired ? [timeRow(`${retired} retired by then`, "")] : [])], "None had been approved yet.") +
     panel("Open orders", r.orders.map((o) => timeRow(`${cap(esc(o.side))} ${esc(o.symbol)}`, `Order #${o.id}`, `${qty(o.filled)} of ${qty(o.qty)} filled`)), "No order was waiting.") +
     panel(`Research <small>${r.research.tested} tested, ${r.research.passed} passed</small>`, r.research.latest.map((e) => timeRow(esc(e.title), `#${e.id} · ${esc(EXP_STATUS[e.status] || cap(e.status))}`, e.test_return == null ? "" : pct(e.test_return))), "Nothing had been tested yet.") +
     panel("What the analyst believed", r.beliefs.map((b) => timeRow(esc(b.statement), `${MARKET_NAME[b.venue] || "Both markets"} · ${esc(b.confidence)} confidence`)), "No beliefs yet.") +
-    `<section class="time-journal"><h3>Latest in the journal</h3>${r.journal.length ? `<ul>${r.journal.map((j) => `<li><time class="num">${dt(j.ts)}</time><details><summary>${rich(journalPresentation(j).title)}</summary><p>${rich(j.body) || "No more was written."}</p></details></li>`).join("")}</ul>` : '<p class="muted">Nothing had been written yet.</p>'}</section>`;
+    `<section class="time-journal"><h3>Latest in the journal</h3>${r.journal.length ? `<ul>${r.journal.map((j) => `<li><time class="num">${dt(j.ts)}</time><details><summary>${rich(journalPresentation(j).title)}</summary><p>${rich(j.body) || "No more was written."}</p>${technical([j.title, j.body])}</details></li>`).join("")}</ul>` : '<p class="muted">Nothing had been written yet.</p>'}</section>`;
 }
 $("#time-slider").addEventListener("input", (e) => {
   timeAt = +e.target.value; timeLabel(); timeBusy(true); timeRun++; timePicks++;
@@ -947,10 +953,10 @@ $("#time-controls").addEventListener("click", (e) => {
 function evidenceLinks(ev) {
   return (ev || []).map((r) => {
     const [t, id] = String(r).split(":");
-    if (t === "experiment") return `<a href="#" data-exp="${esc(id)}">${esc(r)}</a>`;
-    if (t === "strategy") return `<a href="#" data-strat="${esc(id)}">${esc(r)}</a>`;
-    if (t === "order") return `<a href="#" data-order="${esc(id)}">${esc(r)}</a>`;
-    return esc(r);
+    if (t === "experiment") return `<a href="#" data-exp="${esc(id)}">${esc(readable(r))}</a>`;
+    if (t === "strategy") return `<a href="#" data-strat="${esc(id)}">${esc(readable(r))}</a>`;
+    if (t === "order") return `<a href="#" data-order="${esc(id)}">${esc(readable(r))}</a>`;
+    return esc(readable(r));
   }).join(", ");
 }
 function renderBeliefs(s) {
@@ -980,25 +986,33 @@ function renderPositions(s) {
     return `<tr class="clickable" data-pos="${esc(key)}">
       <td><button type="button" class="row-toggle" data-pos-toggle aria-expanded="${open}" aria-label="${open ? "Hide" : "Show"} why ${esc(r.symbol)} was ${r.qty < 0 ? "sold short" : "bought"} and its exit rules">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><b>${esc(r.symbol)}</b></button><div class="muted cell-sub">${esc(r.venue)}${r.qty < 0 ? " · short" : ""}</div></td>
-      <td>${esc(r.strategy)}${r.probe ? ' <span class="probe-chip">probe</span>' : ""}</td>
+      <td>${esc(strategyName(r.strategy))}${r.probe ? ' <span class="probe-chip">probe</span>' : ""}</td>
       <td class="r num">${qty(r.qty)}</td>
       <td class="r num">${px(r.avg_cost)}</td>
-      <td class="r num">${px(r.mark)}<div class="muted cell-sub">${esc((r.mark_basis || "").replace("_", " "))} · ${ago(r.mark_as_of)}</div></td>
+      <td class="r num">${px(r.mark)}</td>
       <td class="r num">${money(r.value)}</td>
-      <td class="r num ${signCls(r.unrealized)}">${arrow(r.unrealized)}${money(r.unrealized)}<div class="cell-sub">${pct(r.unrealized_pct)}</div></td>
+      <td class="r num ${signCls(r.unrealized)}">${arrow(r.unrealized)}${money(r.unrealized, 2)}<div class="cell-sub">${pct(r.unrealized_pct)}</div></td>
       <td class="r num">${pct(r.weight, 1, false)}</td>
     </tr>
-    ${open ? `<tr class="detail-row"><td colspan="8"><div class="detail-grid">
+    ${open ? `<tr class="detail-row"><td colspan="8"><p class="secondary mark-source">Marked at ${px(r.mark)} · ${esc((r.mark_basis || "basis not recorded").replaceAll("_", " "))} · ${ago(r.mark_as_of)} (${dt(r.mark_as_of)})</p><div class="detail-grid">
       <div><h4>Why I entered (recorded before the fill)</h4><div class="pre">${rich(r.entry_rationale || "–")}</div>
         ${r.entry_order_id ? `<div style="margin-top:6px"><a href="#" data-order="${r.entry_order_id}">order #${r.entry_order_id}</a></div>` : ""}</div>
       <div><h4>What would make me exit</h4><ul style="margin:0;padding-left:18px">${r.exit_conditions.map((x) => `<li>${rich(x)}</li>`).join("")}</ul>
         ${r.idle ? "" : `<h4 style="margin-top:10px">Exit plan</h4><div class="pre">${rich(r.exit_plan || "–")}</div>`}
         <div style="margin-top:8px">${isOperator() ? `<button class="btn small" data-askpos="${esc(r.symbol)}" style="margin-right:8px">Ask about ${esc(r.symbol)}</button>` : ""}
         ${r.idle ? "" : `<a href="#" data-strat="${r.strategy_id}">strategy record</a>`}</div></div>
-    </div></td></tr>` : ""}`;
+    </div>${technical([r.strategy, r.entry_rationale, ...r.exit_conditions, r.idle ? "" : r.exit_plan], [exactQty("Exact quantity", r.qty)])}</td></tr>` : ""}`;
   }).join("");
+  const details = () => [...document.querySelectorAll("#positions .detail-row")].map((row) => [row.previousElementSibling.dataset.pos, row.querySelector("details")]);
+  const active = document.activeElement, before = details().filter(([, d]) => d?.open || d?.contains(active));
   $("#positions").innerHTML = `<table class="tbl"><thead><tr><th>Symbol</th><th>Strategy</th><th class="r">Qty</th><th class="r">Avg cost</th>
     <th class="r">Mark</th><th class="r">Value</th><th class="r">Unrealized</th><th class="r">Weight</th></tr></thead><tbody>${rows}</tbody></table>`;
+  // The table is redrawn every ten seconds: a disclosure being read stays open and keeps the keyboard.
+  const now = new Map(details());
+  for (const [key, old] of before) {
+    const d = now.get(key); if (!d) continue;
+    d.open = old.open; if (old.contains(active)) d.querySelector("summary").focus({ preventScroll: true });
+  }
 }
 $("#positions").addEventListener("click", (e) => {
   const ask = e.target.closest("[data-askpos]");
@@ -1134,21 +1148,22 @@ function drawResearch(body = $("#tab-body")) {
     <div class="research-note">Open an experiment to see its hypothesis, sealed test and gates${isOperator() ? ", or to start it as a probe" : ""}.</div>`;
   if (sortFocus) body.querySelector(sortFocus)?.focus({ preventScroll: true });
 }
+// Green is for a strategy that passed every gate. A running probe is violet and says what it is.
+const strategyStatus = (s) => s.probe && s.status !== "retired" ? `<span class="status probe">${s.status === "active" ? "forward test" : esc(s.status)}</span>` : `<span class="status ${esc(s.status)}">${esc(s.status)}</span>`;
 async function renderStrategies(body, version, quiet) {
   const st = await api("/api/strategies");
   if (version !== state.tabVersion || unchanged(st, version, quiet)) return;
   if (!st.length) { body.innerHTML = emptyState("Nothing live yet.", "A strategy goes live when an experiment passes every gate. A probe goes live when an idea made money on its sealed test but missed a gate; you can also start one from any experiment."); return; }
   body.innerHTML = `<div class="tbl-scroll"><table class="tbl"><thead><tr><th>Strategy</th><th>Holding now</th><th>Status</th><th class="r">Allocation</th><th class="r">Live return</th>
-    <th class="r">Sealed-test return</th><th class="r">Fills</th><th class="r">Avg slippage</th><th></th></tr></thead><tbody>
-    ${st.map((s) => `<tr class="clickable" data-strat="${s.id}"><td><b><a href="#" data-strat="${s.id}">${esc(s.name)} v${s.version}</a></b>${s.probe ? ' <span class="probe-chip">probe</span>' : ""}<div class="muted" style="font-size:12px">${esc(s.venue)} · exp #${s.experiment_id}</div>
+    <th class="r">Sealed-test return</th><th class="r">Fills</th><th class="r">Avg slippage</th></tr></thead><tbody>
+    ${st.map((s) => `<tr class="clickable" data-strat="${s.id}"><td><b><a href="#" data-strat="${s.id}">${esc(strategyName(s.name))} v${s.version}</a></b>${s.probe ? ' <span class="probe-chip">probe</span>' : ""}<div class="muted" style="font-size:12px">${esc(s.venue)} · exp #${s.experiment_id}</div>
         <div class="sym-list" title="${esc(s.symbols.map((x) => x.symbol).join(", "))}">Trades ${symbolSummary(s.symbols)}</div></td>
       <td>${holdingCell(s.symbols)}</td>
-      <td><span class="status ${esc(s.status)}">${esc(s.status)}</span></td>
+      <td>${strategyStatus(s)}</td>
       <td class="r num">${money(s.allocation)}<div class="muted cell-sub">approved ${money(s.approved_allocation)}</div></td>
       <td class="r num ${signCls(s.live.return)}">${s.live.fills === 0 ? "No fills yet" : pct(s.live.return)}<div class="muted cell-sub">${s.live.days_live}d live</div></td>
       <td class="r num">${pct(s.expectations?.test?.total_return)}</td><td class="r num">${s.live.fills}</td>
-      <td class="r num">${s.live.avg_slippage_bps == null ? "–" : num(s.live.avg_slippage_bps, 1) + " bp"}</td>
-      <td>${s.status === "retired" || !isOperator() ? "" : `<button class="btn small danger" data-retire="${s.id}">Retire…</button>`}</td></tr>`).join("")}</tbody></table></div>`;
+      <td class="r num">${s.live.avg_slippage_bps == null ? "–" : num(s.live.avg_slippage_bps, 1) + " bp"}</td></tr>`).join("")}</tbody></table></div>`;
 }
 
 function symbolSummary(syms, max = 4) {
@@ -1173,20 +1188,20 @@ async function renderGraveyard(body, version, quiet) {
       const ending = idea ? `Missed ${r.failed_gates.length === 1 ? "one gate" : `${r.failed_gates.length} gates`}: ${r.failed_gates.map((g) => esc(gateLabel(g))).join(", ")}` : rich(r.ending);
       const results = [`sealed test <span class="${signCls(r.test_return)}">${pct(r.test_return)}</span>`,
         idea ? "" : r.live_return == null ? "never traded live" : `live <span class="${signCls(r.live_return)}">${pct(r.live_return)}</span> over ${num(r.days_live, 1)} days, ${r.closed_trades} closed ${r.closed_trades === 1 ? "trade" : "trades"}`];
-      return `<li><div class="story-head"><a ${link}>${esc(r.name || r.title)}</a></div>
+      return `<li><div class="story-head"><a ${link}>${esc(strategyName(r.name || r.title))}</a></div>
         <div class="muted cell-sub">${GRAVE_TYPE[r.type]} · ${r.name && r.title ? `${esc(r.title)} · ` : ""}${esc(r.venue)} · ended ${dt(r.ended_at)} · ${results.filter(Boolean).join(" · ")}</div>
         <dl class="story"><dt>How it ended</dt><dd>${ending}</dd>
-        <dt>Lesson</dt><dd>${r.lessons.length ? r.lessons.map(rich).join("<br>") : '<span class="muted">None recorded</span>'}</dd></dl></li>`; }).join("")}</ul>`;
+        <dt>Lesson</dt><dd>${r.lessons.length ? r.lessons.map(rich).join("<br>") : '<span class="muted">None recorded</span>'}</dd></dl>${technical([r.name, idea ? "" : r.ending, ...r.lessons])}</li>`; }).join("")}</ul>`;
 }
 // One closed trade per entry, explained by the server from stored orders and fills.
 function tradeStories(trades) {
   if (!trades.length) return `<div class="empty compact">No closed trades yet. Each one gets an explanation here once its holding is sold.</div>`;
   const why = (w) => `${rich(w.text)} <a href="#" data-order="${w.order_id}">Order #${w.order_id}</a>${w.rules.length ? `<div class="muted cell-sub">${w.rules.map((x) => `<code>${esc(x)}</code>`).join("<br>")}</div>` : ""}`;
   return `<ul class="story-list">${trades.map((t) => `<li><div class="story-head"><b>${esc(t.symbol)}${t.short ? " short" : ""}</b> <span class="num ${signCls(t.pnl)}">${money(t.pnl, 2)} (${pct(t.return)})</span></div>
-    <div class="muted cell-sub"><a href="#" data-strat="${t.strategy_id}">${esc(t.strategy)}</a>${t.probe ? " · probe" : ""} · ${dt(t.opened_at)} to ${dt(t.closed_at)}</div>
+    <div class="muted cell-sub"><a href="#" data-strat="${t.strategy_id}">${esc(strategyName(t.strategy))}</a>${t.probe ? " · probe" : ""} · ${dt(t.opened_at)} to ${dt(t.closed_at)}</div>
     <dl class="story"><dt>Why it ${t.short ? "sold short" : "bought"}</dt><dd>${why(t.entry)}</dd><dt>Why it ${t.short ? "bought back" : "sold"}</dt><dd>${why(t.exit)}</dd>
     <dt>Costs</dt><dd>${money(t.fees, 2)} fees, about ${money(t.slippage, 2)} spread and slippage${t.dividends ? `; ${money(Math.abs(t.dividends), 2)} dividends ${t.dividends < 0 ? "owed to the lender, " : ""}included in the result` : ""}</dd>
-    <dt>Against the test</dt><dd>${esc(t.verdict)}</dd></dl></li>`).join("")}</ul>`;
+    <dt>Against the test</dt><dd>${rich(t.verdict)}</dd></dl>${technical([t.strategy, t.entry.text, t.exit.text, t.verdict])}</li>`).join("")}</ul>`;
 }
 async function renderOrders(body, version, quiet) {
   const [orders, fills, trades] = await Promise.all([api("/api/orders?limit=100"), api("/api/fills?limit=100"), api("/api/trades?limit=20")]);
@@ -1198,14 +1213,14 @@ async function renderOrders(body, version, quiet) {
     ${orders.length ? `<div class="tbl-scroll"><table class="tbl"><thead><tr><th>#</th><th>Created</th><th>Side</th><th>Symbol</th><th class="r">Qty</th><th class="r">Filled</th>
       <th class="r">Avg px</th><th>Status</th><th>Note</th></tr></thead><tbody>${orders.map((o) => `<tr class="clickable" data-order="${o.id}"><td class="num"><a href="#" data-order="${o.id}">${o.id}</a></td>
       <td class="muted" style="white-space:nowrap">${dt(o.created_at)}</td><td>${esc(o.side)}</td><td>${esc(o.symbol)}</td><td class="r num">${qty(o.qty)}</td>
-      <td class="r num">${qty(o.filled_qty)}</td><td class="r num">${px(o.avg_price)}</td><td><span class="status ${esc(o.status)}">${esc(o.status)}</span></td>
-      <td class="secondary" style="font-size:12px">${esc(o.status_note || o.reason)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">No orders yet.</div>`}
+      <td class="r num">${qty(o.filled_qty)}</td><td class="r num">${px(o.avg_price)}</td><td><span class="status ${esc(o.status)}">${esc(o.status.replaceAll("_", " "))}</span></td>
+      <td class="secondary" style="font-size:12px">${esc(readable(o.status_note || o.reason))}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">No orders yet.</div>`}
     <h4 class="muted" style="margin:16px 0 6px">Fills</h4>
     ${fills.length ? `<div class="tbl-scroll"><table class="tbl"><thead><tr><th>Time</th><th>Side</th><th>Symbol</th><th class="r">Qty</th><th class="r">Price</th>
       <th class="r">Fee</th><th class="r">Spread</th><th class="r">Impact</th><th>Price basis</th></tr></thead><tbody>${fills.map((f) => `<tr><td class="muted" style="white-space:nowrap">${dt(f.ts)}</td>
       <td>${esc(f.side)}</td><td>${esc(f.symbol)}</td><td class="r num">${qty(f.qty)}</td><td class="r num">${px(f.price)}</td><td class="r num">${money(f.fee, 2)}</td>
       <td class="r num">${f.spread_bps == null ? "–" : num(f.spread_bps, 1) + " bp"}</td><td class="r num">${num(f.slippage_bps, 1)} bp</td>
-      <td class="secondary" style="font-size:12px">${esc(f.price_basis)}${f.notes ? " · " + esc(f.notes) : ""}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">No fills yet.</div>`}`;
+      <td class="secondary" style="font-size:12px">${esc(readable(f.price_basis))}${f.notes ? " · " + esc(readable(f.notes)) : ""}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">No fills yet.</div>`}`;
 }
 
 // ---------------------------------------------------------------- market regimes and crash test
@@ -1220,7 +1235,7 @@ async function loadRegimes(version) {
     <details class="gate-more"><summary>How this is decided</summary><p class="secondary section-lead">Rising means the last close is above its 50-day average. Volatile means the daily moves of the last 20 days are larger than the past year's median.
       A day is labelled only from days that had already ended. Labels are for reading: they change no trade, and the analyst does not see this table.</p></details>
     ${r.strategies.length ? `<div class="tbl-scroll"><table class="tbl forward-tbl"><caption>Strategy results by regime of their own market</caption><thead><tr><th scope="col">Strategy</th>${r.names.map((n) => `<th scope="col">${esc(cap(n))}</th>`).join("")}</tr></thead>
-      <tbody>${r.strategies.map((s) => `<tr><th scope="row"><a href="#" data-strat="${s.id}">${esc(s.name)}</a><div class="muted cell-sub">${s.probe ? "Probe" : "Strategy"} · ${esc(s.venue)}${s.status === "retired" ? " · retired" : ""}</div></th>
+      <tbody>${r.strategies.map((s) => `<tr><th scope="row"><a href="#" data-strat="${s.id}">${esc(strategyName(s.name))}</a><div class="muted cell-sub">${s.probe ? "Probe" : "Strategy"} · ${esc(s.venue)}${s.status === "retired" ? " · retired" : ""}</div></th>
         ${r.names.map((n) => `<td class="num">Live ${cell(s.live[n])}<div class="cell-sub">Backtest ${cell(s.test[n])}</div></td>`).join("")}</tr>`).join("")}</tbody></table></div>
       <p class="muted cell-sub">d = days with a result. Backtest is the sealed test the strategy was picked on, so it looks better than live trading usually does.</p>` : `<p class="muted">No strategy has traded yet, so there are no results to split.</p>`}`;
 }
@@ -1282,7 +1297,7 @@ async function renderMarket(body, version) {
     <label class="muted" for="sym">Symbol</label><select class="sel" id="sym">${all.map((s) => `<option ${s === state.symbol ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
     <span id="quote" class="num secondary" style="font-size:13px"></span></div>
     <div class="chart-tip" id="px-tip" style="padding-left:0"></div><div class="chart-wrap" id="px-chart" style="height:340px"></div>
-    <div class="muted cell-sub" style="margin-top:6px">Markers show this account's simulated fills. ${state.s?.mode.market_data === "synthetic" ? "Synthetic 15-minute bars for local/demo testing; these are not live market prices." : "Stocks: split/dividend-adjusted 15-minute bars (regular session). Crypto: Coinbase 15-minute bars."}</div>
+    <div class="muted cell-sub" style="margin-top:6px">Markers show this account's simulated fills. Times are in ${zone(Date.now() / 1000)}. ${state.s?.mode.market_data === "synthetic" ? "Synthetic 15-minute bars for local/demo testing; these are not live market prices." : "Stocks: split/dividend-adjusted 15-minute bars (regular session). Crypto: Coinbase 15-minute bars."}</div>
     <div class="section market-section" id="regimes"><h3>Market regime</h3><p class="muted">Loading…</p></div>
     <div class="section market-section" id="events"><h3>Earnings, Fed days and news</h3><p class="muted">Loading…</p></div>
     <div class="section" id="crash"><h3>Crash test</h3>${crashForm()}<div id="crash-result"><p class="muted">Loading…</p></div></div>`;
@@ -1579,16 +1594,6 @@ $("#tab-body").addEventListener("click", async (e) => {
     catch (err) { fail(err); }
     return;
   }
-  const ret = e.target.closest("[data-retire]");
-  if (ret) {
-    e.stopPropagation();
-    if (await confirmDialog({ title: "Retire this strategy?", tone: "danger", confirm: "Retire and close positions",
-      body: "<p>Cancels its queued entries and sells its holdings at the next usable quotes. A retired strategy never trades again.</p>" })) {
-      try { await api(`/api/strategies/${ret.dataset.retire}/retire`, { method: "POST" }); toast("Strategy retired", { detail: "Its positions are being closed." }); await renderTab(); }
-      catch (err) { fail(err); }
-    }
-    return;
-  }
   const llm = e.target.closest("[data-llm]"); if (llm) return openLLM(llm.dataset.llm).catch(fail);
 });
 
@@ -1708,7 +1713,7 @@ async function openCompare(id) {
         <td>${gateMark(g.child)} <span class="muted num">${g.childValue == null ? "" : num(g.childValue, 3)}</span></td></tr>`).join("")}</tbody></table></div></div>`, `#compare-${child.id}`);
 }
 const debateHTML = (d) => !d ? "" : `<div class="section"><h4>For and against (written before it started)</h4>
-  <dl class="story"><dt>For</dt><dd>${rich(d.for)}</dd><dt>Against</dt><dd>${rich(d.against)}</dd></dl>
+  <dl class="story"><dt>For</dt><dd>${rich(d.for)}</dd><dt>Against</dt><dd>${rich(d.against)}</dd></dl>${technical([d.for, d.against])}
   <p class="muted cell-sub">Two separate AI calls. The gates and limits decide, not this debate.</p></div>`;
 async function openExperiment(id) {
   const e = await drawerRecord(`/api/experiments/${encodeURIComponent(id)}`);
@@ -1740,7 +1745,7 @@ async function openExperiment(id) {
     <div><b>${esc(gateLabel(c.name))}</b> ${gateMeasure(c)}<div class="muted cell-sub">${rich(c.why)}</div></div></div>`).join("");
   drawer(`Experiment #${e.id}: ${h.title || ""}`, `
     <div class="section">${expStatus(e.status)} <span class="muted">· ${esc(e.venue)} · created ${dt(e.created_at)} · frozen ${dt(e.frozen_at)} · by ${authorLabel(h.author)}</span>
-      ${e.strategy ? ` · <a href="#" data-strat="${e.strategy.id}">${e.strategy.probe ? "probe" : "strategy"} ${esc(e.strategy.name)} v${e.strategy.version} (${esc(e.strategy.probe && e.strategy.status === "active" ? "forward test" : e.strategy.status)})</a>` : ""}
+      ${e.strategy ? ` · <a href="#" data-strat="${e.strategy.id}">${e.strategy.probe ? "probe" : "strategy"} ${esc(strategyName(e.strategy.name))} v${e.strategy.version} (${esc(e.strategy.probe && e.strategy.status === "active" ? "forward test" : e.strategy.status)})</a>` : ""}
       ${e.parent_id ? `<div class="revision-of">${e.spec?.evolved_from ? "Rule-made variant" : "Revision"} of <a href="#" data-exp="${e.parent_id}">experiment #${e.parent_id}</a> <a class="btn small" href="#compare-${e.id}">Compare with #${e.parent_id}</a></div>` : ""}</div>
     ${dec ? `<div class="section"><h3>Decision: ${esc(decision)}</h3>
       ${dec.kind === "reject" && e.strategy?.probe ? '<p class="cell-sub secondary">Not promoted to a regular allocation. The probe is a separate forward paper test.</p>' : ""}
@@ -1750,7 +1755,7 @@ async function openExperiment(id) {
         ${(dec.details?.lessons || []).length ? `<h4>Recorded lessons</h4><ul class="notes">${dec.details.lessons.map((l) => `<li>${rich(l)}</li>`).join("")}</ul>` : ""}
         ${e.analysis?.details?.revision_idea ? `<h4>Original revision suggestion · ${e.revisions_left} revisions left</h4>
           <div class="pre">${rich(e.analysis.details.revision_idea)}</div>` : ""}
-        ${probeDecision && probeDecision !== dec ? `<h4>Separate probe decision</h4><div class="pre">${rich(probeDecision.rationale)}</div>` : ""}</details></div>` : ""}
+        ${probeDecision && probeDecision !== dec ? `<h4>Separate probe decision</h4><div class="pre">${rich(probeDecision.rationale)}</div>` : ""}${technical([dec.rationale, ...(dec.details?.lessons || []), e.analysis?.details?.revision_idea, probeDecision?.rationale])}</details></div>` : ""}
     ${debateHTML(debate?.details)}
     ${e.error ? `<div class="alert critical section"><span class="icon">${icon.alert}</span><div>${esc(e.error)}</div></div>` : ""}
     ${e.test ? `<div class="section"><h3>Historical screen · net of costs</h3>
@@ -1771,7 +1776,7 @@ async function openExperiment(id) {
       <button class="btn ${(e.test.total_return ?? 0) > 0 ? "primary" : ""}" data-probe="${e.id}" data-lost="${(e.test.total_return ?? 0) > 0 ? 0 : 1}">Start manual probe…</button></div>` : ""}
     <details class="record-details section"><summary>Hypothesis, rules and test dates</summary>
     <div class="section"><h3>Hypothesis (recorded before testing)</h3><div class="pre">${rich(h.rationale)}</div>
-      <p><b>Prediction:</b> ${rich(h.prediction)}<br><b>Would drop it if:</b> ${rich(h.falsification)}</p></div>
+      <p><b>Prediction:</b> ${rich(h.prediction)}<br><b>Would drop it if:</b> ${rich(h.falsification)}</p>${technical([h.rationale, h.prediction, h.falsification])}</div>
     <div class="section"><h3>Rules</h3><dl class="spec">
       ${directionText(spec) ? `<dt>Direction</dt><dd>${esc(directionText(spec))}</dd>` : ""}
       <dt>Entry</dt><dd><code>${esc(spec.entry || "custom code")}</code></dd><dt>Exit</dt><dd><code>${esc(spec.exit || "custom code")}</code></dd>
@@ -1817,18 +1822,21 @@ async function openStrategy(id) {
   if (!both) return;
   const [s, trades] = both;
   const sp = s.spec || {};
-  drawer(`Strategy ${s.name} v${s.version}`, `
-    <div class="section"><span class="status ${esc(s.status)}">${esc(s.status)}</span>${s.probe ? ' <span class="probe-chip">probe</span>' : ""} <span class="muted">· ${esc(s.venue)} · approved ${dt(s.created_at)} · from <a href="#" data-exp="${s.experiment_id}">experiment #${s.experiment_id}</a></span></div>
+  drawer(`Strategy ${strategyName(s.name)} v${s.version}`, `
+    <div class="section drawer-lead"><div>${strategyStatus(s)}${s.probe ? ' <span class="probe-chip">probe</span>' : ""} <span class="muted">· ${esc(s.venue)} · approved ${dt(s.created_at)} · from <a href="#" data-exp="${s.experiment_id}">experiment #${s.experiment_id}</a></span></div>
+      ${s.status === "retired" || !isOperator() ? "" : `<button type="button" class="btn small danger" data-retire="${s.id}">Retire…</button>`}</div>
     <div class="section"><h4>What it trades (${s.symbols.length} symbol${s.symbols.length === 1 ? "" : "s"})</h4>
       <div class="sym-grid">${s.symbols.map((x) => `<div class="sym ${x.qty ? "held" : ""}"><b>${esc(x.symbol)}</b>
-        <span>${x.qty ? `${qty(x.qty)} @ ${px(x.avg_cost)} · ${money(x.value)} <span class="${signCls(x.unrealized)}">${money(x.unrealized)}</span>` : "not held"}</span>
+        <span>${x.qty ? `${qty(x.qty)} @ ${px(x.avg_cost)} · ${money(x.value)} <span class="${signCls(x.unrealized)}">${money(x.unrealized, 2)}</span>` : "not held"}</span>
         ${x.pending ? `<span class="sym-pend">${esc(x.pending)} order pending</span>` : ""}</div>`).join("")}</div>
        <div class="muted" style="font-size:12px;margin-top:8px">The rules are checked for every symbol on each 15-minute bar close${sp.direction ? `. ${esc(directionText(sp))}. Sized` : "; it buys whichever symbols signal, sized"} from its ${money(s.allocation)} allocation.</div></div>
     <div class="section"><h4>Thesis (recorded at approval)</h4><div class="pre">${rich(s.thesis)}</div></div>
     ${debateHTML(s.debate)}
-    <div class="section"><h4>Exit plan & invalidation</h4><div class="pre">${rich(s.exit_plan)}</div><div class="secondary small-text" style="margin-top:6px">Invalidation: ${esc(invalidationText(s.invalidation))}</div></div>
+    <div class="section"><h4>Exit plan & invalidation</h4><div class="pre">${rich(s.exit_plan)}</div><div class="secondary small-text" style="margin-top:6px">Invalidation: ${esc(readable(invalidationText(s.invalidation)))}</div></div>
     <div class="section"><h4>Rules (frozen)</h4><div style="font-size:13px">Entry <code>${esc(sp.entry || "code")}</code><br>Exit <code>${esc(sp.exit || "code")}</code><br>
-      <span class="secondary">params ${kv(sp.fixed_params)}</span></div></div>
+      <span class="secondary">params ${kv(sp.fixed_params)}</span></div>
+      ${technical([s.thesis, s.exit_plan, s.invalidation?.conditions], [`Name: ${s.name}`, `Parameters: ${JSON.stringify(sp.fixed_params ?? {})}`,
+        ...s.symbols.map((x) => exactQty(`Exact ${x.symbol} quantity`, x.qty))])}</div>
      <div class="section"><h4>Forward paper performance</h4>
        <p><a class="btn small" href="#replay-${s.id}">Replay live vs. backtest</a> <span class="muted cell-sub">Bar by bar: what the frozen rules would have done and what paper trading did.</span></p>${s.live.fills === 0
        ? `<p>No fills yet. The ${money(s.allocation)} allocation is a trading budget.</p>`
@@ -1837,7 +1845,7 @@ async function openStrategy(id) {
      <div class="section"><h4>Closed trades explained</h4>${tradeStories(trades)}</div>
      <div class="section"><h4>Historical sealed test</h4>${metricsTable([["Sealed test", s.expectations?.test, s.expectations?.windows?.test]], { cagr: showAnnualizedReturn(s.expectations?.windows?.test) })}</div>
     <div class="section"><h4>Reviews</h4>${(s.reviews || []).map((r) => `<div style="padding:8px 0;border-top:1px solid var(--border)"><b>${esc(r.kind)}</b> <span class="muted">${dt(r.ts)} · ${authorLabel(r.author)}</span> · <a href="#replay-${s.id}-${Math.floor(r.ts)}">Replay to this review</a>
-      <div class="pre secondary" style="font-size:13px">${rich(r.rationale)}</div></div>`).join("") || `<div class="muted">No reviews yet (daily).</div>`}</div>`, `#strategy-${s.id}`);
+      <div class="pre secondary" style="font-size:13px">${rich(r.rationale)}</div>${technical([r.rationale])}</div>`).join("") || `<div class="muted">No reviews yet (daily).</div>`}</div>`, `#strategy-${s.id}`);
 }
 // The same reading of the drawdown limit as the server's (quantdesk/units.py): a fraction, never a percentage.
 function invalidationText(inv = {}) {
@@ -1853,9 +1861,9 @@ function replaySide(r) {
   const s = r.shadow, l = r.live;
   const back = !s ? '<span class="muted">no signal</span>' : s.fill ? `${esc(s.reason)}; fills at the ${esc(dt(s.fill.ts))} open @ ${px(s.fill.px)}`
     : s.skip ? `${esc(s.reason)}; not filled (${esc(s.skip)})` : !s.executes ? `${esc(s.reason)}; fill falls after the replay window` : esc(s.reason);
-  const paper = !l ? '<span class="muted">no order</span>' : `<a href="#" data-order="${l.order_id}">order #${l.order_id}</a> ${esc(l.status)}${l.fill
+  const paper = !l ? '<span class="muted">no order</span>' : `<a href="#" data-order="${l.order_id}">order #${l.order_id}</a> ${esc(l.status.replaceAll("_", " "))}${l.fill
     ? ` @ ${px(l.fill.px)} <span class="muted">(${esc(dt(l.fill.ts))}${l.fill.spread_bps != null ? ` · ${num(l.fill.spread_bps, 1)} bp spread` : ""})</span>`
-    : l.status_note && l.status !== "filled" ? ` <span class="muted">· ${esc(l.status_note)}</span>` : ""}`;
+    : l.status_note && l.status !== "filled" ? ` <span class="muted">· ${esc(readable(l.status_note))}</span>` : ""}`;
   return { back, paper };
 }
 // `until`: replay only what was known then (a review's timestamp), so later trades don't blur it.
@@ -1872,16 +1880,16 @@ async function openReplay(id, until) {
       <dt>Backtest expected</dt><dd>${back}</dd><dt>Paper did</dt><dd>${paper}${first.live?.created_at ? ` <span class="muted">· decided ${esc(dt(first.live.created_at))}</span>` : ""}</dd>
       ${first.live?.rule_values?.length ? `<dt>Rule values paper saw</dt><dd><ul class="notes">${first.live.rule_values.map((v) => `<li><code>${esc(v)}</code></li>`).join("")}</ul></dd>` : ""}
       ${first.rule_values_now?.length ? `<dt>Same rule on today's data</dt><dd><ul class="notes">${first.rule_values_now.map((v) => `<li><code>${esc(v)}</code></li>`).join("")}</ul></dd>` : ""}
-      ${(first.nearby_notes || []).length ? `<dt>Around that bar</dt><dd><ul class="notes">${first.nearby_notes.map((n) => `<li><span class="muted num">${esc(clock24(n.ts))}</span> ${esc(n.title)}</li>`).join("")}</ul></dd>` : ""}</dl>
+      ${(first.nearby_notes || []).length ? `<dt>Around that bar</dt><dd><ul class="notes">${first.nearby_notes.map((n) => `<li><span class="muted num">${esc(clock24(n.ts))} ${zone(n.ts)}</span> ${esc(readable(n.title))}</li>`).join("")}</ul></dd>` : ""}</dl>
     <p class="muted cell-sub">${first.match === "fill_differs" ? "Both sides signalled on this bar; only one filled. Paper's order status says why (risk engine, expiry, liquidity)."
       : "Different rule values on the same bar mean the stored bar changed after paper acted (late or revised data). The same values with no order point at timing: a restart, a data wait or the risk engine."}</p></div>`; })()
     : `<div class="section"><p>${rows.length ? `Paper trading and the backtest signalled and filled the same way on every bar${r.span?.until ? " up to then" : " so far"}${sm.pending ? `, with ${sm.pending} fill${sm.pending === 1 ? "" : "s"} still pending` : ""}.` : "No signals yet on either side."}</p></div>`;
-  drawer(`Replay: ${st.name} v${st.version}`, `
+  drawer(`Replay: ${strategyName(st.name)} v${st.version}`, `
     <div class="section"><p class="secondary">${r.span?.bars ?? 0} bars since ${esc(dt(r.span?.start))}. The backtest replays the frozen rules on today's stored bars with modelled costs and fills each signal at the first bar open at or after the signal bar was usable${r.timing?.data_delay_seconds ? ` (its close + ${Math.round(r.timing.data_delay_seconds / 60)} min)` : " (its close)"}.</p>
       ${r.span?.until ? `<p class="replay-until">Replaying up to <b>${esc(dt(r.span.until))}</b>, as a review then saw it. <a href="#replay-${st.id}">Replay to now</a></p>` : ""}
       <dl class="test-headline"><div><dt>Same signal and fill</dt><dd>${sm.matched ?? 0}</dd></div><div><dt>Fill pending</dt><dd>${sm.pending ?? 0}</dd></div><div><dt>Fill differs</dt><dd>${sm.fill_differs ?? 0}</dd></div>
         <div><dt>Paper only</dt><dd>${sm.live_only ?? 0}</dd></div><div><dt>Backtest only</dt><dd>${sm.shadow_only ?? 0}</dd></div><div><dt>Backtest trades</dt><dd>${sm.shadow_trades ?? 0} <span class="muted">${sm.shadow_return == null ? "" : pct(sm.shadow_return)}</span></dd></div></dl>
-      <p><a href="#" data-strat="${st.id}">Back to ${esc(st.name)}</a></p></div>
+      <p><a href="#" data-strat="${st.id}">Back to ${esc(strategyName(st.name))}</a></p></div>
     ${focus}
     ${rows.length ? `<div class="section"><h3>Every decision</h3><div class="tbl-scroll"><table class="tbl replay-tbl"><thead><tr><th scope="col">Signal bar</th><th scope="col">Symbol</th><th scope="col">Side</th><th scope="col">Backtest</th><th scope="col">Paper</th><th scope="col">Match</th></tr></thead><tbody>
       ${rows.map((x, i) => { const { back, paper } = replaySide(x); return `<tr class="${!["both", "pending"].includes(x.match) ? "diverged" : ""}${i === r.first_divergence ? " first" : ""}">
@@ -1893,12 +1901,14 @@ async function openOrder(id) {
   if (!o) return;
   const fills = o.fills;
   drawer(`Order #${o.id}: ${o.side} ${o.symbol}`, `
-    <div class="section"><span class="status ${esc(o.status)}">${esc(o.status)}</span> <span class="muted">· ${esc(o.client_order_id)} · origin ${esc(o.origin)}</span></div>
+    <div class="section"><span class="status ${esc(o.status)}">${esc(o.status.replaceAll("_", " "))}</span> <span class="muted">· ${esc(o.client_order_id)} · origin ${esc(o.origin)}</span></div>
     <div class="section"><h4>Rationale (written ${dt(o.created_at)}, before any fill)</h4><div class="pre">${rich(o.rationale)}</div></div>
-    <div class="section"><h4>Risk engine</h4><div class="secondary" style="font-size:13px">${esc(o.risk_check?.reason || o.status_note || "")}</div>
-      ${(o.risk_check?.checks || []).map((c) => `<div class="gate ${c.pass ? "pass" : "fail"}"><span class="mark">${c.pass ? MARK.pass : MARK.fail}</span><div><b>${esc(c.check)}</b> <span class="muted">${esc(c.detail)}</span></div></div>`).join("")}</div>
+    <div class="section"><h4>Risk engine</h4><div class="secondary" style="font-size:13px">${esc(readable(o.risk_check?.reason || o.status_note))}</div>
+      ${(o.risk_check?.checks || []).map((c) => `<div class="gate ${c.pass ? "pass" : "fail"}"><span class="mark">${c.pass ? MARK.pass : MARK.fail}</span><div><b>${esc(cap(readable(c.check)))}</b> <span class="muted">${esc(readable(c.detail))}</span></div></div>`).join("")}</div>
     <div class="section"><h4>Execution</h4><div class="secondary" style="font-size:13px">Qty ${qty(o.qty)} · eligible ${dt(o.eligible_at)} · expires ${dt(o.expires_at)} · filled ${qty(o.filled_qty)} @ ${px(o.avg_price)} · fees ${money(o.fees, 2)}</div>
-      ${fills.map((f) => `<div style="font-size:13px;margin-top:6px">Fill ${dt(f.ts)}: ${qty(f.qty)} @ ${px(f.price)} (bid ${px(f.ref_bid)} / ask ${px(f.ref_ask)}; ${esc(f.price_basis)}; impact ${num(f.slippage_bps, 1)} bp; fee ${money(f.fee, 2)})</div>`).join("")}</div>`, `#order-${o.id}`);
+      ${fills.map((f) => `<div style="font-size:13px;margin-top:6px">Fill ${dt(f.ts)}: ${qty(f.qty)} @ ${px(f.price)} (bid ${px(f.ref_bid)} / ask ${px(f.ref_ask)}; ${esc(readable(f.price_basis))}; impact ${num(f.slippage_bps, 1)} bp; fee ${money(f.fee, 2)})</div>`).join("")}
+      ${technical([o.rationale, o.risk_check?.reason || o.status_note, ...(o.risk_check?.checks || []).map((c) => `${c.check}: ${c.detail}`), ...fills.map((f) => f.price_basis)],
+        [exactQty("Exact quantity", o.qty), exactQty("Exact filled quantity", o.filled_qty), ...fills.map((f) => exactQty("Exact fill quantity", f.qty))])}</div>`, `#order-${o.id}`);
 }
 async function openLLM(id) {
   if (!isOperator()) return;
@@ -1940,6 +1950,15 @@ document.addEventListener("click", async (e) => {
     } catch (err) { fail(err); rj.disabled = false; }
     return;
   }
+  const ret = e.target.closest("[data-retire]");
+  if (ret) {
+    if (await confirmDialog({ title: "Retire this strategy?", tone: "danger", confirm: "Retire and close positions",
+      body: "<p>Cancels its queued entries and sells its holdings at the next usable quotes. A retired strategy never trades again.</p>" })) {
+      try { await api(`/api/strategies/${ret.dataset.retire}/retire`, { method: "POST" }); toast("Strategy retired", { detail: "Its positions are being closed." }); closeDrawer?.(); renderTab(); refresh(); }
+      catch (err) { fail(err); }
+    }
+    return;
+  }
   const a = e.target.closest("[data-exp],[data-strat],[data-order],[data-llm]");
   if (!a || e.target.closest(".gate-more") || a.closest("#tab-body [data-llm]") && !a.matches("a")) return;
   if (a.dataset.exp) { e.preventDefault(); openExperiment(a.dataset.exp).catch(fail); }
@@ -1968,18 +1987,39 @@ function renderFilters() {
 function mergeJournal(rows) {
   const entries = new Map(state.journal.map((j) => [j.id, j]));
   for (const row of rows) entries.set(row.id, row);
-  state.journal = [...entries.values()].sort((a, b) => b.id - a.id).slice(0, 1000);
+  const all = [...entries.values()].sort((a, b) => b.id - a.id);
+  state.journal = all.slice(0, 1000 + state.paged);
+  // Entries dropped here can be loaded again, so no filter may count them as loaded.
+  if (all.length > state.journal.length) for (const key in state.oldest) state.oldest[key] = Math.max(state.oldest[key], state.journal.at(-1).id);
 }
+// The feed starts with one page and "Load more" adds the next. state.oldest says how far back each filter is loaded
+// without a gap (0: to the beginning); "" is the unfiltered feed, which covers every kind.
+const PAGE = 20;
+const filterKey = () => [...activeKinds()].join(",");
+const loadedTo = (key) => Math.min(state.oldest[key] ?? Infinity, state.oldest[""] ?? Infinity);
+// One entry more than a page is asked for, to know whether another page follows.
+const pageEnd = (rows) => rows.length > PAGE ? rows[PAGE - 1].id : 0;
+async function loadOlder() {
+  const key = filterKey(), stream = state.es;
+  const rows = await api(`/api/journal?limit=${PAGE + 1}&before_id=${loadedTo(key)}${key ? `&kind=${encodeURIComponent(key)}` : ""}`);
+  if (state.es !== stream || !stream) return;
+  state.oldest[key] = Math.min(state.oldest[key] ?? Infinity, pageEnd(rows)); state.paged += PAGE;
+  mergeJournal(rows); renderFeed();
+}
+const moreButton = document.createElement("button");
+Object.assign(moreButton, { type: "button", className: "btn feed-more", textContent: "Load more" });
+moreButton.dataset.jid = "more";
+moreButton.addEventListener("click", async () => {
+  if (moreButton.ariaBusy === "true") return;  // not disabled: that would drop the keyboard focus
+  if (moreButton.dataset.loaded) { state.paged += PAGE; renderFeed(); return; }  // already here, only past the display cap
+  moreButton.ariaBusy = "true";
+  try { await loadOlder(); } catch (err) { fail(err, "Could not load older journal entries."); }
+  moreButton.ariaBusy = "false";
+});
 async function loadFilteredJournal() {
-  const kinds = [...activeKinds()];
-  if (!kinds.length) return;
-  const stream = state.es;
-  try {
-    const rows = await api(`/api/journal?limit=200&kind=${encodeURIComponent(kinds.join(","))}`);
-    if (state.es !== stream || !stream) return;
-    mergeJournal(rows);
-    renderFeed();
-  } catch (err) {
+  const key = filterKey(), stream = state.es;
+  if (!key || state.oldest[key] != null || !loadedTo(key)) return;
+  try { await loadOlder(); } catch (err) {
     if (state.es === stream) fail(err, "Could not load older filtered journal entries.");
   }
 }
@@ -2000,9 +2040,10 @@ async function searchJournal() {
   const kinds = [...activeKinds()].join(",");
   if (!query) { state.search = { query: "", kinds: "", rows: [] }; return; }
   try {
-    const rows = await api(`/api/journal?limit=200&q=${encodeURIComponent(query)}${kinds ? `&kind=${encodeURIComponent(kinds)}` : ""}`);
+    const stored = storedWords(query);
+    const rows = await api(`/api/journal?limit=200&q=${encodeURIComponent(query)}${stored.map((s) => `&stored=${encodeURIComponent(s)}`).join("")}${kinds ? `&kind=${encodeURIComponent(kinds)}` : ""}`);
     if ($("#journal-search").value.trim() !== query) return;  // a newer search is on its way
-    state.search = { query, kinds, rows };
+    state.search = { query, kinds, rows: stored.length ? rows.filter((j) => journalMatches(j, query)) : rows, capped: rows.length >= 200 };
     renderFeed();
   } catch (err) { fail(err, "Could not search the full journal."); }
 }
@@ -2041,14 +2082,14 @@ function entryHTML(j, fresh) {
     <div class="entry-title">${rich(title)}</div>
     <div class="entry-main">${next ? `${evidence}<details><summary>Analyst rationale</summary><div class="entry-body">${rich(j.body)}</div></details>` :
       `<div class="entry-body ${long || hasChecks ? "clamp" : ""}">${rich(j.body)}</div>
-      ${long ? `<button type="button" class="entry-more" data-more aria-expanded="false">Show more</button>` : ""}${counts}`}
+      ${long ? `<button type="button" class="entry-more" data-more aria-expanded="false">Show more</button>` : ""}${counts}`}${technical([j.title, j.body])}
       <div class="entry-meta"><span class="author">${authorLabel(j.author)}</span>${j.kind === "intent" ? '<span class="muted">intent, not a fill</span>' : ""}</div>
       ${links.length ? `<div class="entry-refs">${links.join("")}</div>` : ""}</div></div>`;
 }
 // Several strategies waiting for one bar: one row naming the bar, the waiting strategies one click away.
 function groupHTML(g) {
   const first = g.entries.at(-1), last = g.entries[0];
-  const links = g.entries.map((j) => j.refs?.strategy_id ? `<li><a href="#" data-strat="${j.refs.strategy_id}">${esc(g.names[g.entries.indexOf(j)])}</a></li>` : `<li>${esc(g.names[g.entries.indexOf(j)])}</li>`);
+  const links = g.entries.map((j) => j.refs?.strategy_id ? `<li><a href="#" data-strat="${j.refs.strategy_id}">${esc(strategyName(g.names[g.entries.indexOf(j)]))}</a></li>` : `<li>${esc(strategyName(g.names[g.entries.indexOf(j)]))}</li>`);
   return `<div class="entry k-data entry-group" data-jid="${esc(groupKey(g))}">
     <time class="entry-time" datetime="${esc(new Date(last.ts * 1000).toISOString())}" title="${esc(dt(first.ts))} – ${esc(dt(last.ts))}">${esc(clock24(last.ts))}</time>
     <span class="kind data">Data</span>
@@ -2061,7 +2102,8 @@ function renderFeed(freshIds = new Set()) {
   const feed = $("#feed");
   const kinds = activeKinds();
   const query = $("#journal-search").value.trim();
-  const keep = (j) => (!kinds.size || kinds.has(j.kind)) && (!query || journalMatches(j, query));
+  const end = loadedTo(filterKey());  // older entries another filter loaded would show with gaps between them
+  const keep = (j) => (!kinds.size || kinds.has(j.kind)) && (query ? journalMatches(j, query) : j.id >= end);
   let matches = state.journal.filter(keep);
   const searched = query && state.search.query === query && state.search.kinds === [...kinds].join(",");
   if (searched) {  // the server searched the full history; merge it with what is loaded
@@ -2069,7 +2111,7 @@ function renderFeed(freshIds = new Set()) {
     for (const j of state.search.rows) if (!kinds.size || kinds.has(j.kind)) byId.set(j.id, j);
     matches = [...byId.values()].sort((a, b) => b.id - a.id);
   }
-  const shown = matches.slice(0, 300);
+  const shown = matches.slice(0, 300 + state.paged);
   // Don't evict the row under the keyboard just because it slid past the display cap.
   const focusedRow = document.activeElement.closest("#feed [data-jid]");
   if (focusedRow && matches.length > shown.length) {
@@ -2079,18 +2121,19 @@ function renderFeed(freshIds = new Set()) {
   const items = groupJournal(shown);
   const results = $("#journal-results");
   const more = matches.length > shown.length ? ` · showing ${shown.length}` : "";
-  const summary = query ? `${matches.length}${searched && state.search.rows.length >= 200 ? "+" : ""} ${matches.length === 1 ? "match" : "matches"} ${searched ? "in the full history" : "in loaded entries · searching the full history…"}${more}` :
+  const summary = query ? `${matches.length}${searched && state.search.capped ? "+" : ""} ${matches.length === 1 ? "match" : "matches"} ${searched ? "in the full history" : "in loaded entries · searching the full history…"}${more}` :
     matches.length > shown.length ? `Showing ${shown.length} of ${matches.length} loaded entries` : "";
   if (results.textContent !== summary) results.textContent = summary;
-  if (!items.length) {
-    const text = query ? (searched ? "No matches in the full history. Try a different search or change the filters." : "Searching the full history…") : `No journal entries${state.filter.size ? " for these filters" : " yet"}.`;
-    if (feed.firstElementChild?.className !== "empty" || feed.textContent !== text) feed.innerHTML = `<div class="empty">${text}</div>`;
-    return;
-  }
   // Journal records are immutable. Leave retained nodes attached (including their
   // buttons, expanded bodies and text selection) and insert only the new records.
   const previous = new Map([...feed.children].map((node) => [node.dataset.jid || node.dataset.dayStart, node]));
   const desired = [], template = document.createElement("template");
+  if (!items.length) {  // "Load more" may still follow: the cache cap can push out every entry of a filter
+    const text = query ? (searched ? "No matches in the full history. Try a different search or change the filters." : "Searching the full history…") : `No ${end > 0 ? "loaded" : "journal"} entries${state.filter.size ? " for these filters" : " yet"}.`;
+    let note = previous.get(text);
+    if (!note) { note = document.createElement("div"); note.className = "empty"; note.dataset.jid = note.textContent = text; }
+    desired.push(note); previous.delete(text);
+  }
   let lastDay = null;
   for (const item of items) {
     const j = item.entry || item.entries[0];
@@ -2100,7 +2143,7 @@ function renderFeed(freshIds = new Set()) {
       let heading = previous.get(key);
       if (!heading) {
         heading = document.createElement("div"); heading.className = "log-day"; heading.dataset.dayStart = key;
-        heading.setAttribute("role", "separator"); heading.textContent = day(j.ts);
+        heading.setAttribute("role", "separator"); heading.textContent = `${day(j.ts)} · ${zone(j.ts)}`;
       }
       desired.push(heading); previous.delete(key); lastDay = d;
     }
@@ -2112,6 +2155,9 @@ function renderFeed(freshIds = new Set()) {
     }
     desired.push(row); previous.delete(id);
   }
+  moreButton.dataset.loaded = matches.length > shown.length ? "1" : "";
+  if (!query && (end > 0 || matches.length > shown.length)) { desired.push(moreButton); previous.delete("more"); }
+  else if (document.activeElement === moreButton) $("#journal").focus({ preventScroll: true });
   previous.forEach((node) => node.remove());
   let cursor = feed.firstElementChild;
   for (const node of desired) {
@@ -2125,8 +2171,13 @@ $("#feed").addEventListener("click", (e) => {
   m.setAttribute("aria-expanded", String(!collapsed)); m.textContent = collapsed ? "Show more" : "Show less";
 });
 async function loadJournal() {
-  const rows = await api("/api/journal?limit=200");
-  state.journal = rows; state.lastId = rows.length ? rows[0].id : 0; renderFeed(); renderCheckin();
+  const rows = await api(`/api/journal?limit=${PAGE + 1}`);
+  state.oldest = { "": pageEnd(rows) }; state.paged = 0;
+  state.journal = rows; state.lastId = rows.length ? rows[0].id : 0;
+  // After a run of restarts the first page is all system entries, and the check-in still needs the latest real one.
+  if (rows.length && rows.every((j) => j.kind === "system"))
+    mergeJournal(await api(`/api/journal?limit=1&kind=${KINDS.filter(([k]) => k !== "system").flatMap(([, , kinds]) => kinds).join(",")}`));
+  renderFeed(); renderCheckin();
   connectStream();
   await loadFilteredJournal();
 }
@@ -2161,12 +2212,12 @@ const responder = (a) => a.author === "llm" ? `AI analyst${a.model ? ` (${esc(a.
 function citeLinks(list) {
   return (list || []).map((c) => {
     const [t, id] = c.split(":");
-    return t === "experiment" ? `<a href="#" data-exp="${esc(id)}">${esc(c)}</a>` : t === "strategy" ? `<a href="#" data-strat="${esc(id)}">${esc(c)}</a>` :
-      t === "order" ? `<a href="#" data-order="${esc(id)}">${esc(c)}</a>` : esc(c);
+    return t === "experiment" ? `<a href="#" data-exp="${esc(id)}">${esc(readable(c))}</a>` : t === "strategy" ? `<a href="#" data-strat="${esc(id)}">${esc(readable(c))}</a>` :
+      t === "order" ? `<a href="#" data-order="${esc(id)}">${esc(readable(c))}</a>` : esc(readable(c));
   }).join(", ");
 }
 function answerHTML(a) {
-  return `<div class="pre" style="margin-top:4px">${rich(a.answer)}</div>
+  return `<div class="pre" style="margin-top:4px">${rich(a.answer)}</div>${technical([a.answer])}
     <div class="muted" style="font-size:12px;margin-top:6px">${responder(a)} · ${dt(a.ts)} · sources: ${citeLinks(a.citations) || "none"}${a.unknowns ? ` · ${esc(a.unknowns)}` : ""}</div>`;
 }
 function renderSteps(steps, done) {
@@ -2224,7 +2275,7 @@ async function openChats() {
     const d = day(c.ts), head = d !== lastDay ? `<h3 class="chat-day">${esc(d)}</h3>` : "";
     lastDay = d;
     return `${head}<article class="chat-item"><div class="chat-meta"><span class="badge ${c.author === "llm" ? "ok" : ""}">${responder(c)}</span><span class="muted num">${dt(c.ts)}</span></div>
-      <div class="q">${esc(c.question)}</div><div class="pre chat-answer">${rich(c.answer || "")}</div>
+      <div class="q">${esc(c.question)}</div><div class="pre chat-answer">${rich(c.answer || "")}</div>${technical([c.answer])}
       <div class="muted chat-src">sources: ${citeLinks(c.citations) || "none"}${c.unknowns ? ` · ${esc(c.unknowns)}` : ""}</div>
       <button class="btn small" data-reask="${esc(c.question)}">Ask again</button></article>`;
   }).join("");

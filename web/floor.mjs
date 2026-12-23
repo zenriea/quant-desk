@@ -191,7 +191,7 @@ export function drawPerson(ctx, person, frame, c) {
     if (curve.length < 2) { if (slow) raw(x + 2, 24, 2, 1, c.dim); return; }
     // the person's own recorded line, squeezed into 12 columns
     const at = Array.from({ length: 12 }, (_, i) => curve[Math.round(i * (curve.length - 1) / 11)][1]);
-    const lo = Math.min(...at), span = Math.max(...at) - lo, color = !move || Math.abs(move.change) < 5e-5 ? c.neutral : move.change > 0 ? c.good : c.bad;
+    const lo = Math.min(...at), span = Math.max(...at) - lo, color = !move || Math.abs(move.change) < 5e-5 ? c.neutral : move.change < 0 ? c.bad : role === "probe" ? c.probe : c.good;
     let prev = null;
     at.forEach((v, i) => {
       const y = 25 - Math.round(span ? (v - lo) / span * 8 : 4), top = prev == null ? y : Math.min(y, prev + Math.sign(y - prev));

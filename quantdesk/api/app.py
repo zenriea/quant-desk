@@ -340,10 +340,10 @@ async def equity(points: int = Query(600, ge=2, le=3000)):
 @app.get("/api/journal", dependencies=[Depends(require_auth)])
 async def get_journal(after_id: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500),
                       kind: str | None = None, q: str | None = Query(None, max_length=120),
-                      before_id: int | None = Query(None, ge=1)):
-    """Newest entries first. ``q`` searches the full history; ``before_id`` pages further back."""
+                      before_id: int | None = Query(None, ge=1), stored: list[str] = Query([], max_length=60)):
+    """Newest entries first. ``q`` searches the full history (``stored``: see journal.search_clause); ``before_id`` pages further back."""
     return await run_in_threadpool(journal.recent, min(limit, 500), after_id, kind.split(",") if kind else None,
-                                   q, before_id)
+                                   q, before_id, stored)
 
 
 @app.get("/api/stream", dependencies=[Depends(require_auth)])
