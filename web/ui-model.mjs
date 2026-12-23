@@ -53,6 +53,8 @@ export function equityComparison(rows, lastFillTs = null) {
 // The desk beside rule-based books that use no AI. They start on different days, so the measure is return minus
 // their own benchmark's return over their own life. A few days of that is luck, so a rank needs LEAGUE_DAYS of records,
 // and a book that never invested is only cash: it is listed apart and never ranked.
+// The period ends at the last record, so a book that stopped updating stops ageing. A rival's `last` is its last bar's
+// open time, so its period reads one bar short.
 // Idle cash held in QQQ is the benchmark, not the desk's work, so the desk's row leaves it out.
 export const LEAGUE_DAYS = 30;
 export function leagueRows(rivals, account, equityRows = [], now = Infinity) {
@@ -61,11 +63,11 @@ export function leagueRows(rivals, account, equityRows = [], now = Infinity) {
   let peak = 0, worst = idle ? 0 : account.drawdown ?? 0;
   for (const r of rows) { peak = Math.max(peak, r.equity); worst = Math.min(worst, r.equity / peak - 1); }
   const exposure = rows.length ? rows.reduce((sum, r) => sum + (r.gross || 0) / r.equity, 0) / rows.length : null;
-  const desk = { desk: true, name: "Your desk", started: account.tracking_since, total_return: result,
+  const desk = { desk: true, name: "Your desk", started: account.tracking_since, last: rows.at(-1)?.ts ?? account.tracking_since ?? 0, total_return: result,
     excess: account.benchmark_return == null ? null : result - account.benchmark_return, drawdown: worst,
     invested: account.ever_invested, exposure: account.ever_invested ? exposure || null : exposure,  // sampled rows can miss every holding: unknown, not 0
     curve: rows.map((r) => [r.ts, r.equity / account.initial - 1]) };
-  const all = [desk, ...rivals].map((r) => ({ ...r, days: (now - r.started) / 86400, invested: r.invested ?? r.exposure > 0 }));
+  const all = [desk, ...rivals].map((r) => ({ ...r, days: ((r.last ?? now) - r.started) / 86400, invested: r.invested ?? r.exposure > 0 }));
   const mature = (r) => r.invested && r.excess != null && r.days >= LEAGUE_DAYS;
   all.sort((a, b) => b.invested - a.invested || mature(b) - mature(a) || (b.excess ?? -Infinity) - (a.excess ?? -Infinity) || 0);
   const ranked = all.filter(mature).length;

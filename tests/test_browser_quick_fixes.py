@@ -213,3 +213,56 @@ def test_load_more_shows_entries_already_loaded_without_asking_the_server(desk):
     pw.expect(entries).to_have_count(391)
     pw.expect(more).to_have_count(0)
     assert asked == []
+
+
+def test_a_filter_pushed_out_of_the_cache_offers_its_entries_again(desk):
+    page, pw = desk
+    page.add_init_script("window.EventSource = class { constructor() { window.stream = this; this.on = {}; } "
+                         "addEventListener(type, run) { this.on[type] = run; } close() {} };")
+    page.goto("http://desk.test/#journal")
+    page.wait_for_load_state("networkidle")
+    entries, more = page.locator("#feed .entry"), page.get_by_role("button", name="Load more", exact=True)
+    chip = lambda name: page.locator("#filters").get_by_role("button", name=name, exact=True)
+    push = lambda start, count: page.evaluate("""([start, count]) => { for (let i = start; i < start + count; i++) window.stream.on.journal({ data:
+        JSON.stringify({ id: i, ts: Date.now() / 1000, kind: "data", title: `Streamed ${i}`, body: "", refs: {}, author: "rules" }) }); }""", [start, count])
+    chip("Research").click()
+    pw.expect(entries.last).to_contain_text("Note number 11", timeout=30000)
+    push(5000, 1100)  # more than the cache keeps, while the filter is open
+    pw.expect(entries).to_have_count(0)
+    pw.expect(page.locator("#feed .empty")).to_have_text("No loaded entries for these filters.")
+    page.get_by_label("Search journal").fill("number 3")  # a search still covers the full history
+    pw.expect(entries).to_have_count(10)  # every research note with a 3 in its number
+    pw.expect(more).to_have_count(0)
+    page.get_by_label("Search journal").fill("")
+    more.click()
+    pw.expect(entries).to_have_count(20)
+    pw.expect(entries.first).to_contain_text("Note number 59")
+    pw.expect(more).to_be_focused()
+
+    chip("All").click()
+    pw.expect(entries.first).to_contain_text("Streamed 6099")
+    push(7000, 25)  # and while another one is
+    chip("Research").click()
+    pw.expect(entries).to_have_count(0)
+    more.click()
+    pw.expect(entries).to_have_count(20)
+    more.click()
+    pw.expect(entries).to_have_count(40)
+    pw.expect(entries.last).to_contain_text("Note number 1")
+    pw.expect(more).to_have_count(0)
+
+    # A filter the server has nothing for says so, and asks once.
+    asked = []
+    page.on("request", lambda r: asked.append(r.url) if "/api/journal" in r.url else None)
+    chip("Research").click()
+    chip("Risk").click()
+    pw.expect(page.locator("#feed .empty")).to_have_text("No journal entries for these filters.")
+    pw.expect(more).to_have_count(0)
+    push(8000, 10)
+    pw.expect(more).to_have_count(0)
+    assert len(asked) == 1
+    push(8010, 30)
+    more.click()
+    pw.expect(more).to_have_count(0)
+    pw.expect(page.locator("#journal")).to_be_focused()
+    assert len(asked) == 2

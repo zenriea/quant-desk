@@ -176,15 +176,16 @@ function renderFeed(freshIds = new Set()) {
   const summary = query ? `${matches.length}${searched && state.search.capped ? "+" : ""} ${matches.length === 1 ? "match" : "matches"} ${searched ? "in the full history" : "in loaded entries · searching the full history…"}${more}` :
     matches.length > shown.length ? `Showing ${shown.length} of ${matches.length} loaded entries` : "";
   if (results.textContent !== summary) results.textContent = summary;
-  if (!items.length) {
-    const text = query ? (searched ? "No matches in the full history. Try a different search or change the filters." : "Searching the full history…") : `No journal entries${state.filter.size ? " for these filters" : " yet"}.`;
-    if (feed.firstElementChild?.className !== "empty" || feed.textContent !== text) feed.innerHTML = `<div class="empty">${text}</div>`;
-    return;
-  }
   // Journal records are immutable. Leave retained nodes attached (including their
   // buttons, expanded bodies and text selection) and insert only the new records.
   const previous = new Map([...feed.children].map((node) => [node.dataset.jid || node.dataset.dayStart, node]));
   const desired = [], template = document.createElement("template");
+  if (!items.length) {  // "Load more" may still follow: the cache cap can push out every entry of a filter
+    const text = query ? (searched ? "No matches in the full history. Try a different search or change the filters." : "Searching the full history…") : `No ${end > 0 ? "loaded" : "journal"} entries${state.filter.size ? " for these filters" : " yet"}.`;
+    let note = previous.get(text);
+    if (!note) { note = document.createElement("div"); note.className = "empty"; note.dataset.jid = note.textContent = text; }
+    desired.push(note); previous.delete(text);
+  }
   let lastDay = null;
   for (const item of items) {
     const j = item.entry || item.entries[0];
