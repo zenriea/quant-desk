@@ -437,6 +437,12 @@ def test_journal_search_covers_the_full_history(client):
     assert get(q="strategy gap_fade") and get(q="50%") == [old] and get(q="%") == [old] and get(q="5_%") == []
     assert get(q="crypto", kind="review") == []
     assert get(before_id=old + 3, limit=50) == [old + 2, old + 1, old]
+    # The page shows "Strategy allocation limit" for the stored strategy_allocation and sends both.
+    risk = journal.write("risk", "Risk engine resized buy SPY", "resized from 2 to 1 by strategy_allocation")
+    assert get(q="allocation limit") == []
+    assert get(q="allocation limit", stored=["limit strategy_allocation", "limit daily_loss_limit_pct"]) == [risk]
+    assert get(q="crypto limit", stored=["limit strategy_allocation"]) == []   # every word must still match
+    assert get(q="limit", stored=["limit", "limit ", "limit %"]) == [old]      # no empty match, and % is a plain character
 
 
 def test_operator_releases_basis_holds(client):
