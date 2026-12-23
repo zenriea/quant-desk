@@ -230,6 +230,12 @@ Both load from Google Fonts as variable weight ranges (400 to 700), so the 550 a
 ### Named Rules
 **The Every Figure Is Mono Rule.** Every number, money value, percentage, timestamp, count and unit is set in JetBrains Mono with tabular numerals, so columns never move and values change in place. Elements that hold only figures (values, table cells, axes, timestamps, the chart readout) are mono whole; inside prose, a render-time pass wraps each figure in mono and leaves the words in Hanken Grotesk. UI figures use US separators (comma groups, point decimals, English month names) to match the server-generated journal text in the same review.
 
+**The Plain Words Rule.** Stored names and codes are reworded for reading: `strategy_allocation` reads "Strategy allocation limit", `{'thr': 84}` reads "thr = 84", `exp:1` reads "experiment #1", and `->` is drawn as an arrow. Rules shown as code stay as written. Longer records keep the stored text one click away under "Technical details", and search matches both forms.
+
+**The Quiet Figures Rule.** Quantities show five significant digits and never lose a whole unit; the exact quantity is under "Technical details". An amount that rounds to zero has no minus sign.
+
+**The Named Clock Rule.** Times are in the viewer's own timezone and name it (for example "GMT+3"), because the desk's written explanations use UTC. A list may name the zone once in its heading.
+
 **The Names Stay In Words Rule.** Figures that are part of a name stay in the UI face: tokens joined by a slash ("24/7") and text inside status and mode tags, which keep Hanken Grotesk with tabular numerals. The PAPER tag is the one mono tag.
 
 ## Layout
@@ -263,13 +269,13 @@ Quiet, rectangular, deliberate.
 - **Default:** Panel fill, Ink text; hover steps to Panel Raised with a muted border; active to Panel Pressed.
 - **Primary:** Keyword Blue fill with Graphite Ground text; hover to Keyword Blue Bright. Used for the one forward action in a form or dialog.
 - **Ghost:** no border or fill until hover (theme toggle, sign out).
-- **Danger:** transparent with a dashed red border and Destructive Red text; on hover or keyboard focus it fills solid red with On Danger text and the border turns solid. Used for Emergency stop, Flatten all and Retire (small size, label ends in an ellipsis because it opens a confirmation).
+- **Danger:** transparent with a dashed red border and Destructive Red text; on hover or keyboard focus it fills solid red with On Danger text and the border turns solid. Used for Emergency stop, Flatten all and Retire (small size, label ends in an ellipsis because it opens a confirmation). Retire sits at the top right of the strategy drawer, never in the table.
 - **Danger solid:** filled red, only as the confirm button inside a destructive dialog.
 - **Small:** 5px 10px, 12.5px.
 
 ### Tags
 Tags, not pills.
-- **Style:** 4px radius, Panel Raised fill, 1px seam, 12px Hanken Grotesk at 550 with tabular numerals, a 6px status dot where state applies (Keyword Blue when healthy). Status tags take a state tint and state text: green for passed and active, amber for running and submitted, red for rejected, errored and retired (retired is also struck through); failed experiments stay neutral with only a red dot. The PAPER tag is outlined in Ink Muted on Panel, set in mono capitals at 600 in Ink, and always shown first.
+- **Style:** 4px radius, Panel Raised fill, 1px seam, 12px Hanken Grotesk at 550 with tabular numerals, a 6px status dot where state applies (Keyword Blue when healthy). Status tags take a state tint and state text: green for passed experiments and active strategies that passed every gate, violet for a running probe ("forward test"), amber for running and submitted, red for rejected, errored and retired (retired is also struck through); failed experiments stay neutral with only a red dot. The PAPER tag is outlined in Ink Muted on Panel, set in mono capitals at 600 in Ink, and always shown first.
 - **Gate chips:** neutral chips with a small red dot; additional missed gates expand in place.
 - **Journal kind tags:** full labels in mono, tinted from the entry's state hue; intents are dashed and unfilled.
 - **Filter chips:** outlined; the selected chip takes a blue tint and blue text.
@@ -302,11 +308,11 @@ The emergency stop lives alone at the far right of the top bar, after the theme 
 The pipeline's five stages as one seam-divided strip: a single 6px outer border, 1px seams between cells, and a small chevron (a 7px rotated square with two Seam Strong edges) sitting on each seam to show flow. Each cell holds a 24px mono count (Ink Muted at zero, Ink once it has items), a 12.5px stage label and a 12px note. The last cell, Live, takes the live-soft tint and a Live Cyan count.
 
 ### Equity chart
-The account line is Ink at 2.5px and the only series with a last-value label; it turns Live Cyan, with a faint cyan area, only while positions are open. Benchmarks are 1.5px muted greys, QQQ dashed and BTC-USD dotted, with no last-value labels. Axes and the crosshair readout are mono at 12px; only dashed horizontal seam gridlines; ticks read 24-hour times, a short date ("Nov 19") where the day changes. The library logo is off; the legend ends with a muted credit link to TradingView Lightweight Charts.
+The account line is Ink at 2.5px and the only series with a last-value label; it turns Live Cyan, with a faint cyan area, only while positions are open. Benchmarks are 1.5px muted greys, QQQ dashed and BTC-USD dotted, with no last-value labels. Axes and the crosshair readout are mono at 12px; only dashed horizontal seam gridlines; ticks read 24-hour times, a short date ("Nov 19") where the day changes; the date range names the timezone. The library logo is off; the legend ends with a muted credit link to TradingView Lightweight Charts.
 
 ### Journal entry
 Live updates leave retained entries and their focused controls in place.
-A log line, not a card: a 40px mono column of 24-hour times, a full kind label (blue for hypothesis, research, decision and review; violet for tests and probes; dim grey for intents, orders and fills; red for risk; amber for data), then a 13.5px title at 600. Body, author and record links sit underneath, starting at the kind column. Entries divide by seams, and a sticky day divider opens each date. Intents say "intent, not a fill". Long bodies expand in place. Search covers loaded entries, and the browser remembers selected filters.
+A log line, not a card: a 40px mono column of 24-hour times, a full kind label (blue for hypothesis, research, decision and review; violet for tests and probes; dim grey for intents, orders and fills; red for risk; amber for data), then a 13.5px title at 600. Body, author and record links sit underneath, starting at the kind column. Entries divide by seams, and a sticky day divider opens each date and names the timezone. Intents say "intent, not a fill". Long bodies expand in place. The feed opens with 20 entries and "Load more" adds 20 at a time, for the selected filters. Search covers the full history, and the browser remembers selected filters. "Latest" in the check-in skips system entries such as a worker restart.
 
 ### Research table
 Every column header is a button that sorts the loaded rows in place (aria-sort on the header, a small arrow that turns Keyword Blue on the active column). Numbers start high-first and names A to Z; a second click reverses; missing values always sink to the bottom.
