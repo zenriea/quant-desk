@@ -84,7 +84,8 @@ def behavior(strat: dict) -> dict:
                  "JOIN orders o ON o.id=f.order_id WHERE o.strategy_id=?", (sid,))
     return {"max_hold_bars": max_bars, "max_hold_hours": max_bars * venue.bar_seconds / 3600 if max_bars else None,
             "max_hold_days": max_bars / venue.bars_per_day if max_bars else None,  # sessions, not 24-hour days
-            "avg_hold_days": sum(held) / len(held) if held else None, "trades_measured": len(held),
+            "avg_hold_days": sum(held) / len(held) if held else None,
+            "trades_measured": len(held) // (2 if spec.get("direction") == "pair" else 1),  # as live_stats counts them
             "test_trades": (expected.get("test") or {}).get("n_trades"),
             "test_days": (window["end"] - window["start"]) / 86400 if {"start", "end"} <= window.keys() else None,
             "exit_rules": {"exit rule": bool(spec.get("exit") or spec.get("code")), "stop-loss": spec.get("stop_loss_pct"),
