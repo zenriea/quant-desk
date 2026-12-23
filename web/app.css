@@ -940,6 +940,8 @@ body, .sidebar, .topbar { background-image: radial-gradient(circle at 1px 1px, v
   .topbar .desk-health > div { min-width: 0; }
   .kill-cell { padding-left: 6px; margin-left: 4px; }
   .layout .statusbar { border-bottom: 1px solid var(--border); }
+  /* only warnings follow to the other pages; the demo notice stays on the overview */
+  .workspace > .alerts:not(:has(.critical, .warning)), .workspace > .alerts .info { display: none; }
   .feed { padding-inline: 16px; }
   .journal-col .card-h { padding: 10px 16px; }
   .journal-search, .idea-box { margin-inline: 16px; }

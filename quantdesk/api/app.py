@@ -283,6 +283,8 @@ def _state() -> dict:
                     "initial": init, "pnl": eb["equity"] - init, "return": eb["equity"] / init - 1,
                     "idle": idle_cash.status(), "fees_paid": fees, "peak": peak, "drawdown": (eb["equity"] - peak) / peak if peak else 0,
                     "exposure": eb["gross"] / eb["equity"] if eb["equity"] else 0,
+                    # From the orders: the equity chart is sampled and can miss a short holding. Idle cash has no strategy.
+                    "ever_invested": bool(db.q1("SELECT EXISTS(SELECT 1 FROM orders WHERE strategy_id IS NOT NULL AND filled_qty>0) e")["e"]),
                     "benchmark_symbol": benchmark,
                     "benchmark_equity": bench,
                     # Over the account's whole life, so only for a benchmark that was there from the start.
