@@ -714,6 +714,15 @@ test("journal search finds the words on screen as well as the stored ones", () =
   const entry = { kind: "risk", title: "Risk engine resized buy SPY", body: "resized from 2 to 1 by strategy_allocation" };
   assert.ok(journalMatches(entry, "allocation limit"));
   assert.ok(journalMatches(entry, "strategy_allocation"));
+  assert.ok(journalMatches({ kind: "decision", title: "Probe started: Momentum", refs: { probe: true } }, "decision"));  // the stored kind too
+});
+
+test("a full-history search names the stored words behind the ones on screen", async () => {
+  const { storedWords } = await import("../web/ui-model.mjs");
+  assert.deepEqual(storedWords("Allocation LIMIT"), ["limit strategy_allocation"]);
+  assert.deepEqual(storedWords("2× costs"), ["2× test_return_cost_x2", "2× min_cost_stress_return", "costs test_return_cost_x2", "costs min_cost_stress_return"]);
+  assert.ok(storedWords("not promoted").includes("promoted rejected:"));
+  assert.deepEqual(storedWords("momentum #17 a"), []);
 });
 
 test("recent events skip noise and read a burst of fills as one", () => {
