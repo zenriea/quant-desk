@@ -50,6 +50,20 @@ python -m quantdesk.offsite restore desk-YYYYMMDD.db.gz /tmp/verified.db
 
 Restore requires an unused destination without WAL, SHM or journal files. It checks the decrypted SQLite copy before publishing it. Verify its latest records and keep it private. The dashboard shows the last verification time and result. No cloud credentials are needed to run the ordinary on-volume backup command. A scheduled copy has no protection against deletion by a compromised bucket token, so keep the independent pre-upgrade copy.
 
+## Sign-in limit behind Railway's proxy
+
+The desk allows five sign-in attempts a minute from one address. Visitors reach it through Railway's proxy. While `QD_TRUSTED_PROXIES` is empty, the desk ignores forwarded addresses and counts the proxy's address instead. Visitors who arrive through the same proxy then share the five attempts, so a stranger who keeps guessing could keep you from signing in. Anyone already signed in stays signed in, for up to 12 hours.
+
+Check whether this affects your desk:
+
+1. Sign in once from your home connection and once from a phone on mobile data.
+2. Open System, then Audit log, and compare the `ip` of the two `login` rows.
+3. Two different public addresses mean that visitors are counted separately, and there is nothing to change. The same address twice, or an internal one (`10.…`, `100.64.…` to `100.127.…`, `fd…`), means that visitors share the limit.
+
+If they share it, set `QD_TRUSTED_PROXIES` to the exact proxy addresses or the narrowest range you saw in the audit log, deploy, and repeat the check. The two rows should now show your own two addresses. If they do not, remove the variable. Railway's public documentation did not list its proxy addresses when this was written (December 2026), so they can change without notice.
+
+Keep the list narrow. The desk believes the forwarded address of anything on it, and a range that is too wide lets a visitor invent addresses and guess without a limit. The desk refuses to start with `*` or a `/0` range.
+
 ## Discord alerts
 
 1. In Discord, open your server's channel settings, then Integrations, Webhooks, New Webhook. Copy the webhook URL.

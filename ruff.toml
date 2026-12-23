@@ -1,0 +1,6 @@
+# Real mistakes only: broken syntax, unused or undefined names, and functions that capture a loop variable.
+# Next to add, in this order: B904 (raise ... from), B905 (zip strict), then style rules.
+line-length = 200
+
+[lint]
+select = ["E9", "F", "B023"]

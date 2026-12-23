@@ -16,7 +16,7 @@
     <div class="card login">
       <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16l5-5 4 4 7-8"/></svg></span><div>QuantDesk<small>AI research &amp; paper trading</small></div></div>
       <h1>Open the desk</h1>
-      <div class="secondary">Use your operator or read-only password. Paper trading only, no real money.</div>
+      <div class="secondary">Paper trading only, no real money. Use your operator or read-only password.</div>
       <form id="login-form">
         <input type="password" id="login-pw" aria-label="Desk password" placeholder="Password" autocomplete="current-password" required>
         <button class="btn" type="submit">Sign in</button>
@@ -24,6 +24,16 @@
       </form>
       <button class="btn ghost hidden" type="button" id="login-back">Back to the public view</button>
     </div>
+    <section class="login-about" aria-labelledby="login-what">
+      <h2 id="login-what">An AI looks for trading ideas. Fixed rules decide which ones trade.</h2>
+      <ol>
+        <li><strong>It proposes.</strong> The AI analyst writes an idea down as exact rules for US stocks or crypto.</li>
+        <li><strong>The desk tests.</strong> Each idea gets one test on past data that was kept aside, with trading costs included.</li>
+        <li><strong>The rules decide.</strong> Ideas that pass every check trade with virtual money. Some that miss run as small trials, called probes, and are always labelled.</li>
+      </ol>
+      <p>Nothing here reaches a broker. Ideas that failed stay on record beside the ones that passed.</p>
+      <p><a href="https://github.com/zenriea/quant-desk" target="_blank" rel="noopener noreferrer">Source code and guide on GitHub</a></p>
+    </section>
   </div>
 
   <div id="app" class="hidden">

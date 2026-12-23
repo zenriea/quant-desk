@@ -169,7 +169,7 @@ def _held_aapl(qty, volume):
 
 
 def _sell_once(sid, qty, key):
-    from quantdesk import clock, db
+    from quantdesk import clock
     from quantdesk.trading import execution, oms
     from conftest import put_quote
     o = oms.create_order(symbol="AAPL", side="sell", qty=qty, reason="exit rule", rationale="why", idem_key=key,

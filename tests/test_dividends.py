@@ -4,7 +4,7 @@ from fractions import Fraction
 
 import pytest
 
-from conftest import NASDAQ_OPEN_TS, make_strategy
+from conftest import make_strategy
 
 
 def _session_after(epoch, n=1):

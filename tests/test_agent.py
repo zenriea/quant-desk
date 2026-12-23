@@ -106,7 +106,6 @@ def test_research_cycle_records_in_order_and_enforces_gates(env):
 
 
 def test_rules_analyst_full_cycle_and_qa(env):
-    from quantdesk import db
     from quantdesk.agent.qa import ask
     from quantdesk.agent.research_loop import research_cycle
     _seed_nasdaq()

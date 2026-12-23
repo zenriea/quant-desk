@@ -28,7 +28,7 @@ def test_rejected_size_is_not_replayed_every_tick(env, monkeypatch):
     from quantdesk import clock
     from quantdesk.research import backtest
     from quantdesk.trading import ledger
-    s = create(800.)
+    create(800.)
     calls, real_run = [], backtest.run
     monkeypatch.setattr(backtest, "run", lambda *a, **k: calls.append(1) or real_run(*a, **k))
     equity = iter(range(100_000, 100_100))  # marks move between ticks, so the replay cache misses

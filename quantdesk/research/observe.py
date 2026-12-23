@@ -75,7 +75,7 @@ def observe(venue: str, symbols: list[str], benchmark: str, end_ts: int | None =
         last_i = int(np.where(np.isfinite(col))[0][-1]) if np.isfinite(col).any() else None
         if last_i is None:
             continue
-        def r(n):
+        def r(n, col=col, last_i=last_i):
             return col[last_i] / col[last_i - n] - 1 if last_i - n >= 0 and np.isfinite(col[last_i - n]) else None
         row = {
             "last": _f(col[last_i], 2), "as_of": int(panel["ts"][last_i]),
