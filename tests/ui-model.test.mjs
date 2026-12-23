@@ -143,6 +143,16 @@ test("a book is ranked only after 30 days, and never while it has not invested",
   assert.ok(alone.every((r) => r.rank === null));  // one book on its own has nothing to be ranked against
 });
 
+test("a desk whose holdings fell between the chart's snapshots still counts as invested", () => {
+  const day = 86400, now = 100 * day, account = { return: 0, benchmark_return: 0.05, initial: 100, tracking_since: now - 40 * day, ever_invested: true };
+  const flat = [{ ts: now - day, equity: 100, gross: 0 }, { ts: now, equity: 100, gross: 0 }];
+  const rival = { name: "Old", started: now - 60 * day, excess: 0.01, exposure: 0.5 };
+  const desk = leagueRows([rival], account, flat, now).find((r) => r.desk);
+  assert.deepEqual([desk.invested, desk.rank, desk.exposure], [true, 2, null]);  // the samples cannot say how much, so not "0%"
+  const cash = leagueRows([rival], { ...account, ever_invested: false }, flat, now).find((r) => r.desk);
+  assert.deepEqual([cash.invested, cash.rank, cash.exposure], [false, null, 0]);
+});
+
 test("an entry says what it aimed for, what it bought and only the recorded reason", async () => {
   const { sizingText } = await import("../web/ui-model.mjs");
   const base = { target: 900, qty: 1, filled_qty: 1, value: 512.4, reasons: ["Rounded down from 1.756 to 1: orders use whole shares."] };
