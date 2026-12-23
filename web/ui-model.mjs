@@ -132,6 +132,41 @@ export function groupJournal(entries) {
   return out.map((item) => item.entries?.length === 1 ? { entry: item.entries[0] } : item);
 }
 
+// Why ideas fail, from recorded gate results only.
+export function failureSummary(r) {
+  const tested = r.passed + r.failed, known = r.failed - r.failed_without_gates;
+  const ideas = (n) => `${n} idea${n === 1 ? "" : "s"}`;
+  if (!tested) return "No idea has finished its test yet.";
+  const text = [r.failed ? `${r.failed} of ${ideas(tested)} tested missed at least one gate.` : `All ${ideas(tested)} tested passed every gate.`];
+  const top = r.gate_failures.slice(0, 3);
+  if (top.length) text.push(`Missed most often: ${top.map((g) => `${gateLabel(g.gate)} (${g.n} of ${known})`).join(", ")}.`);
+  const sole = [...r.gate_failures].sort((a, b) => b.sole - a.sole)[0];
+  if (sole?.sole) text.push(`${ideas(sole.sole)} missed only ${gateLabel(sole.gate)}.`);
+  if (r.failed_without_gates) text.push(`${ideas(r.failed_without_gates)} failed with no gate recorded.`);
+  if (r.errors) text.push(`${r.errors} more stopped with an error before a result.`);
+  return text.join(" ");
+}
+
+// What a strategy was meant to do beside what it did: [what, intended, actual]. "Not recorded" is said, never estimated.
+export function behaviorRows(b, live) {
+  const days = (d) => d < 1 ? `${Number((d * 24).toFixed(1))} hours` : `${Number(d.toFixed(1))} days`;
+  const count = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  const rate = (n, d) => `${count(n, "trade")} in ${days(d)}, ${Number((n / d * 30).toFixed(1))} per 30 days`;
+  const x = b.exit_rules, pct = (v) => `${Number((v * 100).toFixed(1))}%`;
+  const rules = [x["exit rule"] && "exit rule", x["stop-loss"] && `stop-loss at ${pct(x["stop-loss"])}`, x["take-profit"] && `take-profit at ${pct(x["take-profit"])}`,
+    x["time limit"] && `after ${x["time limit"]} bars`, x.rotation && `when it leaves the top ${x.rotation}`].filter(Boolean);
+  const bp = (v) => `${Number(v.toFixed(1))} bp`;
+  return [
+    ["Holding time", b.max_hold_bars ? `At most ${b.max_hold_bars} bars, about ${days(b.max_hold_days)} of trading. The test's average was not recorded` : "No time limit; the exit rules decide. The test's average was not recorded",
+      b.avg_hold_days == null ? "No closed trade yet" : `${days(b.avg_hold_days)} on average over ${count(b.trades_measured, "closed trade")}, nights and weekends included`],
+    ["Turnover", b.test_trades == null || !b.test_days ? "Not recorded" : `Sealed test: ${rate(b.test_trades, b.test_days)}`,
+      live.days_live < 7 ? `${count(live.closed_trades, "closed trade")} in ${days(live.days_live)}, too early for a rate` : rate(live.closed_trades, live.days_live)],
+    ["Exit reasons", rules.length ? rules.join("; ") : "Not recorded", b.exits.length ? b.exits.map((e) => `${e.reason}: ${e.n}`).join("; ") : "No exits yet"],
+    ["Slippage per fill", `Backtests assume at least ${bp(b.assumed_cost_bps)}, half the spread included (current cost settings)`,
+      b.fills_measured ? `${bp(b.paid_cost_bps)} on average over ${count(b.fills_measured, "fill")}, half the spread included` : "No fills yet"],
+  ];
+}
+
 // The latest things that changed the desk. Fills that follow each other read as one event.
 export const EVENT_KINDS = ["decision", "fill", "risk", "review"];
 export function recentEvents(entries, n = 5) {

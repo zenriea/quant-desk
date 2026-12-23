@@ -132,6 +132,7 @@ def test_journal_pages_without_gaps_and_still_filters_and_searches(desk):
     page, pw = desk
     page.goto("http://desk.test/#journal")
     entries, more = page.locator("#feed .entry"), page.get_by_role("button", name="Load more", exact=True)
+    page.locator("#filters").get_by_role("button", name="All", exact=True).click()
     pw.expect(entries).to_have_count(20, timeout=30000)
     pw.expect(page.locator("#feed .log-day").first).to_contain_text("GMT+3")
     pw.expect(page.locator("#checkin")).to_contain_text("Note number 59")  # not the newer "Worker started"

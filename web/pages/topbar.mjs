@@ -82,8 +82,8 @@ export function renderAlerts(s) {
       ${isOperator() ? `Clear it with the button at the top of the page.
       <div class="alert-actions"><button class="btn small danger" data-ctl="flatten_all">Flatten all positions…</button></div>` : ""}`]);
   } else if (c.paused) a.push(["warning", icon.pause, "<b>The agent is paused.</b> No new research or positions. Exits, fills and risk monitoring continue."]);
-  if (c.drawdown_halt) a.push(["critical", icon.alert, `<b>Max drawdown limit reached.</b> New risk is halted until ${isOperator() ? `you reset it in <a href="#limits" data-nav="system">Limits &amp; system</a>` : "the operator resets it"}.`]);
-  if (c.system_halt) a.push(["critical", icon.alert, `<b>Ledger integrity check failed at startup.</b> New buys are blocked.${isOperator() ? ' See <a href="#limits" data-nav="system">Limits &amp; system</a>.' : ""}`]);
+  if (c.drawdown_halt) a.push(["critical", icon.alert, `<b>Max drawdown limit reached.</b> New risk is halted until ${isOperator() ? `you reset it in <a href="#limits" data-nav="limits">Limits &amp; controls</a>` : "the operator resets it"}.`]);
+  if (c.system_halt) a.push(["critical", icon.alert, `<b>Ledger integrity check failed at startup.</b> New buys are blocked.${isOperator() ? ' See <a href="#limits" data-nav="limits">Limits &amp; controls</a>.' : ""}`]);
   if (!s.worker.alive) a.push(["critical", icon.alert, "<b>The background worker is not running,</b> so nothing is being researched or traded. Check the worker service."]);
   if (!s.mode.alpaca_configured && s.mode.market_data !== "synthetic") a.push(["warning", icon.alert, "<b>NASDAQ data is not configured</b> (Alpaca keys missing). NASDAQ research and trading are stopped; crypto continues."]);
   if (s.backups?.enabled && s.backups.result === "failed") a.push(["warning", icon.alert, `<b>The last off-platform backup failed.</b> ${s.backups.last_verified ? `The last verified one is from ${dt(s.backups.last_verified)}.` : "None has been verified yet."} Check the worker log.`]);

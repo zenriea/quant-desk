@@ -1,7 +1,7 @@
 // QuantDesk UI. Vanilla JS modules: core/, components/ and one file per page. This file is the entry and nothing imports it.
 import { $, isOperator } from "./core/state.mjs";
 import { esc } from "./core/format.mjs";
-import { goTo } from "./core/nav.mjs";
+import { goTo, operatorTab } from "./core/nav.mjs";
 import { boot } from "./core/boot.mjs";
 import { closeDrawer } from "./components/drawer.mjs";
 import "./pages/journal.mjs";
@@ -69,51 +69,56 @@ new MutationObserver((records) => records.forEach((r) => r.addedNodes.forEach((n
   .observe(document.body, { childList: true, subtree: true });
 
 // Shortcuts navigate or change presentation only. Desk controls are explicit buttons.
-const TAB_KEYS = ["research", "strategies", "graveyard", "orders", "market", "system"];
+const TAB_KEYS = ["research", "strategies", "graveyard", "orders", "market", "limits", "system"];
 const shortcutList = () => [
-  ["?", "Show this list"], ["/", isOperator() ? "Ask the desk" : null], ["O", "Overview"], ["J", "Analyst journal"], ["F", "Trading floor"],
-  [`1–${isOperator() ? 6 : 5}`, `Views: ${TAB_KEYS.filter((k) => k !== "system" || isOperator()).map((k) => $(`#tabs [data-tab="${k}"]`).textContent).join(", ")}`],
+  ["?", "Show this list"], ["/", isOperator() ? "Ask the desk" : null], ["O", "Overview"], ["P", "Performance"], ["J", "Analyst journal"], ["F", "Trading floor"],
+  [`1–${isOperator() ? 7 : 5}`, `Views: ${TAB_KEYS.filter((k) => !operatorTab(k) || isOperator()).map((k) => $(`#tabs [data-tab="${k}"]`).textContent).join(", ")}`],
   ["T", "Switch light / dark theme"], ["Esc", "Close a drawer or dialog"],
 ].filter(([, what]) => what);
-function showShortcuts() {
-  if ($(".confirm-dialog.keys")) return;
+function infoDialog(name, title, html) {
+  if ($(`.confirm-dialog.${name}`)) return;
   const d = document.createElement("dialog");
-  d.className = "confirm-dialog keys";
-  d.setAttribute("aria-labelledby", "keys-title");
-  d.innerHTML = `<form method="dialog"><h2 id="keys-title">Keyboard shortcuts</h2><dl class="key-list">${shortcutList().map(([k, what]) =>
-    `<div><dt><kbd>${esc(k)}</kbd></dt><dd>${esc(what)}</dd></div>`).join("")}</dl>
-    ${isOperator() ? '<p class="muted key-note">Use the top-bar buttons to pause, resume or open the Emergency stop confirmation. None has a keyboard shortcut.</p>' : ""}
+  d.className = `confirm-dialog ${name}`;
+  d.setAttribute("aria-labelledby", `${name}-title`);
+  d.innerHTML = `<form method="dialog"><h2 id="${name}-title">${title}</h2>${html}
     <div class="confirm-actions"><button class="btn" value="cancel">Close</button></div></form>`;
   d.addEventListener("close", () => d.remove());
   document.body.appendChild(d); d.showModal(); d.querySelector("button").focus();
 }
+const showShortcuts = () => infoDialog("keys", "Keyboard shortcuts", `<dl class="key-list">${shortcutList().map(([k, what]) =>
+  `<div><dt><kbd>${esc(k)}</kbd></dt><dd>${esc(what)}</dd></div>`).join("")}</dl>
+  ${isOperator() ? '<p class="muted key-note">Use the top-bar buttons to pause, resume or open the Emergency stop confirmation. None has a keyboard shortcut.</p>' : ""}`);
 $("#btn-keys").addEventListener("click", showShortcuts);
-function showAbout() {
-  if ($(".confirm-dialog.about")) return;
-  const d = document.createElement("dialog");
-  d.className = "confirm-dialog about";
-  d.setAttribute("aria-labelledby", "about-title");
-  d.innerHTML = `<form method="dialog"><h2 id="about-title">About QuantDesk</h2>
-    <p>QuantDesk is a paper-trading desk run by an AI analyst. The analyst proposes strategy ideas, and fixed statistical gates backtest them on data the idea never saw. Only ideas that pass get a small paper probe.</p>
-    <p>Every trade is simulated. No real money is involved, and nothing here is investment advice.</p>
-    <p><a href="https://github.com/zenriea/quant-desk" target="_blank" rel="noopener noreferrer">Source code on GitHub</a></p>
-    <div class="confirm-actions"><button class="btn" value="cancel">Close</button></div></form>`;
-  d.addEventListener("close", () => d.remove());
-  document.body.appendChild(d); d.showModal(); d.querySelector("button").focus();
-}
-$("#btn-about").addEventListener("click", showAbout);
+$("#btn-about").addEventListener("click", () => infoDialog("about", "About QuantDesk", `
+  <p>QuantDesk is a paper-trading desk run by an AI analyst. The analyst proposes strategy ideas, and fixed statistical gates backtest them on data the idea never saw. Only ideas that pass get a small paper probe.</p>
+  <p>Every trade is simulated. No real money is involved, and nothing here is investment advice.</p>
+  <p><a href="https://github.com/zenriea/quant-desk" target="_blank" rel="noopener noreferrer">Source code on GitHub</a></p>`));
+const GLOSSARY = [
+  ["Sealed test", "Historical data held back until this experiment’s rules and settings are fixed. Earlier experiments may have tested overlapping dates."],
+  ["Gates", "Checks an idea must pass before it qualifies for a regular paper allocation."],
+  ["Probe", "A small forward paper test. Starting one does not mean an idea passed its gates or has a proven edge."],
+  ["Forward paper result", "What frozen rules did on market data that arrived after they were approved. Every fill is simulated."],
+  ["Sharpe and PSR", "Sharpe compares return with variability. Probabilistic Sharpe (PSR) estimates how likely Sharpe is to exceed a reference level; deflated PSR also discounts the effect of trying multiple ideas."],
+  ["Similar settings", "Checks whether small changes to an idea’s settings still yield positive results."],
+  ["Causal DSL", "A restricted language for trading rules that can only use information available at the time of a decision."],
+  ["Exposure", "The share of the account that is invested. The rest is cash."],
+  ["Basis point (bp)", "One hundredth of a percent. 10 bp on a $1,000 order is $1."],
+];
+document.addEventListener("click", (e) => { if (e.target.closest("[data-glossary]")) infoDialog("glossary", "Glossary",
+  `<dl>${GLOSSARY.map(([term, what]) => `<dt>${term}</dt><dd>${what}</dd>`).join("")}</dl>`); });
 document.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || $("#app").classList.contains("hidden")) return;
   const t = e.target;
   if (t.closest?.("input, textarea, select, [contenteditable='true']") || document.querySelector("dialog[open]") || closeDrawer) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  const tabs = TAB_KEYS.filter((x) => x !== "system" || isOperator());
+  const tabs = TAB_KEYS.filter((x) => !operatorTab(x) || isOperator());
   if (k === "?") showShortcuts();
   else if (k === "/" && isOperator()) { goTo("journal"); $("#ask-input").focus(); $("#ask-input").scrollIntoView({ block: "nearest" }); }
   else if (k === "o") goTo("overview");
+  else if (k === "p") goTo("performance");
   else if (k === "j") goTo("journal");
   else if (k === "f") goTo("floor");
-  else if (/^[1-6]$/.test(k) && tabs[+k - 1]) goTo(tabs[+k - 1]);
+  else if (/^[1-7]$/.test(k) && tabs[+k - 1]) goTo(tabs[+k - 1]);
   else if (k === "t") $("#btn-theme").click();
   else return;
   e.preventDefault();

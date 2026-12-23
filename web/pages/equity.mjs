@@ -50,8 +50,8 @@ function ensureEquityChart() {
 }
 export async function loadEquity() {
   state.equityRows = await api("/api/equity");
-  // A hidden chart is 0 px wide, which breaks its time range. goTo draws it when the overview opens.
-  if ($("#dashboard").dataset.view === "overview") renderEquity();
+  // A hidden chart is 0 px wide, which breaks its time range. goTo draws it when its page opens.
+  if (["overview", "performance"].includes($("#dashboard").dataset.view)) renderEquity();
   if (state.s) renderPipeline(state.s);  // the benchmark comparisons show the desk's own line
   renderFloor();
   if (timeView) renderTimeLine(timeView);

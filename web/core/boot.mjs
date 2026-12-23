@@ -2,7 +2,7 @@
 import { $, isOperator, state } from "./state.mjs";
 import { dt } from "./format.mjs";
 import { api } from "./api.mjs";
-import { openFromHash } from "./nav.mjs";
+import { openFromHash, operatorTab } from "./nav.mjs";
 import { fail } from "../components/ui.mjs";
 import { showLogin, stopUpdates } from "../pages/login.mjs";
 import { renderAlerts, renderBadges } from "../pages/topbar.mjs";
@@ -40,7 +40,7 @@ export async function boot() {
   $("#btn-signin").classList.toggle("hidden", !state.anonymous);
   state.role = sess.role === "viewer" ? "viewer" : "operator";
   document.documentElement.dataset.role = state.role;
-  if (!isOperator() && state.tab === "system") state.tab = "research";
+  if (!isOperator() && operatorTab(state.tab)) state.tab = "research";
   $("#login-view").classList.add("hidden");
   $("#app").classList.remove("hidden");
   restoreJournalFilters(); renderFilters();

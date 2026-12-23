@@ -10,7 +10,7 @@ import { renderStrategies } from "./strategies.mjs";
 import { renderGraveyard } from "./graveyard.mjs";
 import { renderOrders } from "./orders.mjs";
 import { renderMarket } from "./market.mjs";
-import { renderSystem } from "./system.mjs";
+import { renderLimits, renderSystem } from "./system.mjs";
 import { openLLM } from "./details.mjs";
 
 $("#tabs").addEventListener("click", (e) => {
@@ -38,6 +38,7 @@ export async function renderTab({ quiet = false } = {}) {
     if (state.tab === "graveyard") await renderGraveyard(body, version, quiet);
     if (state.tab === "orders") await renderOrders(body, version, quiet);
     if (state.tab === "market") await renderMarket(body, version);
+    if (state.tab === "limits") await renderLimits(body, version);
     if (state.tab === "system") await renderSystem(body, version);
   } catch (err) { if (version === state.tabVersion) body.innerHTML = `<div class="empty">${esc(err.message)}</div>`; }
   finally { if (version === state.tabVersion) body.setAttribute("aria-busy", "false"); }

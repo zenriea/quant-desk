@@ -65,6 +65,16 @@ function marketAdmission(venue, d) {
   </section>`;
 }
 
+export const funnel = (title, steps, goal) => `<section class="funnel-group" aria-label="${esc(title)}"><h3 class="funnel-h">${esc(title)}</h3>
+  <ol class="funnel${goal ? " flat" : ""}">${steps.map(([label, n, sub], i) => `<li class="${n > 0 ? "has" : ""}${goal && i === steps.length - 1 && n > 0 ? " goal" : ""}">
+    <span class="funnel-n num">${n}</span><span class="funnel-label">${label}</span><small title="${esc(sub)}">${esc(sub)}</small></li>`).join("")}</ol></section>`;
+export function gateBars(failures) {
+  const most = Math.max(1, ...failures.map((g) => g.n));
+  return failures.length ? `<ul class="bars">${failures.map((g) => `<li><span>${g.latest ? `<a href="#" data-exp="${g.latest}" title="Open the latest experiment that failed this gate (#${g.latest})">${esc(gateLabel(g.gate))}</a>` : esc(gateLabel(g.gate))}</span>
+    <span class="bar" aria-hidden="true"><i style="width:${(g.n / most * 100).toFixed(0)}%"></i></span><span class="num">${g.n}<span class="sr-only"> experiments</span></span></li>`).join("")}</ul>`
+    : `<p class="muted">No gate failures recorded.</p>`;
+}
+
 export function renderPipeline(s) {
   const p = s.pipeline;
   if (!p) return;
@@ -82,10 +92,6 @@ export function renderPipeline(s) {
     ["Probes", L.probes, L.probes ? `${money(L.probe_funded ?? 0)} on trial` : "none running"],
     ["Positions", s.positions.filter((x) => !x.idle).length, s.open_orders.length ? `${s.open_orders.length} order${s.open_orders.length > 1 ? "s" : ""} pending` : "open now"],
   ];
-  const funnel = (title, steps, goal) => `<section class="funnel-group" aria-label="${esc(title)}"><h3 class="funnel-h">${esc(title)}</h3>
-    <ol class="funnel${goal ? " flat" : ""}">${steps.map(([label, n, sub], i) => `<li class="${n > 0 ? "has" : ""}${goal && i === steps.length - 1 && n > 0 ? " goal" : ""}">
-      <span class="funnel-n num">${n}</span><span class="funnel-label">${label}</span><small title="${esc(sub)}">${esc(sub)}</small></li>`).join("")}</ol></section>`;
-  const maxFail = Math.max(1, ...p.gate_failures.map((g) => g.n));
   const probe = p.probe;
   const activeProbes = s.strategies.filter((strategy) => strategy.probe);
   const review = p.review_candidates ?? p.candidates.filter((c) => !c.operator_blocker);
@@ -125,11 +131,9 @@ export function renderPipeline(s) {
              `<button class="btn small cand-action ${c.test_return > 0 && !c.probe_blocker ? "primary" : ""}" data-probe="${c.id}" title="${esc(c.probe_blocker ? "Automatic probe skipped: " + c.probe_blocker : "Start a manual probe now with a small paper allocation")}">Start manual probe…</button>`}</li>`).join("")}</ul>`
           : `<p class="muted">No recent experiments are available for a new manual probe.</p>`}</div>
       <div><h3>What blocks ideas</h3>
-        ${p.gate_failures.length ? `<ul class="bars">${p.gate_failures.slice(0, 6).map((g) => `<li><span>${g.latest ? `<a href="#" data-exp="${g.latest}" title="Open the latest experiment that failed this gate (#${g.latest})">${esc(gateLabel(g.gate))}</a>` : esc(gateLabel(g.gate))}</span>
-          <span class="bar" aria-hidden="true"><i style="width:${(g.n / maxFail * 100).toFixed(0)}%"></i></span><span class="num">${g.n}<span class="sr-only"> experiments</span></span></li>`).join("")}</ul>`
-          : `<p class="muted">No gate failures recorded.</p>`}
+        ${gateBars(p.gate_failures.slice(0, 6))}
         <p class="probe-rule">${probe.enabled ? `<b>Automatic probes on.</b> An idea with at least ${probe.min_test_trades} closed trades and ${probe.min_test_return <= 0 ? "a positive sealed-test return" : `a sealed-test return above ${pct(probe.min_test_return)}`} may get ${pct(probe.allocation_pct, 0, false)} of equity for up to ${probe.lifetime_days} days (max ${probe.max_active} at once, ${probe.per_venue_per_day} per market per day).`
-          : `<b>Automatic probes off.</b> Eligible experiments can still be started manually.`}${isOperator() ? ` <a href="#limits" data-nav="system">Change</a>` : ""}</p></div>
+          : `<b>Automatic probes off.</b> Eligible experiments can still be started manually.`}${isOperator() ? ` <a href="#limits" data-nav="limits">Change</a>` : ""}</p></div>
     `);
   $("#pipeline-body").classList.remove("hidden");
 }

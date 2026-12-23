@@ -21,21 +21,20 @@ function notifyFromJournal(j) {
   toast(readable(t), { tone, detail: body.slice(0, 160) + (body.length > 160 ? "…" : ""), exp: refs.experiment_id });
 }
 
-// Each chip covers a group of entry kinds: "Research" is every step of the research loop.
-const KINDS = [["research", "Research", ["observation", "research", "hypothesis", "test", "decision"]],
-  ["trades", "Trades", ["intent", "order", "fill"]], ["review", "Reviews", ["review"]], ["risk", "Risk", ["risk"]],
-  ["data", "Data", ["data"]], ["system", "System", ["system"]]];
+// One section shows at a time. It opens on what was decided; "All" is the whole journal.
+const KINDS = [["decisions", "Decisions", ["decision", "review", "risk"]], ["trading", "Trading", ["intent", "order", "fill"]],
+  ["research", "Research", ["observation", "research", "hypothesis", "test"]], ["system", "System", ["system", "data"]]];
 const activeKinds = () => new Set(KINDS.filter(([k]) => state.filter.has(k)).flatMap(([, , ks]) => ks));
-const FILTER_STORAGE = "qd-journal-filters";
+const FILTER_STORAGE = "qd-journal-section";
 export function restoreJournalFilters() {
   try {
-    const saved = JSON.parse(localStorage.getItem(FILTER_STORAGE));
-    if (Array.isArray(saved)) state.filter = new Set(saved.filter((k) => KINDS.some(([key]) => k === key)));
+    const saved = localStorage.getItem(FILTER_STORAGE);
+    if (saved === "" || KINDS.some(([key]) => key === saved)) state.filter = new Set(saved ? [saved] : []);
   } catch {}
 }
 export function renderFilters() {
-  $("#filters").innerHTML = `<button class="fchip ${state.filter.size ? "" : "on"}" data-k="" aria-pressed="${!state.filter.size}">All</button>` +
-    KINDS.map(([k, l]) => `<button class="fchip ${state.filter.has(k) ? "on" : ""}" data-k="${k}" aria-pressed="${state.filter.has(k)}">${l}</button>`).join("");
+  $("#filters").innerHTML = [...KINDS, ["", "All"]].map(([k, l]) => { const on = k ? state.filter.has(k) : !state.filter.size;
+    return `<button class="fchip ${on ? "on" : ""}" data-k="${k}" aria-pressed="${on}">${l}</button>`; }).join("");
 }
 function mergeJournal(rows) {
   const entries = new Map(state.journal.map((j) => [j.id, j]));
@@ -77,8 +76,8 @@ async function loadFilteredJournal() {
 }
 $("#filters").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-k]"); if (!b) return;
-  if (!b.dataset.k) state.filter.clear(); else state.filter.has(b.dataset.k) ? state.filter.delete(b.dataset.k) : state.filter.add(b.dataset.k);
-  try { localStorage.setItem(FILTER_STORAGE, JSON.stringify([...state.filter])); } catch {}
+  state.filter = new Set(b.dataset.k ? [b.dataset.k] : []);
+  try { localStorage.setItem(FILTER_STORAGE, b.dataset.k); } catch {}
   renderFilters(); renderFeed();
   if ($("#journal-search").value.trim()) searchJournal();
   $(`#filters [data-k="${b.dataset.k}"]`)?.focus({ preventScroll: true });
@@ -176,7 +175,7 @@ function renderFeed(freshIds = new Set()) {
     matches.length > shown.length ? `Showing ${shown.length} of ${matches.length} loaded entries` : "";
   if (results.textContent !== summary) results.textContent = summary;
   if (!items.length) {
-    const text = query ? (searched ? "No matches in the full history. Try a different search or change the filters." : "Searching the full history…") : `No journal entries${state.filter.size ? " for these filters" : " yet"}.`;
+    const text = query ? (searched ? "No matches in the full history. Try a different search or change the filters." : "Searching the full history…") : `Nothing here yet${state.filter.size ? ". All shows the whole journal" : ""}.`;
     if (feed.firstElementChild?.className !== "empty" || feed.textContent !== text) feed.innerHTML = `<div class="empty">${text}</div>`;
     return;
   }

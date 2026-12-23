@@ -1,5 +1,5 @@
 // What the drawer shows for each kind of record.
-import { compareExperiments, directionText, formatMoney as money, formatQty as qty, gateCount, gateLabel, holdoutLabel, holdText,
+import { behaviorRows, compareExperiments, directionText, formatMoney as money, formatQty as qty, gateCount, gateLabel, holdoutLabel, holdText,
   readable, showAnnualizedReturn, sizingText, strategyName } from "../ui-model.mjs";
 import { $, isOperator, state } from "../core/state.mjs";
 import { authorLabel, cap, clock24, day, dt, esc, exactQty, kv, LOCALE, num, pct, px, rich, signCls, technical, zone } from "../core/format.mjs";
@@ -176,6 +176,8 @@ export async function openStrategy(id) {
        ? `<p>No fills yet. The ${money(s.allocation)} allocation is a trading budget.</p>`
        : `<div class="secondary">Paper return: ${pct(s.live.return)} over ${s.live.days_live} days on ${money(s.allocation)} · realised ${money(s.live.realized, 2)} ·
       unrealised ${money(s.live.unrealized, 2)} · fees ${money(s.live.fees, 2)} · avg slippage ${s.live.avg_slippage_bps ?? "-"} bp · avg spread ${s.live.avg_spread_bps ?? "-"} bp</div>`}${beside ? `<p>${esc(beside)}</p>` : ""}</div>
+     <div class="section"><h4>Intended and actual behavior</h4><div class="tbl-scroll"><table class="tbl behavior-tbl"><thead><tr><th scope="col"></th><th scope="col">Intended</th><th scope="col">Paper trading</th></tr></thead><tbody>
+       ${behaviorRows(s.behavior, s.live).map(([what, plan, real]) => `<tr><th scope="row">${what}</th><td data-label="Intended">${esc(plan)}</td><td data-label="Paper trading">${esc(real)}</td></tr>`).join("")}</tbody></table></div></div>
      <div class="section"><h4>Closed trades explained</h4>${tradeStories(trades)}</div>
      <div class="section"><h4>Historical sealed test</h4>${metricsTable([["Sealed test", s.expectations?.test, s.expectations?.windows?.test]], { cagr: showAnnualizedReturn(s.expectations?.windows?.test) })}</div>
     <div class="section"><h4>Reviews</h4>${(s.reviews || []).map((r) => `<div style="padding:8px 0;border-top:1px solid var(--border)"><b>${esc(r.kind)}</b> <span class="muted">${dt(r.ts)} · ${authorLabel(r.author)}</span> · <a href="#replay-${s.id}-${Math.floor(r.ts)}">Replay to this review</a>

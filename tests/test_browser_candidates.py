@@ -37,17 +37,15 @@ def test_pipeline_refresh_preserves_disclosures(pipeline_page):
     page.clock.install()
     page.goto("http://desk.test/#pipeline", wait_until="networkidle")
     pipeline = page.locator("#pipeline-body")
-    forward = pipeline.locator("summary").filter(has_text="Forward paper results")
     markets = pipeline.locator("summary").filter(has_text="Admission and sole blockers")
-    forward.click()
     markets.press("Enter")
-    pw.expect(pipeline.locator("details[open]")).to_have_count(2)
+    pw.expect(pipeline.locator("details[open]")).to_have_count(1)
 
     # Wait for new data, so a stalled refresh cannot pass this test.
     eid = _experiment(venue="NASDAQ")
     page.clock.fast_forward(10_000)
     pw.expect(pipeline.locator(".review-candidates li")).to_have_count(1)
-    assert pipeline.locator("details[open]").count() == 2
+    assert pipeline.locator("details[open]").count() == 1
     pw.expect(markets).to_be_focused()
     checks = pipeline.get_by_role("table", name="NASDAQ admission checks")
     row = checks.get_by_role("row", name="Deflated PSR")
@@ -58,7 +56,7 @@ def test_pipeline_refresh_preserves_disclosures(pipeline_page):
     page.clock.fast_forward(10_000)
     pw.expect(pipeline.locator(".review-candidates li")).to_have_count(2)
     pw.expect(markets).to_be_focused()
-    pw.expect(pipeline.locator("details[open] summary")).to_have_text(forward.inner_text())
+    pw.expect(pipeline.locator("details[open]")).to_have_count(0)
     markets.press("Enter")
     pw.expect(row.get_by_role("cell")).to_have_text(["2", "1"])
     page.set_viewport_size({"width": 320, "height": 740})
@@ -141,9 +139,7 @@ def test_forward_results_table_charts_controls_and_probes(pipeline_page):
     for i in range(1, 41):
         db.ex("INSERT INTO forward_samples(strategy_id,ts,equity,allocation,pnl,unit_return) VALUES(?,?,?,?,?,?)",
               (sid, now - 36000 + i * 900, 3000 - i, 3000, -i, -i / 3000))
-    page.goto("http://desk.test/#pipeline", wait_until="networkidle")
-    page.locator("summary").filter(has_text="Forward paper results").click()
-    page.locator("summary").filter(has_text="Benchmark comparisons").click()
+    page.goto("http://desk.test/#performance", wait_until="networkidle")
     league = page.get_by_role("table", name="Benchmark comparisons")
     # The desk holds nothing yet, so it is listed apart from the books that invested.
     pw.expect(page.get_by_role("table", name="Not invested yet").locator("tbody tr")).to_have_count(1)
@@ -159,4 +155,4 @@ def test_forward_results_table_charts_controls_and_probes(pipeline_page):
         page.set_viewport_size({"width": width, "height": 960})
         assert page.evaluate("document.documentElement.scrollWidth") == width
         if os.getenv("QD_SHOT"):
-            page.locator("#pipeline-body").screenshot(path=f"{os.environ['QD_SHOT']}/forward-{width}.png")
+            page.locator("#performance").screenshot(path=f"{os.environ['QD_SHOT']}/forward-{width}.png")

@@ -16,7 +16,7 @@ from .. import clock, db, settings
 from ..marketdata import events
 from ..marketdata.freshness import signal_usable_after
 from ..research import backtest as B
-from ..trading import sizing
+from ..trading import costs, sizing
 from ..research.experiment import build_panel
 from ..research.strategy import compute_signals, entry_weight
 from ..trading import ledger, live
@@ -66,6 +66,32 @@ def hold_return(strat: dict) -> float | None:
             return None
         returns.append(last["close"] / first["open"] - 1)
     return sum(returns) / len(returns)
+
+
+def behavior(strat: dict) -> dict:
+    """What the frozen rules and the sealed test led to expect, beside what paper trading recorded."""
+    from ..trading.autopsy import autopsies
+    spec, venue = db.loads(strat["spec"]) or {}, VENUES[strat["venue"]]
+    expected = db.loads(strat["expectations"], {}) or {}
+    window = (expected.get("windows") or {}).get("test") or {}
+    cost = settings.get("costs")[strat["venue"]]
+    sid, max_bars = strat["id"], spec.get("max_hold_bars")
+    # shortcut: the newest 200 trades, enough until a strategy closes more than that
+    held = [(t["closed_at"] - t["opened_at"]) / 86400 for t in autopsies(200, sid)]
+    exits = db.q("SELECT o.reason, COUNT(*) n FROM orders o WHERE o.strategy_id=? AND o.side NOT IN (?,?) "
+                 "AND EXISTS (SELECT 1 FROM fills f WHERE f.order_id=o.id) GROUP BY o.reason ORDER BY n DESC, o.reason", (sid, *costs.OPENS))
+    paid = db.q1("SELECT AVG(COALESCE(f.spread_bps,0)/2+f.slippage_bps) bps, COUNT(f.slippage_bps) n FROM fills f "
+                 "JOIN orders o ON o.id=f.order_id WHERE o.strategy_id=?", (sid,))
+    return {"max_hold_bars": max_bars, "max_hold_days": max_bars / venue.bars_per_day if max_bars else None,
+            "avg_hold_days": sum(held) / len(held) if held else None, "trades_measured": len(held),
+            "test_trades": (expected.get("test") or {}).get("n_trades"),
+            "test_days": (window["end"] - window["start"]) / 86400 if {"start", "end"} <= window.keys() else None,
+            "exit_rules": {"exit rule": bool(spec.get("exit") or spec.get("code")), "stop-loss": spec.get("stop_loss_pct"),
+                           "take-profit": spec.get("take_profit_pct"), "time limit": max_bars,
+                           "rotation": spec.get("top_k") if spec.get("rank_by") else None},
+            "exits": [dict(r) for r in exits],
+            "assumed_cost_bps": cost["backtest_half_spread_bps"] + cost["base_slippage_bps"],
+            "paid_cost_bps": paid["bps"], "fills_measured": paid["n"]}
 
 
 def shadow_backtest(strat: dict) -> dict | None:

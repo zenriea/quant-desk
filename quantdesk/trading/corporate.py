@@ -232,7 +232,7 @@ def quarantine(symbol, reason):
         db.set_meta(f"basis_hold:{symbol}", reason)
         db.set_meta(f"basis_hold_since:{symbol}", str(clock.now()))
     journal.write("risk", f"{symbol}: corporate action needs review", reason + " Trading in it pauses for up to "
-                  "24 hours or until released in Limits & system.",
+                  "24 hours or until released in Limits & controls.",
                   refs={"symbol": symbol}, author="system", dedupe_key=f"basis:{symbol}:{reason}")
 
 

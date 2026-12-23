@@ -1,4 +1,4 @@
-// Limits, universe and system records.
+// Limits and controls, and the records of how the desk itself runs.
 import { changeDirection, formatLimit, formatMoney as money, fromDisplay, LIMIT_FIELDS, parseSymbols, sameValue, symbolDiff, toDisplay, UNIT_SUFFIX } from "../ui-model.mjs";
 import { $, state } from "../core/state.mjs";
 import { ago, dt, esc, kv, num, pct } from "../core/format.mjs";
@@ -33,12 +33,11 @@ function limitField(f, value, bounds) {
       ${suffix ? `<span class="unit" aria-hidden="true">${esc(suffix)}</span>` : ""}</div>
     <div class="hint" id="${id}-hint" data-base="${esc(hint)}">${esc(hint)}</div><div class="field-err" id="${id}-err"></div></div>`;
 }
-export async function renderSystem(body, version) {
-  const [sys, calls] = await Promise.all([api("/api/system"), api("/api/llm_calls?limit=15")]);
+export async function renderLimits(body, version) {
+  const sys = await api("/api/system");
   if (version !== state.tabVersion) return;
   state.sys = sys;
   const v = (g, k) => sys.settings[g][k];
-  const auditDetail = (d) => d == null ? "" : typeof d === "object" ? kv(d) : esc(d);
   body.innerHTML = `
     <div class="section"><h3>Operating limits</h3>
       <p class="secondary section-lead">Only you can change these; the agent cannot. Gate profile: <b>${esc(sys.gate_profile)}</b>.
@@ -72,7 +71,26 @@ export async function renderSystem(body, version) {
         <button class="btn danger" data-ctl="flatten_all">Flatten all positions…</button>
         ${state.s.controls.drawdown_halt ? `<button class="btn" data-ctl="reset_drawdown_halt">Reset drawdown halt…</button><button class="btn" data-ctl="correct_invalid_peak">Correct invalid peak…</button>` : ""}
         ${state.s.controls.system_halt ? `<button class="btn" data-ctl="clear_system_halt">Clear ledger halt…</button>` : ""}
-        ${state.s.controls.basis_holds?.length ? `<button class="btn" data-ctl="release_basis_holds">Release held symbols (${esc(state.s.controls.basis_holds.join(", "))})…</button>` : ""}</div></div></div></div>
+        ${state.s.controls.basis_holds?.length ? `<button class="btn" data-ctl="release_basis_holds">Release held symbols (${esc(state.s.controls.basis_holds.join(", "))})…</button>` : ""}</div></div></div></div>`;
+  const form = $("#limits");
+  form.addEventListener("input", () => updateLimitDraft(form));
+  form.addEventListener("change", () => updateLimitDraft(form));
+  $("#limits-reset").addEventListener("click", () => renderTab());
+  form.addEventListener("submit", (e) => { e.preventDefault(); saveLimits(form); });
+  const uform = $("#universe");
+  uform.addEventListener("input", () => updateUniverseDraft(uform));
+  $("#universe-reset").addEventListener("click", () => renderTab());
+  $("#universe-defaults").addEventListener("click", () => {
+    for (const [venue] of UNIVERSE_VENUES) $(`#universe-${venue}`).value = sys.defaults.universe[venue].join(", ");
+    updateUniverseDraft(uform);
+  });
+  uform.addEventListener("submit", (e) => { e.preventDefault(); saveUniverse(uform); });
+}
+export async function renderSystem(body, version) {
+  const [sys, calls] = await Promise.all([api("/api/system"), api("/api/llm_calls?limit=15")]);
+  if (version !== state.tabVersion) return;
+  const auditDetail = (d) => d == null ? "" : typeof d === "object" ? kv(d) : esc(d);
+  body.innerHTML = `
     <div class="section"><h3>Integrity & isolation</h3><div class="secondary small-text">
       Ledger rebuilt from fills: <b class="${sys.integrity.ok ? "passed-text" : "err"}">${sys.integrity.ok ? "matches" : "MISMATCH"}</b> (cash ${money(sys.integrity.cash, 2)}).
       Database ${num((state.s.storage?.database_bytes || 0) / 1048576, 1)} MiB, write-ahead log ${num((state.s.storage?.wal_bytes || 0) / 1048576, 1)} MiB.
@@ -88,19 +106,6 @@ export async function renderSystem(body, version) {
       ${sys.jobs.filter((j) => !j.name.includes(":behind") && !j.name.startsWith("closed_quotes")).map((j) => `<tr><td>${esc(j.name)}</td><td class="muted">${ago(j.last_started_at)}</td><td>${esc(j.last_status || "")}</td><td class="r num">${j.run_count}</td>
       <td class="secondary small-text">${esc(j.last_error || "")}</td></tr>`).join("")}</tbody></table></div></div>
     <div class="section"><h3>Audit log</h3><ul class="audit">${sys.audit.slice(0, 15).map((a) => `<li><span class="muted num">${dt(a.ts)}</span> <span>${esc(a.actor)} · ${esc(a.action)}</span> ${auditDetail(a.detail)}</li>`).join("") || `<li class="muted">Empty.</li>`}</ul></div>`;
-  const form = $("#limits");
-  form.addEventListener("input", () => updateLimitDraft(form));
-  form.addEventListener("change", () => updateLimitDraft(form));
-  $("#limits-reset").addEventListener("click", () => renderTab());
-  form.addEventListener("submit", (e) => { e.preventDefault(); saveLimits(form); });
-  const uform = $("#universe");
-  uform.addEventListener("input", () => updateUniverseDraft(uform));
-  $("#universe-reset").addEventListener("click", () => renderTab());
-  $("#universe-defaults").addEventListener("click", () => {
-    for (const [venue] of UNIVERSE_VENUES) $(`#universe-${venue}`).value = sys.defaults.universe[venue].join(", ");
-    updateUniverseDraft(uform);
-  });
-  uform.addEventListener("submit", (e) => { e.preventDefault(); saveUniverse(uform); });
 }
 const UNIVERSE_VENUES = [["NASDAQ", "US stocks and ETFs"], ["CRYPTO", "Crypto (SYMBOL-USD)"]];
 function readUniverse() {

@@ -124,6 +124,7 @@ def test_floor_desks_open_their_records(floor):
     page.get_by_role("link", name="Dip buyer, crypto rival").click()
     pw.expect(page.get_by_role("table", name="Benchmark comparisons")).to_be_visible()
     pw.expect(page.locator("#floor")).to_be_hidden()
+    pw.expect(page.locator("#league-heading")).to_be_focused()
 
 
 def test_floor_moves_only_while_it_can_be_seen(floor):

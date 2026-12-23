@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { dayMove, deskHealth, displayedActivity, equityComparison, equityInRange, floorCast, journalMatches, journalPresentation, leagueRows, limitUsage, recentEvents, showAnnualizedReturn } from "../web/ui-model.mjs";
+import { behaviorRows, dayMove, deskHealth, displayedActivity, equityComparison, equityInRange, failureSummary, floorCast, journalMatches, journalPresentation, leagueRows, limitUsage, recentEvents, showAnnualizedReturn } from "../web/ui-model.mjs";
 import { drawPerson } from "../web/floor.mjs";
 
 const normal = () => ({
@@ -725,4 +725,25 @@ test("recent events skip noise and read a burst of fills as one", () => {
   assert.deepEqual([events[0].refs, events[1].refs], [{}, { order_id: 9 }]);  // a group opens the journal, one fill opens its order
   assert.equal(rows[1].refs.order_id, 2);  // the journal's own entries are untouched
   assert.deepEqual(recentEvents([]), []);
+});
+
+test("why ideas fail names only recorded gates and says what was not recorded", () => {
+  const r = { passed: 1, failed: 4, errors: 2, failed_without_gates: 1, gate_failures: [{ gate: "deflated_psr", n: 3, sole: 1 }, { gate: "test_sharpe", n: 1, sole: 0 }] };
+  assert.equal(failureSummary(r), "4 of 5 ideas tested missed at least one gate. Missed most often: Deflated PSR (3 of 3), Test Sharpe (1 of 3). 1 idea missed only Deflated PSR. 1 idea failed with no gate recorded. 2 more stopped with an error before a result.");
+  assert.equal(failureSummary({ passed: 0, failed: 0, errors: 0, failed_without_gates: 0, gate_failures: [] }), "No idea has finished its test yet.");
+  assert.equal(failureSummary({ passed: 2, failed: 0, errors: 0, failed_without_gates: 0, gate_failures: [] }), "All 2 ideas tested passed every gate.");
+});
+
+test("intended and actual behavior never estimates a missing record", () => {
+  const b = { max_hold_bars: 52, max_hold_days: 2, avg_hold_days: 0.5, trades_measured: 1, test_trades: 30, test_days: 90, exits: [{ reason: "stop-loss 5%", n: 1 }],
+    exit_rules: { "exit rule": true, "stop-loss": 0.05, "take-profit": null, "time limit": 52, rotation: 3 }, assumed_cost_bps: 3, paid_cost_bps: 5, fills_measured: 2 };
+  const rows = Object.fromEntries(behaviorRows(b, { closed_trades: 4, days_live: 10 }).map(([k, ...v]) => [k, v]));
+  assert.match(rows["Holding time"][0], /At most 52 bars, about 2 days of trading.*not recorded/);
+  assert.match(rows["Holding time"][1], /12 hours on average over 1 closed trade,/);
+  assert.deepEqual(rows.Turnover, ["Sealed test: 30 trades in 90 days, 10 per 30 days", "4 trades in 10 days, 12 per 30 days"]);
+  assert.deepEqual(rows["Exit reasons"], ["exit rule; stop-loss at 5%; after 52 bars; when it leaves the top 3", "stop-loss 5%: 1"]);
+  const early = behaviorRows({ ...b, max_hold_bars: null, avg_hold_days: null, test_trades: null, exits: [], fills_measured: 0 }, { closed_trades: 1, days_live: 2 }).map((r) => r.slice(1).join(" | "));
+  assert.match(early[0], /No time limit.*\| No closed trade yet/);
+  assert.equal(early[1], "Not recorded | 1 closed trade in 2 days, too early for a rate");
+  assert.match(early[2], /\| No exits yet$/); assert.match(early[3], /\| No fills yet$/);
 });

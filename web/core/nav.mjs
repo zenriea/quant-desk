@@ -36,10 +36,10 @@ compactNav.addEventListener("change", () => {
   setDeskMenu(false);
 });
 // Pages with a panel of their own; every other key is a records tab.
-const PAGES = ["overview", "journal", "pipeline", "floor", "time"];
-// Every records tab has its own address (#limits opens Limits & system), so a tab can be bookmarked or sent.
-const TAB_HASH = { research: "research", strategies: "strategies", graveyard: "graveyard", orders: "orders", market: "market", system: "limits" };
-const HASH_TAB = Object.fromEntries(Object.entries(TAB_HASH).map(([k, v]) => [v, k]));
+const PAGES = ["overview", "journal", "performance", "pipeline", "floor", "time"];
+// Every records tab has its own address (#limits opens Limits & controls), so a tab can be bookmarked or sent.
+const TABS = ["research", "strategies", "graveyard", "orders", "market", "limits", "system"];
+export const operatorTab = (key) => key === "limits" || key === "system";
 function setHash(hash, replace = false) {
   const url = hash ? `#${hash}` : location.pathname + location.search;
   if (location.hash !== (hash ? `#${hash}` : "")) {
@@ -48,10 +48,10 @@ function setHash(hash, replace = false) {
   }
 }
 export function selectTab(key, { hash = true } = {}) {
-  if (key === "system" && !isOperator()) key = "research";
+  if (operatorTab(key) && !isOperator()) key = "research";
   const tab = $(`#tabs [data-tab="${key}"]`);
   if (!tab) return;
-  if (hash) setHash(TAB_HASH[key]);
+  if (hash) setHash(key);
   document.querySelectorAll("#tabs .tab").forEach((item) => {
     const active = item === tab;
     item.classList.toggle("active", active); item.setAttribute("aria-selected", String(active)); item.tabIndex = active ? 0 : -1;
@@ -59,6 +59,7 @@ export function selectTab(key, { hash = true } = {}) {
   $("#tab-body").setAttribute("aria-labelledby", tab.id);
   $("#records-heading").textContent = tab.textContent;
   $("#idea-box").classList.toggle("hidden", key !== "research");
+  $("#research-lead").hidden = key !== "research";
   state.tab = key; markNavigation(key); renderTab();
 }
 document.addEventListener("click", (event) => {
@@ -71,7 +72,7 @@ export function goTo(key, { hash = true } = {}) {
   setDeskMenu(false);
 
   dismissDrawer({ keepHash: true, restoreFocus: false });
-  if (key === "system" && !isOperator()) { key = "research"; setHash("research", true); hash = false; }
+  if (operatorTab(key) && !isOperator()) { key = "research"; setHash("research", true); hash = false; }
   const page = PAGES.includes(key);
   if (!page) selectTab(key, { hash });
   else { markNavigation(key); if (hash) setHash(key === "overview" ? "" : key); }
@@ -81,7 +82,10 @@ export function goTo(key, { hash = true } = {}) {
   if (key === "floor") renderFloor();
   animateFloor();
   if (key === "time") travel(timeAt ?? Date.now() / 1000 - 86400);
-  if (view === "overview" && state.equityRows.length) renderEquity();
+  // One account chart, shown on both pages that need it.
+  if (view === "overview") $("#kpis").after($("#performance-card"));
+  if (view === "performance") $("#performance h1").after($("#performance-card"));
+  if (["overview", "performance"].includes(view) && state.equityRows.length) renderEquity();
   if (view !== "overview") stopBriefing();  // its Stop button is on the overview
   window.scrollTo({ top: 0, behavior: "instant" });
   $(page ? `#${key}` : "#records").focus({ preventScroll: true });
@@ -95,8 +99,7 @@ export function openFromHash(event) {
     closeDrawer({ keepHash: true });
     return; // Underlying tab, scroll position and opener are still in place.
   }
-  const tab = Object.hasOwn(HASH_TAB, key) ? HASH_TAB[key] : null;
-  if (tab) { goTo(tab, { hash: false }); return true; }
+  if (TABS.includes(key)) { goTo(key, { hash: false }); return true; }
   if (PAGES.includes(key) || (!hash && event)) { goTo(key || "overview", { hash: false }); return; }
 
   dismissDrawer({ keepHash: true });
