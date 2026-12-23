@@ -208,6 +208,7 @@ async def health():
 # ------------------------------------------------------------------ read models
 def _state() -> dict:
     from .. import offsite
+    from ..trading.autopsy import sizing
     now = clock.now()
     eb = ledger.equity_breakdown()
     init = float(db.get_meta("initial_capital") or cfg.initial_capital)
@@ -220,7 +221,7 @@ def _state() -> dict:
         px, as_of, basis = store.mark_price(p["symbol"])
         st = db.q1("SELECT * FROM strategies WHERE id=?", (p["strategy_id"],))
         idle = p["strategy_id"] == ledger.OPERATOR_SLEEVE
-        entry_order = db.q1("SELECT id, rationale, created_at FROM orders WHERE strategy_id IS ? AND symbol=? AND side IN ('buy','short') "
+        entry_order = db.q1("SELECT * FROM orders WHERE strategy_id IS ? AND symbol=? AND side IN ('buy','short') "
                             "AND filled_qty>0 ORDER BY id DESC LIMIT 1", (p["strategy_id"] or None, p["symbol"]))
         spec = db.loads(st["spec"], {}) if st else {}
         sign = -1 if p["qty"] < 0 else 1  # a short gains when the price falls
@@ -248,7 +249,7 @@ def _state() -> dict:
             "unrealized_pct": sign * ((px or p["avg_cost"]) / p["avg_cost"] - 1) if p["avg_cost"] else 0,
             "weight": val / eb["equity"] if eb["equity"] else 0, "opened_at": p["opened_at"],
             "entry_rationale": entry_order["rationale"] if entry_order else None,
-            "entry_order_id": entry_order["id"] if entry_order else None,
+            "entry_order_id": entry_order["id"] if entry_order else None, "sizing": sizing(entry_order) if entry_order else None,
             "thesis": st["thesis"] if st else None, "exit_conditions": exits,
             "exit_plan": st["exit_plan"] if st else None,
         })
@@ -534,7 +535,8 @@ async def strategy(sid: int):
         s = db.q1("SELECT * FROM strategies WHERE id=?", (sid,))
         if not s:
             raise HTTPException(404, "strategy not found")
-        return _strategy_model(s)
+        from ..agent.review import hold_return
+        return _strategy_model(s) | {"hold_return": hold_return(dict(s))}
     return await run_in_threadpool(f)
 
 
@@ -604,9 +606,11 @@ async def orders(limit: int = Query(200, ge=1, le=500)):
 @app.get("/api/orders/{oid}", dependencies=[Depends(require_auth)])
 async def order(oid: int):
     def f():
-        o = db.row_dict(db.q1("SELECT * FROM orders WHERE id=?", (oid,)), ("signal_snapshot", "risk_check"))
-        if not o:
+        from ..trading.autopsy import sizing
+        row = db.q1("SELECT * FROM orders WHERE id=?", (oid,))
+        if not row:
             raise HTTPException(404, "order not found")
+        o = db.row_dict(row, ("signal_snapshot", "risk_check")) | {"sizing": sizing(row)}
         o["fills"] = _rows("SELECT * FROM fills WHERE order_id=? ORDER BY id", (oid,))
         return o
     return await run_in_threadpool(f)

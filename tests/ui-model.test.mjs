@@ -122,14 +122,45 @@ test("benchmark comparison uses both series' first and last chart snapshots", ()
   assert.equal(equityComparison([{ ...snapshots[0], benchmark_equity: null }, snapshots[1]]), null);
 });
 
-test("the league ranks the desk and its rivals by return over their own benchmark", () => {
+test("the desk and its rivals are ordered by return over their own benchmark", () => {
   const account = { return: 0.05, benchmark_return: 0.03, initial: 100, drawdown: 0, tracking_since: 1 };
   const equity = [{ ts: 1, equity: 100, gross: 0 }, { ts: 2, equity: 120, gross: 60 }, { ts: 3, equity: 105, gross: 105 }];
-  const rivals = [{ name: "New", excess: null }, { name: "Big return", total_return: 0.4, excess: -0.1 }, { name: "Best", total_return: 0.01, excess: 0.04 }];
+  const rivals = [{ name: "New", started: 1, excess: null, exposure: 0.1 }, { name: "Big return", started: 1, total_return: 0.4, excess: -0.1, exposure: 0.9 }, { name: "Best", started: 1, total_return: 0.01, excess: 0.04, exposure: 0.5 }];
   const rows = leagueRows(rivals, account, equity), desk = rows[1];
   assert.deepEqual(rows.map((r) => r.name), ["Best", "Your desk", "Big return", "New"]);
   assert.ok(Math.abs(desk.excess - 0.02) < 1e-12 && Math.abs(desk.drawdown + 0.125) < 1e-12 && Math.abs(desk.exposure - 0.5) < 1e-12);
   assert.equal(leagueRows([], { return: 0, benchmark_return: null, initial: 100 }).length, 1);
+});
+
+test("a book is ranked only after 30 days, and never while it has not invested", () => {
+  const day = 86400, now = 100 * day, book = (name, days, excess, exposure) => ({ name, started: now - days * day, excess, exposure });
+  const account = { return: 0, benchmark_return: 0.05, initial: 100, tracking_since: now - 40 * day };
+  const rows = leagueRows([book("Old", 60, 0.01, 0.5), book("Lucky week", 7, 0.3, 0.9), book("Cash", 60, 0.2, 0), book("Older", 90, 0.02, 0.4)], account,
+    [{ ts: now - day, equity: 100, gross: 0 }, { ts: now, equity: 100, gross: 0 }], now);
+  assert.deepEqual(rows.map((r) => [r.name, r.rank, r.invested]), [["Older", 1, true], ["Old", 2, true], ["Lucky week", null, true], ["Cash", null, false], ["Your desk", null, false]]);
+  assert.equal(rows[2].days, 7);
+  const alone = leagueRows([book("Lucky week", 7, 0.3, 0.9)], { ...account, tracking_since: now - 60 * day }, [{ ts: now, equity: 100, gross: 50 }], now);
+  assert.ok(alone.every((r) => r.rank === null));  // one book on its own has nothing to be ranked against
+});
+
+test("an entry says what it aimed for, what it bought and only the recorded reason", async () => {
+  const { sizingText } = await import("../web/ui-model.mjs");
+  const base = { target: 900, qty: 1, filled_qty: 1, value: 512.4, reasons: ["Rounded down from 1.756 to 1: orders use whole shares."] };
+  assert.equal(sizingText(base), "Target about $900. Bought 1 for $512. Rounded down from 1.756 to 1: orders use whole shares.");
+  assert.equal(sizingText({ ...base, reasons: [] }), "Target about $900. Bought 1 for $512. No reason for the difference was recorded.");
+  assert.equal(sizingText({ ...base, value: 896, filled_qty: 5.7179, reasons: [] }), "Target about $900. Bought 5.7179 for $896.");
+  assert.equal(sizingText({ ...base, filled_qty: 0, value: 0, reasons: [] }, false), "Target about $900. Ordered 1, nothing filled yet.");
+  assert.equal(sizingText({ ...base, reasons: ["resized from 9 to 4 by strategy_allocation"] }, true), "Target about $900. Sold short 1 for $512. Resized from 9 to 4 by strategy_allocation.");
+  assert.equal(sizingText({ ...base, target: null, reasons: [] }), "Bought 1 for $512. No target was recorded.");
+  assert.equal(sizingText(null), "");
+});
+
+test("a probe that trailed its own symbols says so", async () => {
+  const { holdText } = await import("../web/ui-model.mjs");
+  assert.equal(holdText(-0.002, 0.013, true), "This probe trailed simply holding the same symbols: −0.20% against +1.30%, before the cost of buying them.");
+  assert.equal(holdText(0.02, 0.013, false), "This strategy is ahead of simply holding the same symbols: +2.00% against +1.30%, before the cost of buying them.");
+  assert.equal(holdText(0.013, 0.013, true), "This probe is level with simply holding the same symbols: +1.30% against +1.30%, before the cost of buying them.");
+  assert.equal(holdText(0.01, null, true), "");
 });
 
 test("idle cash in QQQ counts neither as a strategy position nor as the desk's league result", async () => {

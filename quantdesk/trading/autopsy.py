@@ -1,6 +1,8 @@
 """Plain-language explanations of closed trades, built with rules from stored records (no AI call)."""
 from __future__ import annotations
 
+import re
+
 from .. import db
 from . import costs
 
@@ -30,6 +32,27 @@ def _why(order) -> dict:
     """The order's own recorded reason: its first line, and the rule readings behind it."""
     return {"order_id": order["order_id"], "text": order["rationale"].split("\n")[0],
             "rules": (db.loads(order["signal_snapshot"], {}) or {}).get("rule_values") or []}
+
+
+def sizing(order) -> dict | None:
+    """What an entry aimed for, what it bought, and the reasons recorded for the difference (none are inferred)."""
+    if order["reason"] != "entry":
+        return None
+    snap, risk = db.loads(order["signal_snapshot"], {}) or {}, db.loads(order["risk_check"], {}) or {}
+    target = snap.get("target_value")
+    if target is None:  # orders older than target_value state it in their rationale
+        written = re.search(r"capital \(~\$([\d,]+)", order["rationale"] or "")
+        target = float(written[1].replace(",", "")) if written else None
+    fills = db.q("SELECT qty, price, notes FROM fills WHERE order_id=? ORDER BY id", (order["id"],))
+    notes = [snap.get("size_note"), risk.get("reason") if risk.get("resized") else None, *(f["notes"] for f in fills)]
+    if order["status_note"] not in ("approved", risk.get("reason")):
+        notes.append(order["status_note"])
+    reasons = []
+    for note in filter(None, notes):
+        if not any(note in seen for seen in reasons):
+            reasons.append(note)
+    return {"target": target, "qty": order["qty"], "filled_qty": sum(f["qty"] for f in fills),
+            "value": sum(f["qty"] * f["price"] for f in fills), "reasons": reasons}
 
 
 def _autopsy(c) -> dict:

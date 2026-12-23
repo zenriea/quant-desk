@@ -50,10 +50,12 @@ export function equityComparison(rows, lastFillTs = null) {
            matched: missing.size ? null : matched - 1, matchedDifference: missing.size ? null : account - (matched - 1) };
 }
 
-// The desk among its rule-based rivals. Books start on different days, so they are ranked by return minus
-// their own benchmark's return over their own life; a book without a benchmark yet comes last.
+// The desk beside rule-based books that use no AI. They start on different days, so the measure is return minus
+// their own benchmark's return over their own life. A few days of that is luck, so a rank needs LEAGUE_DAYS of records,
+// and a book that never invested is only cash: it is listed apart and never ranked.
 // Idle cash held in QQQ is the benchmark, not the desk's work, so the desk's row leaves it out.
-export function leagueRows(rivals, account, equityRows = []) {
+export const LEAGUE_DAYS = 30;
+export function leagueRows(rivals, account, equityRows = [], now = Infinity) {
   const idle = account.idle?.pnl || 0, result = account.return - idle / account.initial;
   const rows = equityRows.filter((r) => r.equity > 0).map((r) => ({ ...r, equity: r.equity - (r.idle_pnl || 0), gross: (r.gross || 0) - (r.idle_value || 0) }));
   let peak = 0, worst = idle ? 0 : account.drawdown ?? 0;
@@ -62,7 +64,29 @@ export function leagueRows(rivals, account, equityRows = []) {
     excess: account.benchmark_return == null ? null : result - account.benchmark_return, drawdown: worst,
     exposure: rows.length ? rows.reduce((sum, r) => sum + (r.gross || 0) / r.equity, 0) / rows.length : null,
     curve: rows.map((r) => [r.ts, r.equity / account.initial - 1]) };
-  return [desk, ...rivals].sort((a, b) => (b.excess ?? -Infinity) - (a.excess ?? -Infinity) || 0);
+  const all = [desk, ...rivals].map((r) => ({ ...r, days: (now - r.started) / 86400, invested: r.exposure > 0 }));
+  const mature = (r) => r.invested && r.excess != null && r.days >= LEAGUE_DAYS;
+  all.sort((a, b) => b.invested - a.invested || mature(b) - mature(a) || (b.excess ?? -Infinity) - (a.excess ?? -Infinity) || 0);
+  const ranked = all.filter(mature).length;
+  return all.map((r, i) => ({ ...r, rank: ranked > 1 && i < ranked ? i + 1 : null }));
+}
+
+const percent = (v) => { const text = Math.abs(v * 100).toFixed(2); return (Number(text) ? v < 0 ? "−" : "+" : "") + text + "%"; };
+// Target, quantity and value of an entry, then the desk's own recorded notes. A gap without a note is called just that.
+export function sizingText(s, short = false) {
+  if (!s) return "";
+  const out = [s.target == null ? null : `Target about ${formatMoney(s.target)}`,
+    s.filled_qty ? `${short ? "Sold short" : "Bought"} ${formatQty(s.filled_qty)} for ${formatMoney(s.value)}` : `Ordered ${formatQty(s.qty)}, nothing filled yet`,
+    ...s.reasons.map((r) => cap(r.replace(/\.$/, "")))].filter(Boolean);
+  if (s.target == null) out.push("No target was recorded");
+  else if (s.filled_qty && !s.reasons.length && Math.abs(s.value / s.target - 1) > 0.02) out.push("No reason for the difference was recorded");
+  return out.join(". ") + ".";
+}
+// Trading has to beat doing nothing with the same symbols.
+export function holdText(own, hold, probe) {
+  if (own == null || hold == null) return "";
+  const gap = Math.round((own - hold) * 1e4), who = `This ${probe ? "probe" : "strategy"}`;
+  return `${who} ${gap < 0 ? "trailed" : gap > 0 ? "is ahead of" : "is level with"} simply holding the same symbols: ${percent(own)} against ${percent(hold)}, before the cost of buying them.`;
 }
 
 export function showAnnualizedReturn(window) {
