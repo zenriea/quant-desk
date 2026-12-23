@@ -213,7 +213,7 @@ def record_unexpected_failure(venue: str, exc: BaseException) -> None:
     journal.write("system", f"{venue} research cycle failed unexpectedly",
                   f"{type(exc).__name__}: {exc}"[:1500] + "\n\nThis is a software error, not a market or AI-provider "
                   "problem. The cycle was abandoned and the next one runs on schedule. Details are in the worker log "
-                  "and Limits & system > Jobs.", author="system")
+                  "and System > Jobs.", author="system")
 
 
 def _record_no_idea(venue: str, prop: dict, author: str, call_id, observation_id: int, idea: str | None = None) -> dict:

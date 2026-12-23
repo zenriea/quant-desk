@@ -91,22 +91,25 @@ end, and treat paper results as the only evidence that counts.
 | Panel | Shows |
 |---|---|
 | Top bar | PAPER badge, analyst mode (AI model and provider, or **DEMO rules engine**), data mode, worker health, NASDAQ session and countdown, API spend vs. budget, Pause / Emergency stop |
+| Overview | One sentence on why the desk is or is not trading (naming a closed market when every live strategy is on it) with a Listen button for the briefing, the account figures, the equity chart, open positions and the five latest events |
 | KPIs | Equity, P&L **after costs**, exposure and drawdown vs. their limits. With idle cash in QQQ, the strategies' own P&L is shown apart from it, and the equity chart gets a line without it |
-| Trading pipeline | One sentence on why the desk is or is not trading (naming a closed market when every live strategy is on it), research over the last 7 days (tested → profitable on test → passed gates) next to trading now (funded strategies, probes, open positions), the ideas closest to trading with a **Start manual probe** button, which gates block ideas most often, and the benchmark comparisons: your desk beside six rule-based $100,000 books per market, which use no AI, with the period and exposure of each. A book is ranked only after 30 days and once it has invested |
+| Trading pipeline | Research over the last 7 days (tested → profitable on test → passed gates) next to trading now (funded strategies, probes, open positions), the ideas closest to trading with a **Start manual probe** button, and which gates block ideas most often |
+| Performance | The equity chart, forward paper results of every strategy and probe, and the benchmark comparisons: your desk beside six rule-based $100,000 books per market, which use no AI, with the period and exposure of each. A book is ranked only after 30 days and once it has invested |
 | Positions | Click a row to see why it entered (written *before* the fill), the exact exit rules, and the exit plan; probe sleeves are labelled |
 | Equity chart | Account vs. QQQ and BTC buy-and-hold of the same $100k, plus the difference from benchmarks held at the account's own exposure (its stock share in QQQ, its crypto share in BTC, the rest in cash, from the previous snapshot; not shown when a needed benchmark price is missing), then from a fully invested benchmark, and fees |
 | Agent activity | Current activity, open orders and scheduled next actions |
 | Beliefs | Current views, each linked to the experiments or trades that support it (beliefs without verifiable evidence are discarded) |
 | Trading floor | A pixel-art view of the desk: the analyst, each strategy and probe, and the rivals act out what the records say (researching, trading, celebrating, panicking on a drop, asleep while their market is closed, stopped on a halt). Each person opens their record |
-| Research | Every experiment: hypothesis, frozen rules, train/validation/test split, metrics, stress tests, gate checklist, leakage notes, decision, lessons; test-window reuse in the deflation lookback and over the whole history; re-judge, start a probe or compare a revision with the experiment it revises (rules, test dates, costs, gates that flipped) from the drawer |
+| Research | A funnel from proposed to live ideas with probes counted apart, and why ideas fail, from recorded gate results only. Then every experiment: hypothesis, frozen rules, train/validation/test split, metrics, stress tests, gate checklist, leakage notes, decision, lessons; test-window reuse in the deflation lookback and over the whole history; re-judge, start a probe or compare a revision with the experiment it revises (rules, test dates, costs, gates that flipped) from the drawer |
 | Idea box | Operator only, on the Research tab: type a trading idea in plain words (3 a day). The analyst turns it into rules and it takes the same sealed test and gates as every other experiment, or it says why it cannot |
-| Strategies | Live strategies and probes: allocation, live return vs. expectation, slippage, reviews, and a bar-by-bar replay of paper trading against the frozen rules' backtest |
+| Strategies | Live strategies and probes: allocation, live return vs. expectation, slippage, reviews, intended vs. actual behavior (holding time, turnover, exit reasons, slippage), and a bar-by-bar replay of paper trading against the frozen rules' backtest |
 | Graveyard | Retired strategies, retired probes and rejected ideas, with how each one ended and the recorded lesson |
 | Orders & fills | Intents (with rationale and risk-engine checks) kept separate from simulated fills (with the quote they hit), and why each closed trade was bought and sold, its result and its costs, built from records without an AI call |
 | Market | Candles with your fills marked, plus the live quote. The market regime (rising or falling, calm or volatile) with each strategy's live and backtest results by regime. A crash test: what the worst day, week and month since 2016, the Covid crash, the 2022 fall or your own numbers would do to today's holdings, and which limits they would reach. The next Fed decision, the latest earnings reports and, for the operator, recent headlines |
 | Time machine | Drag back to any moment since the desk's first day, or step from one journal entry to the next, to see the account, holdings, strategies, open orders, test verdicts, beliefs and journal as they were recorded then. Later changes are taken back out. It also says what was never kept: live quotes, price charts as they looked then, headlines, the rivals' books |
-| Limits & system | Operator-only limits grouped as risk, probes, gates and AI budget/schedule, controls, ledger integrity, sandbox isolation, LLM call audit (prompt and response), jobs, audit log |
-| Journal + Ask | Live feed (server-sent events), filterable, searchable across the full history (words, names or `#ID`); repeated waits for one bar collapse into one row; questions are answered only from records, with citations |
+| Limits & controls | Operator-only limits grouped as risk, probes, gates and AI budget/schedule, the research universe, controls |
+| System | Operator-only: ledger integrity, database size and backups, sandbox isolation, LLM call audit (prompt and response), jobs, audit log |
+| Journal + Ask | Live feed (server-sent events) in four sections (Decisions, Trading, Research, System) or all together, searchable across the full history (words, names or `#ID`); repeated waits for one bar collapse into one row; questions are answered only from records, with citations |
 
 ## How the agent works
 
@@ -149,7 +152,7 @@ Observe ─► Investigate ─► Test ─► Challenge ─► Decide ─► Tra
   every gate passes, the analyst sizes the approval (at least 5 % of equity under default
   limits). Trading waits for room and a feasible historical replay at the funded size.
   **Default exploratory gates admit paper experiments; they do not establish a statistically
-  validated edge.** Select strict gates in Limits & system for more selective screening. Allocations
+  validated edge.** Select strict gates in Limits & controls for more selective screening. Allocations
   are capped by operator limits. New strategies start at an **incubation** size (50 % of approval).
 * **For and against**: before a strategy or probe starts, two separate AI calls write a short case for it
   and a short case against it. This informs the reader; it cannot start, stop or resize anything.
@@ -157,7 +160,7 @@ Observe ─► Investigate ─► Test ─► Challenge ─► Decide ─► Tra
   and positive net returns at both the research and deployment sizes. Defaults are 3 % of equity, at most 3 at once and one per
   venue per day, retired automatically after 14 days. The operator can also start a probe from any
   finished experiment that traded in its test (Pipeline card or the experiment drawer). Probes exist to collect a forward
-  paper record; they are not evidence of an edge. All probe settings are under Limits & system.
+  paper record; they are not evidence of an edge. All probe settings are under Limits & controls.
 * **Trade** (`trading/live.py`): on every newly closed bar, the frozen rules run through the
   **same** `compute_signals` and `step()` code as the backtester. Each order becomes an *intent*
   with a rationale built from actual rule values, then passes the independent risk engine, then
@@ -263,7 +266,7 @@ caps and broad unleveraged ETFs, plus crypto majors; saved operator settings are
   no password needed. Your strategies, positions, journal and research become public. The operator
   uses **Sign in** at the top for controls. Requires `QD_ADMIN_PASSWORD`.
 * **Keyboard**: press `?` in the dashboard for shortcuts. Emergency stop deliberately has none.
-  Records tabs have their own addresses, e.g. `/#limits` opens Limits & system.
+  Pages have their own addresses, e.g. `/#journal`, `/#performance`, `/#limits` and `/#system`.
 * **Grounded language**: every journal entry stores the record IDs it refers to. LLM-written
   entries link to the exact prompt and response (`llm_calls`). Q&A drops citations to records that
   don't exist. Fills, intents, data and risk entries are written by deterministic code, never by
@@ -271,7 +274,7 @@ caps and broad unleveraged ETFs, plus crypto majors; saved operator settings are
 
 ### Gate presets
 
-Limits & system labels the current gates **exploratory**, **strict**, or **custom**. Preset buttons
+Limits & controls labels the current gates **exploratory**, **strict**, or **custom**. Preset buttons
 replace gate settings through the authenticated operator API and create an audit record. Existing
 settings are not silently migrated; the one exception is a saved preset that predates a newer gate,
 which gains that preset's value for it so it keeps its label. Presets affect future research decisions, not existing allocations.
@@ -421,7 +424,7 @@ universe with six months of history. The first startup takes longer while that h
 * The preview **does not load `.env`**, use provider keys, call a paid AI model, or access Railway.
 * Its separate database is **`data/local-preview-v1/quantdesk.db`**, never `data/quantdesk.db`.
 * Preview settings and history persist between launches; nothing is reset automatically.
-* Try **Research**, **Market**, **Limits & system**, the gate presets, Pause/Resume and Emergency stop.
+* Try **Research**, **Market**, **Limits & controls**, the gate presets, Pause/Resume and Emergency stop.
   No trades is a valid outcome: the demo still enforces the ordinary gates and risk checks.
 * Press **Ctrl+C** in the preview terminal to stop the API and its worker. Do not close your
   production service or change Railway variables for this test.

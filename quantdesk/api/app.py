@@ -401,6 +401,28 @@ async def experiments(limit: int = Query(100, ge=1, le=500)):
     return await run_in_threadpool(f)
 
 
+@app.get("/api/research/summary", dependencies=[Depends(require_auth)])
+async def research_summary():
+    """Every idea so far, from proposal to live strategy, and the gates that stopped them. Recorded results only."""
+    def f():
+        def count(sql):
+            return db.q1("SELECT COUNT(*) n FROM " + sql)["n"]
+        gates: dict[str, dict] = {}
+        unrecorded = 0
+        for r in db.q("SELECT id, gates FROM experiments WHERE status='failed' ORDER BY id"):
+            failed = (db.loads(r["gates"], {}) or {}).get("failed") or []
+            unrecorded += not failed
+            for gate in failed:
+                g = gates.setdefault(gate, {"gate": gate, "n": 0, "sole": 0})
+                g.update(n=g["n"] + 1, sole=g["sole"] + (len(failed) == 1), latest=r["id"])
+        running = "strategies WHERE status IN ('active','incubating') AND probe="
+        return {"proposed": count("hypotheses"), "passed": count("experiments WHERE status='passed'"),
+                "failed": count("experiments WHERE status='failed'"), "errors": count("experiments WHERE status='error'"),
+                "live": count(running + "0"), "probes": count(running + "1"), "probes_ever": count("strategies WHERE probe=1"),
+                "failed_without_gates": unrecorded, "gate_failures": sorted(gates.values(), key=lambda g: (-g["n"], g["gate"]))}
+    return await run_in_threadpool(f)
+
+
 @app.get("/api/experiments/{eid}", dependencies=[Depends(require_auth)])
 async def experiment(eid: int):
     def f():
@@ -537,8 +559,8 @@ async def strategy(sid: int):
         s = db.q1("SELECT * FROM strategies WHERE id=?", (sid,))
         if not s:
             raise HTTPException(404, "strategy not found")
-        from ..agent.review import hold_return
-        return _strategy_model(s) | {"hold_return": hold_return(dict(s))}
+        from ..agent.review import behavior, hold_return
+        return _strategy_model(s) | {"hold_return": hold_return(dict(s)), "behavior": behavior(dict(s))}
     return await run_in_threadpool(f)
 
 

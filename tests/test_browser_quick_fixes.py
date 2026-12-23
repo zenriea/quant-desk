@@ -132,6 +132,7 @@ def test_journal_pages_without_gaps_and_still_filters_and_searches(desk):
     page, pw = desk
     page.goto("http://desk.test/#journal")
     entries, more = page.locator("#feed .entry"), page.get_by_role("button", name="Load more", exact=True)
+    page.locator("#filters").get_by_role("button", name="All", exact=True).click()
     pw.expect(entries).to_have_count(20, timeout=30000)
     pw.expect(page.locator("#feed .log-day").first).to_contain_text("GMT+3")
     pw.expect(page.locator("#checkin")).to_contain_text("Note number 59")  # not the newer "Worker started"
@@ -197,6 +198,7 @@ def test_load_more_shows_entries_already_loaded_without_asking_the_server(desk):
                          "addEventListener(type, run) { this.on[type] = run; } close() {} };")
     page.goto("http://desk.test/#journal")
     entries, more = page.locator("#feed .entry"), page.get_by_role("button", name="Load more", exact=True)
+    page.locator("#filters").get_by_role("button", name="All", exact=True).click()
     for count in (20, 40, 60):
         pw.expect(entries).to_have_count(count, timeout=30000)
         more.click()
@@ -255,8 +257,8 @@ def test_a_filter_pushed_out_of_the_cache_offers_its_entries_again(desk):
     asked = []
     page.on("request", lambda r: asked.append(r.url) if "/api/journal" in r.url else None)
     chip("Research").click()
-    chip("Risk").click()
-    pw.expect(page.locator("#feed .empty")).to_have_text("No journal entries for these filters.")
+    chip("Trading").click()
+    pw.expect(page.locator("#feed .empty")).to_have_text("Nothing here yet. All shows the whole journal.")
     pw.expect(more).to_have_count(0)
     push(8000, 10)
     pw.expect(more).to_have_count(0)

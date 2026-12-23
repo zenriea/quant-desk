@@ -31,10 +31,10 @@ def test_workspace_has_unique_targets_and_preserves_accessible_record_tabs():
     page.feed((ROOT / "web" / "index.html").read_text(encoding="utf-8"))
     assert len(page.ids) == len(set(page.ids))
     # in-page anchors resolve to an element, or to a records-tab route the app opens (#limits, #orders, ...)
-    routes = {"research", "strategies", "graveyard", "orders", "market", "limits"}
+    routes = {"research", "strategies", "graveyard", "orders", "market", "limits", "system"}
     assert all(target in page.ids or target in routes for target in page.targets)
     assert "limits" in page.targets
-    assert {tab["data-tab"] for tab in page.tabs} == {"research", "strategies", "graveyard", "orders", "market", "system"}
+    assert {tab["data-tab"] for tab in page.tabs} == {"research", "strategies", "graveyard", "orders", "market", "limits", "system"}
     assert sum(tab.get("aria-selected") == "true" for tab in page.tabs) == 1
     assert all(tab["aria-controls"] == "tab-body" for tab in page.tabs)
     assert {"btn-pause", "btn-stop", "connection-alert", "desk-health", "equity-ranges", "feed", "ask-form"} <= set(page.ids)

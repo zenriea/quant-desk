@@ -1,9 +1,10 @@
 // Ideas and experiments.
-import { holdoutLabel } from "../ui-model.mjs";
+import { failureSummary, holdoutLabel } from "../ui-model.mjs";
 import { $, isOperator, state } from "../core/state.mjs";
 import { ago, authorLabel, esc, num, pct, rich, signCls } from "../core/format.mjs";
 import { api } from "../core/api.mjs";
 import { emptyState, EXP_STATUS, expStatus, fail, gatesCell, toast } from "../components/ui.mjs";
+import { funnel, gateBars } from "./pipeline.mjs";
 import { unchanged } from "./records.mjs";
 
 // Research columns sort in place from the loaded rows; missing values always sink to the bottom.
@@ -50,10 +51,18 @@ $("#idea-form").addEventListener("submit", async (event) => {
 });
 export async function renderResearch(body, version, quiet) {
   if (isOperator()) api("/api/ideas").then(drawIdeas).catch(() => { $("#idea-left").textContent = "Your ideas could not be loaded."; });
-  const ex = await api("/api/experiments");
-  if (version !== state.tabVersion || unchanged(ex, version, quiet)) return;
-  state.researchRows = ex;
+  const [ex, summary] = await Promise.all([api("/api/experiments"), api("/api/research/summary")]);
+  if (version !== state.tabVersion || unchanged([ex, summary], version, quiet)) return;
+  state.researchRows = ex; 
+  $("#research-lead").innerHTML = researchFunnel(summary);
   drawResearch(body);
+}
+function researchFunnel(r) {
+  const tested = r.passed + r.failed;
+  return `<div class="funnels research-funnels">${funnel("Every idea so far", [["Proposed", r.proposed, "ideas written down"], ["Tested", tested, "on sealed data"],
+      ["Passed", r.passed, "every gate"], ["Live", r.live, "trading on paper now"]])}
+    ${funnel("Probes, counted apart", [["Probes", r.probes, `running now, ${r.probes_ever} started`]], true)}</div>
+    <section class="why-fail" aria-labelledby="why-fail"><h3 id="why-fail">Why ideas fail</h3><p>${esc(failureSummary(r))}</p>${r.gate_failures.length ? gateBars(r.gate_failures) : ""}</section>`;
 }
 function drawResearch(body = $("#tab-body")) {
   const ex = state.researchRows || [];
@@ -67,7 +76,7 @@ function drawResearch(body = $("#tab-body")) {
   const th = (k, label, cls = "") => `<th class="${cls}" aria-sort="${k === key ? (dir > 0 ? "ascending" : "descending") : "none"}"><button type="button" class="sort" data-sort="${k}">${label}<svg viewBox="0 0 10 10" aria-hidden="true"><path d="${k !== key ? "M2 4l3-3 3 3M2 6l3 3 3-3" : dir > 0 ? "M2 6l3-3 3 3" : "M2 4l3 3 3-3"}"/></svg></button></th>`;
   body.innerHTML = `<div class="research-summary"><span class="summary-total"><b>${ex.length}</b> experiments in this view</span>
     <span class="summary-count"><span class="${passed ? "up" : ""}">${passed}</span> passed gates</span><span class="summary-count">${ex.filter((e) => e.status === "failed").length} missed gates</span></div>
-    <p class="research-note">Historical screens use past data, which may overlap earlier tests. Forward paper results come from running frozen rules on new market data.</p>
+    <p class="research-note">Historical screens use past data, which may overlap earlier tests. Forward paper results come from running frozen rules on new market data. <button type="button" class="link" data-glossary aria-haspopup="dialog">What these words mean</button></p>
     <div class="phone-sort"><label for="research-sort">Sort by</label><select class="sel" id="research-sort">
       ${Object.entries(RESEARCH_LABELS).map(([k, label]) => `<option value="${k}"${k === key ? " selected" : ""}>${label}</option>`).join("")}</select>
       <button class="btn small" type="button" id="research-direction" aria-label="Reverse sort order, currently ${direction}">${direction} <span aria-hidden="true">${dir > 0 ? "↑" : "↓"}</span></button></div>

@@ -48,8 +48,8 @@ export function renderFloor(s = state.s) {
       desk.person = person;
       const link = desk.el.firstChild, exp = person.experiment;
       link.className = `floor-desk ${person.mood} ${person.role}`;
-      link.href = person.id ? `#strategy-${person.id}` : person.role === "rival" ? "#pipeline" : exp ? `#experiment-${exp}` : "#journal";
-      for (const [k, v] of Object.entries({ strat: person.id, nav: person.role === "rival" ? "pipeline" : person.role === "analyst" && !exp ? "journal" : null, exp, league: person.role === "rival" ? "1" : null })) {
+      link.href = person.id ? `#strategy-${person.id}` : person.role === "rival" ? "#performance" : exp ? `#experiment-${exp}` : "#journal";
+      for (const [k, v] of Object.entries({ strat: person.id, nav: person.role === "rival" ? "performance" : person.role === "analyst" && !exp ? "journal" : null, exp, league: person.role === "rival" ? "1" : null })) {
         if (v) link.dataset[k] = v; else delete link.dataset[k];
       }
       link.setAttribute("aria-label", `${person.name}, ${floorRole(person)}. ${MOOD[person.mood]}. ${person.why}`);
@@ -100,10 +100,8 @@ document.addEventListener("visibilitychange", animateFloor);
 stillFloor.addEventListener("change", () => { animateFloor(); renderFloor(); });
 new ResizeObserver(() => renderFloor()).observe($("#floor-scene"));
 state.charts.floor = { theme: () => renderFloor() };
-// A rival's record is its row in the league, which sits folded in the pipeline.
+// A rival's record is its row in the benchmark comparisons.
 $("#floor-rooms").addEventListener("click", (event) => {
   if (!event.target.closest("[data-league]")) return;
-  const league = $("#pipeline-league").closest("details");
-  league.open = true;
-  setTimeout(() => { league.scrollIntoView({ block: "start" }); league.querySelector("summary").focus({ preventScroll: true }); });
+  setTimeout(() => { $("#league-heading").scrollIntoView({ block: "start" }); $("#league-heading").focus({ preventScroll: true }); });
 });

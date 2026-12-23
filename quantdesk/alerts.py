@@ -67,13 +67,13 @@ def _problems(now: float, failing: dict[str, float]) -> dict[str, tuple[str, str
     out = {}
     if db.get_meta("drawdown_halt") == "1":
         out["drawdown"] = ("Risk halt: maximum drawdown", "No new positions. Exits still run.",
-                           "Reset the halt in Limits & system when you want new positions again.")
+                           "Reset the halt in Limits & controls when you want new positions again.")
     if db.get_meta(f"daily_loss_flag:{int(now // 86400)}") == "1":
         out["daily_loss"] = ("Risk halt: daily loss limit", "No new positions today. Exits still run.",
                              "Do nothing. It clears at 00:00 UTC.")
     if db.get_meta("system_halt") == "1":
         out["ledger"] = ("Risk halt: ledger check failed", "The ledger failed its integrity check. No new positions.",
-                         "Check the ledger, then clear the halt in Limits & system.")
+                         "Check the ledger, then clear the halt in Limits & controls.")
     hb = db.q1("SELECT heartbeat_at FROM worker_lock WHERE id=1")
     if hb and now - hb["heartbeat_at"] >= TROUBLE_SEC:
         out["worker"] = (WORKER_DOWN, "Nothing is traded or monitored.",
