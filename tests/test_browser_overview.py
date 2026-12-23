@@ -86,3 +86,46 @@ def test_a_failed_backup_is_reported_on_the_overview(desk, monkeypatch):  # noqa
     monkeypatch.setattr(offsite, "status", lambda: {"enabled": True, "result": "failed", "last_verified": None})
     page.reload()
     pw.expect(page.get_by_text("The last off-platform backup failed.")).to_be_visible(timeout=30000)
+
+
+def test_phone_warnings_follow_to_every_page(desk):  # noqa: F811
+    page, pw = desk
+    from quantdesk import clock, db, settings
+    settings.operator_update("agent", {"emergency_stop": True, "paused": True})
+    db.set_meta("emergency_stop_at", str(clock.now()))
+    db.ex("UPDATE worker_lock SET heartbeat_at=?", (clock.now() - 3600,))
+    order = "els => els.map(e => e.id || e.className)"
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto("http://desk.test/#journal")  # opened directly, not by navigating from the overview
+    stop, offline = page.get_by_text("Emergency stop is on since"), page.get_by_text("The background worker is not running,")
+    lost, demo = page.locator("#connection-alert"), page.get_by_text("Demo mode.")
+    pw.expect(stop).to_be_visible(timeout=30000)
+    page.route("**/api/state", lambda route: route.abort())
+    page.clock.fast_forward(11000)
+    for key in ("journal", "pipeline", "research", "strategies", "system", "floor", "time"):
+        page.locator(f'.desk-nav [data-nav="{key}"]').evaluate("el => el.click()")
+        for warning in (stop, offline, lost):
+            pw.expect(warning).to_be_visible()
+        pw.expect(demo).to_be_hidden()  # a notice, not a warning: it stays on the overview
+        assert lost.evaluate(BOX)[3] <= page.locator("#dashboard").evaluate(BOX)[1], key
+        assert page.evaluate("document.documentElement.scrollWidth") == 390, key
+
+    page.locator('.desk-nav [data-nav="overview"]').evaluate("el => el.click()")
+    pw.expect(demo).to_be_visible()
+    assert page.locator("#checkin, #statusbar, #alerts, #connection-alert, #kpis").evaluate_all(order) == [
+        "checkin", "statusbar", "alerts", "connection-alert", "kpis"]
+    page.locator("#badges .badge-more").click()
+    connect = page.get_by_text("Connect an AI provider")
+    connect.click()
+    pw.expect(connect).to_be_focused()
+    page.set_viewport_size({"width": 641, "height": 844})
+    assert page.locator(".topbar, #statusbar, #alerts, #connection-alert, #checkin").evaluate_all(order) == [
+        "topbar", "statusbar", "alerts", "connection-alert", "checkin"]
+    pw.expect(connect).to_be_focused()
+    page.locator('.desk-nav [data-nav="journal"]').evaluate("el => el.click()")
+    page.set_viewport_size({"width": 640, "height": 844})
+    pw.expect(stop).to_be_visible()
+    pw.expect(page.locator("#statusbar")).to_be_hidden()
+    page.locator('.desk-nav [data-nav="overview"]').evaluate("el => el.click()")
+    pw.expect(page.locator("#badges .badge-more")).to_have_attribute("aria-expanded", "true")
+    assert page.locator("#alerts .alert-more").evaluate("el => el.open")

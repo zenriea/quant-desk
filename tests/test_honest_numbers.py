@@ -72,10 +72,25 @@ def test_holding_the_same_symbols_is_measured_over_the_strategys_own_life(client
     now = int(clock.now()) // 900 * 900
     sid = make_strategy({"universe": ["AAPL", "MSFT"]})
     db.ex("UPDATE strategies SET probe=1, activated_at=? WHERE id=?", (now - 8 * 900, sid))
-    put_bars("AAPL", [50.0] * 5 + [100.0] * 9 + [110.0], start=now - 14 * 900)  # the climb before the start does not count
+    put_bars("AAPL", [50.0] * 5 + [100.0] * 9 + [110.0], start=now - 15 * 900)  # the climb before the start does not count
     get = lambda: client.get(f"/api/strategies/{sid}").json().get("hold_return", "missing")  # noqa: E731
     assert get() is None  # MSFT has no price, and half a basket is not the same symbols
-    put_bars("MSFT", [200.0] * 14 + [204.0], start=now - 14 * 900)
+    put_bars("MSFT", [200.0] * 14 + [204.0], start=now - 15 * 900)
     assert get() == pytest.approx((0.10 + 0.02) / 2)
     db.ex("UPDATE strategies SET spec=json_set(spec,'$.direction','short') WHERE id=?", (sid,))
     assert get() is None  # holding is not what a short strategy could have done instead
+
+
+def test_holding_ends_at_the_last_price_from_before_retirement(client):  # noqa: F811
+    client.post("/api/login", json={"password": "correct horse"})
+    now = int(clock.now()) // 900 * 900
+    sid = make_strategy({"universe": ["AAPL"]})
+    put_bars("AAPL", [100.0] * 6 + [110.0, 150.0], start=now - 8 * 900)
+    retire = lambda at: db.ex("UPDATE strategies SET status='retired', activated_at=?, retired_at=? WHERE id=?", (now - 6 * 900 - 60, at, sid))  # noqa: E731
+    get = lambda: client.get(f"/api/strategies/{sid}").json()["hold_return"]  # noqa: E731
+    retire(now - 480)  # seven minutes into the bar that closes at 150
+    assert get() == pytest.approx(0.10)
+    retire(now)
+    assert get() == pytest.approx(0.50)
+    retire(now - 6 * 900 + 60)  # no bar both opened and closed during its life
+    assert get() is None

@@ -143,6 +143,16 @@ test("a book is ranked only after 30 days, and never while it has not invested",
   assert.ok(alone.every((r) => r.rank === null));  // one book on its own has nothing to be ranked against
 });
 
+test("a desk whose holdings fell between the chart's snapshots still counts as invested", () => {
+  const day = 86400, now = 100 * day, account = { return: 0, benchmark_return: 0.05, initial: 100, tracking_since: now - 40 * day, ever_invested: true };
+  const flat = [{ ts: now - day, equity: 100, gross: 0 }, { ts: now, equity: 100, gross: 0 }];
+  const rival = { name: "Old", started: now - 60 * day, excess: 0.01, exposure: 0.5 };
+  const desk = leagueRows([rival], account, flat, now).find((r) => r.desk);
+  assert.deepEqual([desk.invested, desk.rank, desk.exposure], [true, 2, null]);  // the samples cannot say how much, so not "0%"
+  const cash = leagueRows([rival], { ...account, ever_invested: false }, flat, now).find((r) => r.desk);
+  assert.deepEqual([cash.invested, cash.rank, cash.exposure], [false, null, 0]);
+});
+
 test("an entry says what it aimed for, what it bought and only the recorded reason", async () => {
   const { sizingText } = await import("../web/ui-model.mjs");
   const base = { target: 900, qty: 1, filled_qty: 1, value: 512.4, reasons: ["Rounded down from 1.756 to 1: orders use whole shares."] };
@@ -741,6 +751,17 @@ test("why ideas fail names only recorded gates and says what was not recorded", 
   assert.equal(failureSummary(r), "4 of 5 ideas tested missed at least one gate. Missed most often: Deflated PSR (3 of 3), Test Sharpe (1 of 3). 1 idea missed only Deflated PSR. 1 idea failed with no gate recorded. 2 more stopped with an error before a result.");
   assert.equal(failureSummary({ passed: 0, failed: 0, errors: 0, failed_without_gates: 0, gate_failures: [] }), "No idea has finished its test yet.");
   assert.equal(failureSummary({ passed: 2, failed: 0, errors: 0, failed_without_gates: 0, gate_failures: [] }), "All 2 ideas tested passed every gate.");
+});
+
+test("a time limit shorter than one session reads in trading hours, not a share of 24", () => {
+  const limit = (max_hold_bars, max_hold_hours, max_hold_days) => behaviorRows({ max_hold_bars, max_hold_hours, max_hold_days, avg_hold_days: 1, trades_measured: 2, exits: [], exit_rules: {}, assumed_cost_bps: 3, fills_measured: 0 },
+    { closed_trades: 2, days_live: 1 })[0];
+  assert.match(limit(4, 1, 4 / 26)[1], /^At most 4 bars, about 1 hour of trading\./);  // NASDAQ: 26 bars a session
+  assert.match(limit(26, 6.5, 1)[1], /about 1 day of trading\./);
+  assert.match(limit(130, 32.5, 5)[1], /about 5 days of trading\./);
+  assert.match(limit(8, 2, 8 / 96)[1], /about 2 hours of trading\./);  // CRYPTO: 96 bars a day
+  assert.match(limit(192, 48, 2)[1], /about 2 days of trading\./);
+  assert.match(limit(4, 1, 4 / 26)[2], /^1 day on average over 2 closed trades, nights and weekends included$/);
 });
 
 test("intended and actual behavior never estimates a missing record", () => {

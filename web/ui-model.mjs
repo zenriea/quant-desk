@@ -60,11 +60,12 @@ export function leagueRows(rivals, account, equityRows = [], now = Infinity) {
   const rows = equityRows.filter((r) => r.equity > 0).map((r) => ({ ...r, equity: r.equity - (r.idle_pnl || 0), gross: (r.gross || 0) - (r.idle_value || 0) }));
   let peak = 0, worst = idle ? 0 : account.drawdown ?? 0;
   for (const r of rows) { peak = Math.max(peak, r.equity); worst = Math.min(worst, r.equity / peak - 1); }
+  const exposure = rows.length ? rows.reduce((sum, r) => sum + (r.gross || 0) / r.equity, 0) / rows.length : null;
   const desk = { desk: true, name: "Your desk", started: account.tracking_since, total_return: result,
     excess: account.benchmark_return == null ? null : result - account.benchmark_return, drawdown: worst,
-    exposure: rows.length ? rows.reduce((sum, r) => sum + (r.gross || 0) / r.equity, 0) / rows.length : null,
+    invested: account.ever_invested, exposure: account.ever_invested ? exposure || null : exposure,  // sampled rows can miss every holding: unknown, not 0
     curve: rows.map((r) => [r.ts, r.equity / account.initial - 1]) };
-  const all = [desk, ...rivals].map((r) => ({ ...r, days: (now - r.started) / 86400, invested: r.exposure > 0 }));
+  const all = [desk, ...rivals].map((r) => ({ ...r, days: (now - r.started) / 86400, invested: r.invested ?? r.exposure > 0 }));
   const mature = (r) => r.invested && r.excess != null && r.days >= LEAGUE_DAYS;
   all.sort((a, b) => b.invested - a.invested || mature(b) - mature(a) || (b.excess ?? -Infinity) - (a.excess ?? -Infinity) || 0);
   const ranked = all.filter(mature).length;
@@ -159,15 +160,15 @@ export function failureSummary(r) {
 
 // What a strategy was meant to do beside what it did: [what, intended, actual]. "Not recorded" is said, never estimated.
 export function behaviorRows(b, live) {
-  const days = (d) => d < 1 ? `${Number((d * 24).toFixed(1))} hours` : `${Number(d.toFixed(1))} days`;
   const count = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  const days = (d, hours = d * 24) => d < 1 ? count(Number(hours.toFixed(1)), "hour") : count(Number(d.toFixed(1)), "day");
   const rate = (n, d) => `${count(n, "trade")} in ${days(d)}, ${Number((n / d * 30).toFixed(1))} per 30 days`;
   const x = b.exit_rules, pct = (v) => `${Number((v * 100).toFixed(1))}%`;
   const rules = [x["exit rule"] && "exit rule", x["stop-loss"] && `stop-loss at ${pct(x["stop-loss"])}`, x["take-profit"] && `take-profit at ${pct(x["take-profit"])}`,
     x["time limit"] && `after ${x["time limit"]} bars`, x.rotation && `when it leaves the top ${x.rotation}`].filter(Boolean);
   const bp = (v) => `${Number(v.toFixed(1))} bp`;
   return [
-    ["Holding time", b.max_hold_bars ? `At most ${b.max_hold_bars} bars, about ${days(b.max_hold_days)} of trading. The test's average was not recorded` : "No time limit; the exit rules decide. The test's average was not recorded",
+    ["Holding time", b.max_hold_bars ? `At most ${b.max_hold_bars} bars, about ${days(b.max_hold_days, b.max_hold_hours)} of trading. The test's average was not recorded` : "No time limit; the exit rules decide. The test's average was not recorded",
       b.avg_hold_days == null ? "No closed trade yet" : `${days(b.avg_hold_days)} on average over ${count(b.trades_measured, "closed trade")}, nights and weekends included`],
     ["Turnover", b.test_trades == null || !b.test_days ? "Not recorded" : `Sealed test: ${rate(b.test_trades, b.test_days)}`,
       live.days_live < 7 ? `${count(live.closed_trades, "closed trade")} in ${days(live.days_live)}, too early for a rate` : rate(live.closed_trades, live.days_live)],

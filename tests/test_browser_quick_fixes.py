@@ -198,6 +198,7 @@ def test_load_more_shows_entries_already_loaded_without_asking_the_server(desk):
                          "addEventListener(type, run) { this.on[type] = run; } close() {} };")
     page.goto("http://desk.test/#journal")
     entries, more = page.locator("#feed .entry"), page.get_by_role("button", name="Load more", exact=True)
+    page.locator("#filters").get_by_role("button", name="All", exact=True).click()
     for count in (20, 40, 60):
         pw.expect(entries).to_have_count(count, timeout=30000)
         more.click()

@@ -56,12 +56,13 @@ def hold_return(strat: dict) -> float | None:
     spec = db.loads(strat["spec"]) or {}
     if spec.get("direction") in ("short", "pair") or not spec.get("universe"):
         return None
-    timeframe = VENUES[strat["venue"]].timeframe
+    v = VENUES[strat["venue"]]
     start, end = strat["activated_at"] or strat["created_at"], strat["retired_at"] or clock.now()
     returns = []
     for symbol in spec["universe"]:
-        first = db.q1("SELECT ts, open FROM bars WHERE symbol=? AND timeframe=? AND ts>=? ORDER BY ts LIMIT 1", (symbol, timeframe, start))
-        last = db.q1("SELECT ts, close FROM bars WHERE symbol=? AND timeframe=? AND ts<=? ORDER BY ts DESC LIMIT 1", (symbol, timeframe, end))
+        first = db.q1("SELECT ts, open FROM bars WHERE symbol=? AND timeframe=? AND ts>=? ORDER BY ts LIMIT 1", (symbol, v.timeframe, start))
+        # ts is the bar's open, so its close is known one bar later.
+        last = db.q1("SELECT ts, close FROM bars WHERE symbol=? AND timeframe=? AND ts<=? ORDER BY ts DESC LIMIT 1", (symbol, v.timeframe, end - v.bar_seconds))
         if not first or not last or last["ts"] < first["ts"]:
             return None
         returns.append(last["close"] / first["open"] - 1)
@@ -82,8 +83,10 @@ def behavior(strat: dict) -> dict:
                  "AND EXISTS (SELECT 1 FROM fills f WHERE f.order_id=o.id) GROUP BY o.reason ORDER BY n DESC, o.reason", (sid, *costs.OPENS))
     paid = db.q1("SELECT AVG(COALESCE(f.spread_bps,0)/2+f.slippage_bps) bps, COUNT(f.slippage_bps) n FROM fills f "
                  "JOIN orders o ON o.id=f.order_id WHERE o.strategy_id=?", (sid,))
-    return {"max_hold_bars": max_bars, "max_hold_days": max_bars / venue.bars_per_day if max_bars else None,
-            "avg_hold_days": sum(held) / len(held) if held else None, "trades_measured": len(held),
+    return {"max_hold_bars": max_bars, "max_hold_hours": max_bars * venue.bar_seconds / 3600 if max_bars else None,
+            "max_hold_days": max_bars / venue.bars_per_day if max_bars else None,  # sessions, not 24-hour days
+            "avg_hold_days": sum(held) / len(held) if held else None,
+            "trades_measured": len(held) // (2 if spec.get("direction") == "pair" else 1),  # as live_stats counts them
             "test_trades": (expected.get("test") or {}).get("n_trades"),
             "test_days": (window["end"] - window["start"]) / 86400 if {"start", "end"} <= window.keys() else None,
             "exit_rules": {"exit rule": bool(spec.get("exit") or spec.get("code")), "stop-loss": spec.get("stop_loss_pct"),

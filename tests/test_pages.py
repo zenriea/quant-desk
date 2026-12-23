@@ -3,7 +3,7 @@ import pytest
 
 from conftest import make_strategy
 from quantdesk import clock, db
-from quantdesk.agent.review import behavior
+from quantdesk.agent.review import behavior, live_stats
 from quantdesk.trading import ledger
 from test_api import client  # noqa: F401
 
@@ -39,6 +39,12 @@ def _fill(sid, side, reason, **ref):
     ledger.apply_fill(dict(db.q1("SELECT * FROM orders WHERE id=?", (oid,))), 1, 100, 0, ref)
 
 
+@pytest.mark.parametrize("venue, bars, hours, days", [("NASDAQ", 4, 1, 4 / 26), ("NASDAQ", 52, 13, 2), ("CRYPTO", 4, 1, 1 / 24), ("CRYPTO", 192, 48, 2)])
+def test_a_time_limit_is_given_in_trading_hours_and_sessions(env, venue, bars, hours, days):
+    b = behavior(dict(db.q1("SELECT * FROM strategies WHERE id=?", (make_strategy({"max_hold_bars": bars}, venue=venue),))))
+    assert (b["max_hold_hours"], b["max_hold_days"]) == (hours, pytest.approx(days))
+
+
 def test_behavior_compares_the_rules_and_the_test_with_the_fills(env):
     sid = make_strategy({"max_hold_bars": 52, "stop_loss_pct": .05})
     db.ex("UPDATE strategies SET expectations=? WHERE id=?",
@@ -56,3 +62,12 @@ def test_behavior_compares_the_rules_and_the_test_with_the_fills(env):
     assert b["avg_hold_days"] == pytest.approx(.5) and b["trades_measured"] == 1
     assert b["exits"] == [{"reason": "stop-loss 5%", "n": 1}]
     assert b["paid_cost_bps"] == pytest.approx(5) and b["fills_measured"] == 2
+
+
+def test_both_halves_of_a_pair_are_one_closed_trade(env):
+    sid = make_strategy({"direction": "pair", "universe": ["AAPL", "MSFT"]})
+    for _ in range(2):  # each half closes on its own
+        _fill(sid, "buy", "entry")
+        _fill(sid, "sell", "exit")
+    strat = dict(db.q1("SELECT * FROM strategies WHERE id=?", (sid,)))
+    assert behavior(strat)["trades_measured"] == live_stats(strat)["closed_trades"] == 1
