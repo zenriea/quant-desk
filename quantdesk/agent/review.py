@@ -56,12 +56,13 @@ def hold_return(strat: dict) -> float | None:
     spec = db.loads(strat["spec"]) or {}
     if spec.get("direction") in ("short", "pair") or not spec.get("universe"):
         return None
-    timeframe = VENUES[strat["venue"]].timeframe
+    v = VENUES[strat["venue"]]
     start, end = strat["activated_at"] or strat["created_at"], strat["retired_at"] or clock.now()
     returns = []
     for symbol in spec["universe"]:
-        first = db.q1("SELECT ts, open FROM bars WHERE symbol=? AND timeframe=? AND ts>=? ORDER BY ts LIMIT 1", (symbol, timeframe, start))
-        last = db.q1("SELECT ts, close FROM bars WHERE symbol=? AND timeframe=? AND ts<=? ORDER BY ts DESC LIMIT 1", (symbol, timeframe, end))
+        first = db.q1("SELECT ts, open FROM bars WHERE symbol=? AND timeframe=? AND ts>=? ORDER BY ts LIMIT 1", (symbol, v.timeframe, start))
+        # ts is the bar's open, so its close is known one bar later.
+        last = db.q1("SELECT ts, close FROM bars WHERE symbol=? AND timeframe=? AND ts<=? ORDER BY ts DESC LIMIT 1", (symbol, v.timeframe, end - v.bar_seconds))
         if not first or not last or last["ts"] < first["ts"]:
             return None
         returns.append(last["close"] / first["open"] - 1)
