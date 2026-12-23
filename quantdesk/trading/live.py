@@ -191,13 +191,18 @@ def evaluate_strategy(strat: dict) -> dict:
                 exits.append(f"take-profit at {'-' if s in shorts else '+'}{spec['take_profit_pct']:.0%}")
             if spec.get("max_hold_bars"):
                 exits.append(f"time stop after {spec['max_hold_bars']} bars")
+            if spec.get("rank_by") and spec.get("top_k"):
+                exits.append(f"rotation out of the top {spec['top_k']} by {spec['rank_by']}")
+            # The gap between target and order is recorded here, where it arises, so no page has to guess at it.
+            rounded = f", rounded down to {qty:g} whole share{'' if qty == 1 else 's'}: ~${qty * px:,.0f}" if dec == 0 and qty < notional / px else ""
             rationale = (f"{'Short entry' if s in shorts else 'Entry'} signal for {s} at the {label} close ({px:.6g}). Sizing {w:.1%} of the strategy's "
-                         f"${sleeve['equity']:,.0f} capital (~${notional:,.0f}).\n"
+                         f"${sleeve['equity']:,.0f} capital (~${notional:,.0f}{rounded}).\n"
                          + ("Rule values: " + "; ".join(ev) + "\n" if ev else "")
                          + f"Thesis (recorded at approval): {thesis}\nWould exit on: " + "; ".join(exits) + ".")
             o = oms.create_order(symbol=s, side=side, qty=qty, reason="entry", rationale=rationale,
                                  idem_key=f"{sid}:{s}:{expected}:{side}", strategy_id=sid,
-                                 signal_snapshot={"bar": expected, "close": float(px), "weight": w, "rule_values": ev})
+                                 signal_snapshot={"bar": expected, "close": float(px), "weight": w, "rule_values": ev, "target_value": float(notional)}
+                                 | ({"size_note": f"Rounded down from {notional / px:.4g} to {qty:g}: orders use whole shares."} if rounded else {}))
             created.append(o["id"])
             halves.append((o, qty))
         if spec.get("direction") == "pair" and res.enter:

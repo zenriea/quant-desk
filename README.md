@@ -32,7 +32,7 @@ and I'm adding features again. The first run's database is gone; its results are
 
 **Added in December:** Discord alerts with a daily recap, plain-language explanations of closed trades,
 a strategy graveyard, an idea box for testing my own ideas, a short case for and against each strategy
-before it starts, a league of rule-based rivals, idle cash in QQQ (off until I set a share), market
+before it starts, rule-based books to compare it with, idle cash in QQQ (off until I set a share), market
 regime labels, a crash test, earnings reports and Fed days as signals, headlines for the daily review,
 strategy evolution (off until I set a number per day), selling short and pairs trades (off until I set a limit),
 a pixel-art trading floor, a one-minute voice briefing, and a time machine that shows what the desk knew at any past moment.
@@ -92,9 +92,9 @@ end, and treat paper results as the only evidence that counts.
 |---|---|
 | Top bar | PAPER badge, analyst mode (AI model and provider, or **DEMO rules engine**), data mode, worker health, NASDAQ session and countdown, API spend vs. budget, Pause / Emergency stop |
 | KPIs | Equity, P&L **after costs**, exposure and drawdown vs. their limits. With idle cash in QQQ, the strategies' own P&L is shown apart from it, and the equity chart gets a line without it |
-| Trading pipeline | One sentence on why the desk is or is not trading (naming a closed market when every live strategy is on it), research over the last 7 days (tested → profitable on test → passed gates) next to trading now (funded strategies, probes, open positions), the ideas closest to trading with a **Start manual probe** button, which gates block ideas most often, and the rival league: your desk against six rule-based $100,000 books per market, which use no AI |
+| Trading pipeline | One sentence on why the desk is or is not trading (naming a closed market when every live strategy is on it), research over the last 7 days (tested → profitable on test → passed gates) next to trading now (funded strategies, probes, open positions), the ideas closest to trading with a **Start manual probe** button, which gates block ideas most often, and the benchmark comparisons: your desk beside six rule-based $100,000 books per market, which use no AI, with the period and exposure of each. A book is ranked only after 30 days and once it has invested |
 | Positions | Click a row to see why it entered (written *before* the fill), the exact exit rules, and the exit plan; probe sleeves are labelled |
-| Equity chart | Account vs. QQQ and BTC buy-and-hold of the same $100k, plus excess return, the same comparison against benchmarks held at the account's own exposure (its stock share in QQQ, its crypto share in BTC, the rest in cash, from the previous snapshot; not shown when a needed benchmark price is missing), and fees |
+| Equity chart | Account vs. QQQ and BTC buy-and-hold of the same $100k, plus the difference from benchmarks held at the account's own exposure (its stock share in QQQ, its crypto share in BTC, the rest in cash, from the previous snapshot; not shown when a needed benchmark price is missing), then from a fully invested benchmark, and fees |
 | Agent activity | Current activity, open orders and scheduled next actions |
 | Beliefs | Current views, each linked to the experiments or trades that support it (beliefs without verifiable evidence are discarded) |
 | Trading floor | A pixel-art view of the desk: the analyst, each strategy and probe, and the rivals act out what the records say (researching, trading, celebrating, panicking on a drop, asleep while their market is closed, stopped on a halt). Each person opens their record |

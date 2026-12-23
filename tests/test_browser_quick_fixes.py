@@ -82,6 +82,7 @@ def test_no_column_is_clipped_on_a_laptop(desk):
     pw.expect(detail).to_contain_text("quote mid")
     pw.expect(detail).to_contain_text("GMT+3")
     pw.expect(detail).to_contain_text("with thr = 84")
+    pw.expect(detail).to_contain_text("Size: Bought 5.7179 for $900. No target was recorded.")
     pw.expect(detail.get_by_text("{'thr': 84}")).not_to_be_visible()
     detail.get_by_text("Technical details").click()
     pw.expect(detail.get_by_text("{'thr': 84}")).to_be_visible()

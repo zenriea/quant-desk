@@ -1,5 +1,5 @@
 // QuantDesk UI. Vanilla JS; every server string is escaped before it touches the DOM.
-import { benchmarkRows, changeDirection, deskHealth, displayedActivity, equityComparison, equityInRange, floorCast, floorMarkets, FLOOR_MOVES, formatLimit, formatMoney as money, formatQty as qty, fromDisplay, gateCount, gateLabel,
+import { benchmarkRows, changeDirection, deskHealth, displayedActivity, equityComparison, equityInRange, floorCast, floorMarkets, FLOOR_MOVES, formatLimit, formatMoney as money, formatQty as qty, holdText, LEAGUE_DAYS, sizingText, fromDisplay, gateCount, gateLabel,
   briefingScript, checkinSummary, compareExperiments, directionText, englishVoice, groupJournal, holdoutLabel, journalMatches, journalPresentation, leagueRows, limitUsage, LIMIT_FIELDS, parseSymbols, readable, rewindSummary, sameValue, storedWords, strategyName, symbolDiff, showAnnualizedReturn, toDisplay, tradingVerdict, UNIT_SUFFIX } from "./ui-model.mjs?v=quick";
 import { drawFreeDesk, drawPerson, drawWall, PERSON_H, personWidth } from "./floor.mjs?v=quick";
 
@@ -401,8 +401,8 @@ function renderKPIs(s) {
   ];
   $("#kpis").innerHTML = k.map(([l, v, sub, icon, meter]) => `<div class="kpi"><div class="label">${l}${outlineIcon(icon)}</div><div class="value">${v}</div><div class="sub">${sub}</div>${meter}</div>`).join("");
   $("#performance-stats").innerHTML = `
-    <div class="performance-stat"><div class="label">vs. ${esc(a.benchmark_symbol)} buy &amp; hold</div><div class="value" id="equity-difference">–</div><small id="equity-comparison"></small></div>
     <div class="performance-stat"><div class="label">vs. benchmarks at the same exposure</div><div class="value" id="equity-matched">–</div><small id="equity-matched-note"></small></div>
+    <div class="performance-stat"><div class="label">vs. ${esc(a.benchmark_symbol)} fully invested</div><div class="value" id="equity-difference">–</div><small id="equity-comparison"></small></div>
     <div class="performance-stat"><div class="label">Fees paid</div><div class="value">${money(a.fees_paid, 2)}</div><small>${s.counts.fills} fills · ${s.counts.orders} orders</small></div>
     <div class="performance-stat"><div class="label">Crypto exposure</div><div class="value">${money(a.crypto_gross)}</div><small>Equity high-water mark ${money(a.peak)}</small></div>
     ${a.idle.value || a.idle.pnl ? `<div class="performance-stat" id="idle-stat"><div class="label">Strategies' own P&amp;L</div><div class="value ${signCls(a.pnl - a.idle.pnl)}">${money(a.pnl - a.idle.pnl, 2)}</div>
@@ -455,7 +455,7 @@ async function loadEquity() {
   state.equityRows = await api("/api/equity");
   // A hidden chart is 0 px wide, which breaks its time range. goTo draws it when the overview opens.
   if ($("#dashboard").dataset.view === "overview") renderEquity();
-  if (state.s) renderPipeline(state.s);  // the rival league shows the desk's own line
+  if (state.s) renderPipeline(state.s);  // the benchmark comparisons show the desk's own line
   renderFloor();
   if (timeView) renderTimeLine(timeView);
 }
@@ -581,17 +581,24 @@ function forwardTables(s) {
   const row = (name, sub, curve, label, cells) => `<tr><th scope="row">${name}<div class="muted cell-sub">${sub}</div></th>
     <td>${spark(curve || [], `${label}: return since the start`)}</td>${cells.map((c) => `<td class="r num">${c}</td>`).join("")}</tr>`;
   const ret = (v) => `<span class="${signCls(v)}">${pct(v)}</span>`;
-  const league = leagueRows(baselines, s.account, state.equityRows);
-  const place = league.findIndex((b) => b.desk), ranked = league.filter((b) => b.excess != null).length;
-  return { rank: !baselines.length ? "not started" : league[place].excess == null ? (s.account.benchmark_equity ? "your desk is not ranked after a benchmark change" : "too early to rank your desk") : `your desk is ${place + 1} of ${ranked}`,
+  const league = leagueRows(baselines, s.account, state.equityRows, s.now);
+  const desk = league.find((b) => b.desk), ranked = league.filter((b) => b.rank).length;
+  const why = !desk.invested ? "your desk has not invested yet" : desk.excess == null ? "no benchmark to compare your desk with" : desk.days < LEAGUE_DAYS ? `your desk is ranked after ${LEAGUE_DAYS} days` : "nothing to rank your desk against yet";
+  const heads = ["Name", "Since start", "Period", "Exposure", "Return", "Vs. benchmark", "Worst drawdown", "Costs", "Closed trades"];
+  const share = (v) => v == null ? "–" : pct(v, v < 0.1 ? 1 : 0, false), life = (b) => b.days >= 1 ? `${Math.floor(b.days)} d` : "under 1 d";
+  const books = (rows) => rows.map((b) => { const place = b.rank ? `${b.rank}. ` : "";
+    return b.desk ? row(`${place}<b>Your desk</b>`, `The AI analyst's account${s.account.idle.pnl ? ", without idle cash in QQQ" : ""}${b.started ? ` · since ${day(b.started)}` : ""}`, b.curve, b.name,
+      [life(b), share(b.exposure), ret(b.total_return), b.excess == null ? "–" : pp(b.excess), pct(b.drawdown), "–", "–"])
+      : row(`${place}${esc(b.name)}`, `${esc(RIVAL_STYLE[b.name] || "")}<br>${esc(b.venue)} · ${b.symbols.length} symbols${b.speculative?.length ? ` (${b.speculative.length} speculative)` : ""} · since ${day(b.started)}`,
+        b.curve, `${b.venue} ${b.name}`, [life(b), share(b.exposure), ret(b.total_return), pp(b.excess), pct(b.drawdown), money(b.fees + b.slippage), b.completed]); });
+  const cash = league.filter((b) => !b.invested);
+  return { rank: !baselines.length ? "not started" : desk.rank ? `your desk is ${desk.rank} of ${ranked}` : why,
     sleeves: sleeves.length ? table("Strategies and probes", ["Name", "Since start", "Return", "P&amp;L"], sleeves.map((b) => row(
       `<a href="#" data-strat="${b.id}">${esc(strategyName(b.name))}</a>`, `${b.probe ? "Probe" : "Validated"} · ${esc(b.venue)} · since ${dt(b.started_at)}`,
       b.curve, strategyName(b.name), b.unit_return == null ? ["waiting", "–"] : [ret(b.unit_return), money(b.pnl)]))) : `<p class="muted">No strategy or probe has started yet.</p>`,
-    league: baselines.length ? table("Rival league", ["Name", "Since start", "Return", "Vs. benchmark", "Worst drawdown", "Exposure", "Costs", "Closed trades"],
-      league.map((b, i) => b.desk ? row(`${b.excess == null ? "" : `${i + 1}. `}<b>Your desk</b>`, `The AI analyst's account${s.account.idle.pnl ? ", without idle cash in QQQ" : ""}${b.started ? ` · since ${day(b.started)}` : ""}`, b.curve, b.name,
-        [ret(b.total_return), b.excess == null ? "–" : pp(b.excess), pct(b.drawdown), b.exposure == null ? "–" : pct(b.exposure, 0, false), "–", "–"]) :
-        row(`${b.excess == null ? "" : `${i + 1}. `}${esc(b.name)}`, `${esc(RIVAL_STYLE[b.name] || "")}<br>${esc(b.venue)} · ${b.symbols.length} symbols${b.speculative?.length ? ` (${b.speculative.length} speculative)` : ""} · since ${day(b.started)}`,
-        b.curve, `${b.venue} ${b.name}`, [ret(b.total_return), pp(b.excess), pct(b.drawdown), pct(b.exposure, 0, false), money(b.fees + b.slippage), b.completed]))) : `<p class="muted">The rivals start with the next market update.</p>` };
+    league: baselines.length ? `<p class="secondary section-lead">Return minus each book's own benchmark over its own period. Periods and exposure differ, so read them together. A book is ranked once it has ${LEAGUE_DAYS} days of records and has invested.</p>
+      ${cash.length < league.length ? table("Benchmark comparisons", heads, books(league.filter((b) => b.invested))) : ""}
+      ${cash.length ? table("Not invested yet, so nothing to compare", heads, books(cash)) : ""}` : `<p class="muted">The comparison books start with the next market update.</p>` };
 }
 
 // ---------------------------------------------------------------- trading floor
@@ -599,7 +606,7 @@ const MOOD = { stopped: "Stopped", offline: "Away", asleep: "Asleep", paused: "O
   celebrating: "Celebrating", panicking: "Panicking", watching: "Watching" };
 // Who sits in each of the four lists in #floor-rooms, in page order, and what an empty one says.
 const FLOOR_ROOMS = [[(p) => p.role === "analyst"], [(p) => ["strategy", "probe"].includes(p.role), "No strategy or probe is live, so these desks are empty."],
-  ...["NASDAQ", "CRYPTO"].map((venue) => [(p) => p.role === "rival" && p.venue === venue, "The rivals start with the next market update."])];
+  ...["NASDAQ", "CRYPTO"].map((venue) => [(p) => p.role === "rival" && p.venue === venue, "The comparison books start with the next market update."])];
 const stillFloor = matchMedia("(prefers-reduced-motion: reduce)");
 const floorDesks = new Map();  // key -> { el, person }: desks stay mounted, so an update never drops keyboard focus
 let floorTimer = null, floorFrame = 0, floorColors = {}, floorNoted = null;
@@ -662,7 +669,7 @@ function floorNote() {
     $("#floor-note").textContent = Object.entries(MOOD).map(([k, label]) => [moods.filter((m) => m === k).length, label.toLowerCase()]).filter(([n]) => n).map(([n, label]) => `${n} ${label}`).join(" · ");
     return;
   }
-  const opens = p.id ? "the strategy record" : p.role === "rival" ? "the rival league" : p.experiment ? `experiment #${p.experiment}` : "the journal";
+  const opens = p.id ? "the strategy record" : p.role === "rival" ? "the benchmark comparisons" : p.experiment ? `experiment #${p.experiment}` : "the journal";
   $("#floor-note").innerHTML = `<b>${esc(p.name)}</b> · ${esc(MOOD[p.mood])}. ${esc(p.why)} <span class="muted">Opens ${opens}.</span>`;
 }
 function paintFloor() {
@@ -1001,7 +1008,7 @@ function renderPositions(s) {
         ${r.idle ? "" : `<h4 style="margin-top:10px">Exit plan</h4><div class="pre">${rich(r.exit_plan || "–")}</div>`}
         <div style="margin-top:8px">${isOperator() ? `<button class="btn small" data-askpos="${esc(r.symbol)}" style="margin-right:8px">Ask about ${esc(r.symbol)}</button>` : ""}
         ${r.idle ? "" : `<a href="#" data-strat="${r.strategy_id}">strategy record</a>`}</div></div>
-    </div>${technical([r.strategy, r.entry_rationale, ...r.exit_conditions, r.idle ? "" : r.exit_plan], [exactQty("Exact quantity", r.qty)])}</td></tr>` : ""}`;
+    </div>${r.sizing ? `<p class="secondary mark-source"><b>Size:</b> ${rich(sizingText(r.sizing, r.qty < 0))}</p>` : ""}${technical([r.strategy, r.entry_rationale, ...(r.sizing?.reasons || []), ...r.exit_conditions, r.idle ? "" : r.exit_plan], [exactQty("Exact quantity", r.qty)])}</td></tr>` : ""}`;
   }).join("");
   const details = () => [...document.querySelectorAll("#positions .detail-row")].map((row) => [row.previousElementSibling.dataset.pos, row.querySelector("details")]);
   const active = document.activeElement, before = details().filter(([, d]) => d?.open || d?.contains(active));
@@ -1822,6 +1829,7 @@ async function openStrategy(id) {
   if (!both) return;
   const [s, trades] = both;
   const sp = s.spec || {};
+  const beside = holdText(s.live.return, s.hold_return, s.probe);
   drawer(`Strategy ${strategyName(s.name)} v${s.version}`, `
     <div class="section drawer-lead"><div>${strategyStatus(s)}${s.probe ? ' <span class="probe-chip">probe</span>' : ""} <span class="muted">· ${esc(s.venue)} · approved ${dt(s.created_at)} · from <a href="#" data-exp="${s.experiment_id}">experiment #${s.experiment_id}</a></span></div>
       ${s.status === "retired" || !isOperator() ? "" : `<button type="button" class="btn small danger" data-retire="${s.id}">Retire…</button>`}</div>
@@ -1841,7 +1849,7 @@ async function openStrategy(id) {
        <p><a class="btn small" href="#replay-${s.id}">Replay live vs. backtest</a> <span class="muted cell-sub">Bar by bar: what the frozen rules would have done and what paper trading did.</span></p>${s.live.fills === 0
        ? `<p>No fills yet. The ${money(s.allocation)} allocation is a trading budget.</p>`
        : `<div class="secondary">Paper return: ${pct(s.live.return)} over ${s.live.days_live} days on ${money(s.allocation)} · realised ${money(s.live.realized, 2)} ·
-      unrealised ${money(s.live.unrealized, 2)} · fees ${money(s.live.fees, 2)} · avg slippage ${s.live.avg_slippage_bps ?? "-"} bp · avg spread ${s.live.avg_spread_bps ?? "-"} bp</div>`}</div>
+      unrealised ${money(s.live.unrealized, 2)} · fees ${money(s.live.fees, 2)} · avg slippage ${s.live.avg_slippage_bps ?? "-"} bp · avg spread ${s.live.avg_spread_bps ?? "-"} bp</div>`}${beside ? `<p>${esc(beside)}</p>` : ""}</div>
      <div class="section"><h4>Closed trades explained</h4>${tradeStories(trades)}</div>
      <div class="section"><h4>Historical sealed test</h4>${metricsTable([["Sealed test", s.expectations?.test, s.expectations?.windows?.test]], { cagr: showAnnualizedReturn(s.expectations?.windows?.test) })}</div>
     <div class="section"><h4>Reviews</h4>${(s.reviews || []).map((r) => `<div style="padding:8px 0;border-top:1px solid var(--border)"><b>${esc(r.kind)}</b> <span class="muted">${dt(r.ts)} · ${authorLabel(r.author)}</span> · <a href="#replay-${s.id}-${Math.floor(r.ts)}">Replay to this review</a>
@@ -1905,7 +1913,7 @@ async function openOrder(id) {
     <div class="section"><h4>Rationale (written ${dt(o.created_at)}, before any fill)</h4><div class="pre">${rich(o.rationale)}</div></div>
     <div class="section"><h4>Risk engine</h4><div class="secondary" style="font-size:13px">${esc(readable(o.risk_check?.reason || o.status_note))}</div>
       ${(o.risk_check?.checks || []).map((c) => `<div class="gate ${c.pass ? "pass" : "fail"}"><span class="mark">${c.pass ? MARK.pass : MARK.fail}</span><div><b>${esc(cap(readable(c.check)))}</b> <span class="muted">${esc(readable(c.detail))}</span></div></div>`).join("")}</div>
-    <div class="section"><h4>Execution</h4><div class="secondary" style="font-size:13px">Qty ${qty(o.qty)} · eligible ${dt(o.eligible_at)} · expires ${dt(o.expires_at)} · filled ${qty(o.filled_qty)} @ ${px(o.avg_price)} · fees ${money(o.fees, 2)}</div>
+    <div class="section"><h4>Execution</h4>${o.sizing ? `<p>${rich(sizingText(o.sizing, o.side === "short"))}</p>` : ""}<div class="secondary" style="font-size:13px">Qty ${qty(o.qty)} · eligible ${dt(o.eligible_at)} · expires ${dt(o.expires_at)} · filled ${qty(o.filled_qty)} @ ${px(o.avg_price)} · fees ${money(o.fees, 2)}</div>
       ${fills.map((f) => `<div style="font-size:13px;margin-top:6px">Fill ${dt(f.ts)}: ${qty(f.qty)} @ ${px(f.price)} (bid ${px(f.ref_bid)} / ask ${px(f.ref_ask)}; ${esc(readable(f.price_basis))}; impact ${num(f.slippage_bps, 1)} bp; fee ${money(f.fee, 2)})</div>`).join("")}
       ${technical([o.rationale, o.risk_check?.reason || o.status_note, ...(o.risk_check?.checks || []).map((c) => `${c.check}: ${c.detail}`), ...fills.map((f) => f.price_basis)],
         [exactQty("Exact quantity", o.qty), exactQty("Exact filled quantity", o.filled_qty), ...fills.map((f) => exactQty("Exact fill quantity", f.qty))])}</div>`, `#order-${o.id}`);

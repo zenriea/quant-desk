@@ -51,6 +51,24 @@ def live_stats(strat: dict) -> dict:
             "avg_spread_bps": round(slip["sp"], 2) if slip["sp"] is not None else None}
 
 
+def hold_return(strat: dict) -> float | None:
+    """Buying the same symbols in equal parts when the strategy started, before costs. None when any of them has no price."""
+    spec = db.loads(strat["spec"]) or {}
+    if spec.get("direction") in ("short", "pair") or not spec.get("universe"):
+        return None
+    v = VENUES[strat["venue"]]
+    start, end = strat["activated_at"] or strat["created_at"], strat["retired_at"] or clock.now()
+    returns = []
+    for symbol in spec["universe"]:
+        first = db.q1("SELECT ts, open FROM bars WHERE symbol=? AND timeframe=? AND ts>=? ORDER BY ts LIMIT 1", (symbol, v.timeframe, start))
+        # ts is the bar's open, so its close is known one bar later.
+        last = db.q1("SELECT ts, close FROM bars WHERE symbol=? AND timeframe=? AND ts<=? ORDER BY ts DESC LIMIT 1", (symbol, v.timeframe, end - v.bar_seconds))
+        if not first or not last or last["ts"] < first["ts"]:
+            return None
+        returns.append(last["close"] / first["open"] - 1)
+    return sum(returns) / len(returns)
+
+
 def shadow_backtest(strat: dict) -> dict | None:
     """Replay the frozen rules over the live period (bars since activation)."""
     spec = db.loads(strat["spec"])

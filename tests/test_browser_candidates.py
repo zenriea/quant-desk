@@ -143,11 +143,14 @@ def test_forward_results_table_charts_controls_and_probes(pipeline_page):
               (sid, now - 36000 + i * 900, 3000 - i, 3000, -i, -i / 3000))
     page.goto("http://desk.test/#pipeline", wait_until="networkidle")
     page.locator("summary").filter(has_text="Forward paper results").click()
-    page.locator("summary").filter(has_text="Rival league").click()
-    league = page.get_by_role("table", name="Rival league")
-    pw.expect(league.locator("tbody tr")).to_have_count(3)  # the desk and both rivals
+    page.locator("summary").filter(has_text="Benchmark comparisons").click()
+    league = page.get_by_role("table", name="Benchmark comparisons")
+    # The desk holds nothing yet, so it is listed apart from the books that invested.
+    pw.expect(page.get_by_role("table", name="Not invested yet").locator("tbody tr")).to_have_count(1)
+    pw.expect(page.locator("#league-rank")).to_have_text("your desk has not invested yet")
+    pw.expect(league.locator("tbody tr")).to_have_count(2)
     row = league.get_by_role("row", name="Equal weight")
-    pw.expect(row.get_by_role("cell")).to_have_text(["", "+2.10%", "−0.40 pp", "−1.50%", "54%", "$32", "6"])
+    pw.expect(row.get_by_role("cell")).to_have_text(["", "under 1 d", "54%", "+2.10%", "−0.40 pp", "−1.50%", "$32", "6"])
     pw.expect(row.get_by_role("img", name="NASDAQ Equal weight: return since the start")).to_be_visible()
     probe = page.get_by_role("table", name="Strategies and probes").locator("tbody tr")
     pw.expect(probe.get_by_role("cell")).to_have_text(["", "−1.33%", "−$40"])
