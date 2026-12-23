@@ -82,7 +82,8 @@ def behavior(strat: dict) -> dict:
                  "AND EXISTS (SELECT 1 FROM fills f WHERE f.order_id=o.id) GROUP BY o.reason ORDER BY n DESC, o.reason", (sid, *costs.OPENS))
     paid = db.q1("SELECT AVG(COALESCE(f.spread_bps,0)/2+f.slippage_bps) bps, COUNT(f.slippage_bps) n FROM fills f "
                  "JOIN orders o ON o.id=f.order_id WHERE o.strategy_id=?", (sid,))
-    return {"max_hold_bars": max_bars, "max_hold_days": max_bars / venue.bars_per_day if max_bars else None,
+    return {"max_hold_bars": max_bars, "max_hold_hours": max_bars * venue.bar_seconds / 3600 if max_bars else None,
+            "max_hold_days": max_bars / venue.bars_per_day if max_bars else None,  # sessions, not 24-hour days
             "avg_hold_days": sum(held) / len(held) if held else None, "trades_measured": len(held),
             "test_trades": (expected.get("test") or {}).get("n_trades"),
             "test_days": (window["end"] - window["start"]) / 86400 if {"start", "end"} <= window.keys() else None,

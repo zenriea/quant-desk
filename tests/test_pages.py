@@ -39,6 +39,12 @@ def _fill(sid, side, reason, **ref):
     ledger.apply_fill(dict(db.q1("SELECT * FROM orders WHERE id=?", (oid,))), 1, 100, 0, ref)
 
 
+@pytest.mark.parametrize("venue, bars, hours, days", [("NASDAQ", 4, 1, 4 / 26), ("NASDAQ", 52, 13, 2), ("CRYPTO", 4, 1, 1 / 24), ("CRYPTO", 192, 48, 2)])
+def test_a_time_limit_is_given_in_trading_hours_and_sessions(env, venue, bars, hours, days):
+    b = behavior(dict(db.q1("SELECT * FROM strategies WHERE id=?", (make_strategy({"max_hold_bars": bars}, venue=venue),))))
+    assert (b["max_hold_hours"], b["max_hold_days"]) == (hours, pytest.approx(days))
+
+
 def test_behavior_compares_the_rules_and_the_test_with_the_fills(env):
     sid = make_strategy({"max_hold_bars": 52, "stop_loss_pct": .05})
     db.ex("UPDATE strategies SET expectations=? WHERE id=?",

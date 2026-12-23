@@ -743,6 +743,17 @@ test("why ideas fail names only recorded gates and says what was not recorded", 
   assert.equal(failureSummary({ passed: 2, failed: 0, errors: 0, failed_without_gates: 0, gate_failures: [] }), "All 2 ideas tested passed every gate.");
 });
 
+test("a time limit shorter than one session reads in trading hours, not a share of 24", () => {
+  const limit = (max_hold_bars, max_hold_hours, max_hold_days) => behaviorRows({ max_hold_bars, max_hold_hours, max_hold_days, avg_hold_days: 1, trades_measured: 2, exits: [], exit_rules: {}, assumed_cost_bps: 3, fills_measured: 0 },
+    { closed_trades: 2, days_live: 1 })[0];
+  assert.match(limit(4, 1, 4 / 26)[1], /^At most 4 bars, about 1 hour of trading\./);  // NASDAQ: 26 bars a session
+  assert.match(limit(26, 6.5, 1)[1], /about 1 day of trading\./);
+  assert.match(limit(130, 32.5, 5)[1], /about 5 days of trading\./);
+  assert.match(limit(8, 2, 8 / 96)[1], /about 2 hours of trading\./);  // CRYPTO: 96 bars a day
+  assert.match(limit(192, 48, 2)[1], /about 2 days of trading\./);
+  assert.match(limit(4, 1, 4 / 26)[2], /^1 day on average over 2 closed trades, nights and weekends included$/);
+});
+
 test("intended and actual behavior never estimates a missing record", () => {
   const b = { max_hold_bars: 52, max_hold_days: 2, avg_hold_days: 0.5, trades_measured: 1, test_trades: 30, test_days: 90, exits: [{ reason: "stop-loss 5%", n: 1 }],
     exit_rules: { "exit rule": true, "stop-loss": 0.05, "take-profit": null, "time limit": 52, rotation: 3 }, assumed_cost_bps: 3, paid_cost_bps: 5, fills_measured: 2 };
