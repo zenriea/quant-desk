@@ -124,7 +124,7 @@ test("benchmark comparison uses both series' first and last chart snapshots", ()
 
 test("the desk and its rivals are ordered by return over their own benchmark", () => {
   const account = { return: 0.05, benchmark_return: 0.03, initial: 100, drawdown: 0, tracking_since: 1 };
-  const equity = [{ ts: 1, equity: 100, gross: 0 }, { ts: 2, equity: 120, gross: 60 }, { ts: 3, equity: 105, gross: 105 }];
+  const equity = [{ ts: 1, equity: 100, gross: 0 }, { ts: 2, equity: 120, gross: 60 }, { ts: 31 * 86400, equity: 105, gross: 105 }];
   const rivals = [{ name: "New", started: 1, excess: null, exposure: 0.1 }, { name: "Big return", started: 1, total_return: 0.4, excess: -0.1, exposure: 0.9 }, { name: "Best", started: 1, total_return: 0.01, excess: 0.04, exposure: 0.5 }];
   const rows = leagueRows(rivals, account, equity), desk = rows[1];
   assert.deepEqual(rows.map((r) => r.name), ["Best", "Your desk", "Big return", "New"]);
@@ -141,6 +141,18 @@ test("a book is ranked only after 30 days, and never while it has not invested",
   assert.equal(rows[2].days, 7);
   const alone = leagueRows([book("Lucky week", 7, 0.3, 0.9)], { ...account, tracking_since: now - 60 * day }, [{ ts: now, equity: 100, gross: 50 }], now);
   assert.ok(alone.every((r) => r.rank === null));  // one book on its own has nothing to be ranked against
+});
+
+test("a book's period ends at its last record, not at the current time", () => {
+  const day = 86400, now = 100 * day, account = { return: 0, benchmark_return: 0.05, initial: 100, tracking_since: now - 60 * day, ever_invested: true };
+  const book = (name, started, last) => ({ name, started: now - started * day, last: now - last * day, excess: 0.01, exposure: 0.5 });
+  const snaps = (last) => [{ ts: now - 60 * day, equity: 100, gross: 50 }, { ts: now - last * day, equity: 100, gross: 50 }];
+  const read = (rivals, rows, acc = account) => Object.fromEntries(leagueRows(rivals, acc, rows, now).map((r) => [r.name, [r.days, r.rank !== null]]));
+  assert.deepEqual(read([book("Stopped", 60, 59), book("Also stopped", 60, 59)], snaps(59)), { Stopped: [1, false], "Also stopped": [1, false], "Your desk": [1, false] });
+  assert.deepEqual(read([book("Over a long weekend", 40, 4), book("Stopped", 60, 59)], snaps(0)),
+    { "Over a long weekend": [36, true], Stopped: [1, false], "Your desk": [60, true] });
+  assert.deepEqual(read([book("Old", 60, 0)], [])["Your desk"], [0, false]);  // the snapshots have not loaded
+  assert.deepEqual(read([book("Old", 60, 0)], [], { ...account, tracking_since: null })["Your desk"], [0, false]);  // there are none yet
 });
 
 test("a desk whose holdings fell between the chart's snapshots still counts as invested", () => {
