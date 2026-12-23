@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 
@@ -57,13 +59,23 @@ def test_refreshed_ui_assets_and_module_are_served(client):
     assert 'class="sidebar"' in page.text and 'id="equity-ranges"' in page.text and 'id="pipeline-body"' in page.text
     assets = dict(re.findall(r'"/static/(app\.(?:css|js))\?v=([\w-]+)"', page.text))
     assert assets.keys() == {"app.css", "app.js"} and assets["app.css"] == assets["app.js"]
-    module = client.get(f"/static/app.js?v={assets['app.js']}")
-    assert f"./ui-model.mjs?v={assets['app.js']}" in module.text
-    for path in ("app.css", "app.js", "ui-model.mjs"):
-        response = client.get(f"/static/{path}?v={assets['app.js']}")
-        assert response.status_code == 200
-        assert response.headers.get("cache-control") == "no-cache"
-    assert "javascript" in client.get("/static/ui-model.mjs").headers["content-type"]
+    from posixpath import join, normpath
+    todo, seen = [f"app.css?v={assets['app.css']}", f"app.js?v={assets['app.js']}"], set()
+    while todo:
+        path = todo.pop()
+        seen.add(path)
+        response = client.get(f"/static/{path}")
+        assert response.status_code == 200, path
+        # Every module is revalidated on load, so a deploy never mixes old and new ones.
+        assert response.headers.get("cache-control") == "no-cache", path
+        if ".css" not in path:
+            assert "javascript" in response.headers["content-type"], path
+            found = re.findall(r'^(?:import|\} from|[^/\n]*\bfrom) "([^"]+)";', response.text, re.M)
+            todo += {normpath(join(path.rpartition("/")[0], name)) for name in found} - seen - set(todo)
+    # One address per module: a second one would load a second copy with its own state.
+    modules = {path for path in seen if not path.startswith(("app.css?", "app.js?"))}
+    web = Path(__file__).resolve().parents[1] / "web"
+    assert modules == {path.relative_to(web).as_posix() for path in web.rglob("*.mjs")}  # also: none is left unused
 
 
 def test_equity_downsampling_has_strictly_ascending_unique_timestamps(client):
