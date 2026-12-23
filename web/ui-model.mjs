@@ -636,3 +636,25 @@ export function englishVoice(voices) {
   const best = (list) => list.find((v) => v.default) || list.find((v) => /^en[-_]US/i.test(v.lang)) || list[0];
   return best(local) || best(english) || null;
 }
+
+// ---------------------------------------------------------------- the building
+// What the rooms of the building show, read only from stored records. `research` is /api/research/summary, which
+// loads a little later than the state; until then the lab, the gates and the graveyard are empty.
+const ROOM_OF = { researching: "journal", deciding: "journal", reviewing: "journal", testing: "research", trading: "floor" };
+export function buildingState(s, equityRows = [], research = null, { operator = true, at = new Date() } = {}) {
+  const cast = floorCast(s, equityRows), markets = floorMarkets(s, equityRows), c = s.controls, r = research || {};
+  const rows = equityRows.filter((e) => e.equity > 0), activity = displayedActivity(s).activity;
+  const league = leagueRows(s.pipeline?.forward?.baselines || [], s.account, equityRows, s.now).filter((b) => b.invested);
+  const market = (m) => ({ open: m.open, change: m.move?.change ?? 0 });
+  const retired = Math.max(0, (s.counts?.strategies || 0) - s.strategies.length);
+  return { alive: !!s.worker.alive, halt: !!(c.emergency_stop || c.system_halt || c.drawdown_halt), stopped: !!c.emergency_stop, paused: !!c.paused, operator,
+    hour: at.getHours(), minute: at.getMinutes(), stocks: market(markets.NASDAQ), crypto: market(markets.CRYPTO),
+    analyst: cast[0], where: ROOM_OF[activity] || "journal", team: cast.filter((p) => p.role === "strategy" || p.role === "probe"),
+    passed: r.passed || 0, failed: r.failed || 0, running: activity === "testing" && !!s.worker.alive, gates: (r.gate_failures || []).map(({ gate, n }) => ({ gate, n })),
+    books: league.map((b) => ({ excess: b.excess ?? null, desk: !!b.desk })), curve: rows.map((e) => e.equity),
+    strategies: s.strategies.filter((x) => !x.probe).length, probes: s.strategies.filter((x) => x.probe).length,
+    positions: s.positions.length, orders: s.open_orders.length,
+    exposure: limitUsage(s.account.exposure, s.limits.max_gross_pct), drawdown: limitUsage(s.account.drawdown, s.limits.max_drawdown_pct),
+    spend: limitUsage(s.budget.month_spent, s.budget.monthly_cap),
+    graves: Math.max(0, (r.failed || 0) - (r.probes_ever || 0)) + retired };
+}

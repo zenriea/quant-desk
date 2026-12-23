@@ -22,7 +22,7 @@ const RIVALS = {
 export const PERSON_H = 46;
 export const personWidth = (role) => role === "analyst" ? 80 : 48;
 const tones = new Map();
-function tone(hex, by) {  // a darker (by < 1) or lighter shade of the same color
+export function tone(hex, by) {  // a darker (by < 1) or lighter shade of the same color
   const key = hex + by;
   if (!tones.has(key)) tones.set(key, "#" + hex.match(/[0-9a-f]{2}/gi).map((v) => Math.min(255, Math.round(parseInt(v, 16) * by)).toString(16).padStart(2, "0")).join(""));
   return tones.get(key);
