@@ -37,16 +37,6 @@ function edgeCue(el) {
   update();
 }
 edgeCue($("#tabs"));
-// Move the same status elements, so reading and focus order match the phone layout.
-const phone = matchMedia("(max-width: 640px)");
-const statusPanels = [$("#statusbar"), $("#alerts"), $("#connection-alert")];
-function placeStatusPanels() {
-  const active = document.activeElement;
-  (phone.matches ? $("#checkin") : $(".topbar")).after(...statusPanels);
-  if (statusPanels.some((panel) => panel.contains(active))) active.focus({ preventScroll: true });
-}
-phone.addEventListener("change", placeStatusPanels);
-placeStatusPanels();
 // The journal pane sticks flush under the top bar, whose height changes with its content and the viewport.
 new ResizeObserver(([e]) => document.documentElement.style.setProperty("--topbar-h", `${Math.round(e.target.getBoundingClientRect().height)}px`))
   .observe($(".topbar"));

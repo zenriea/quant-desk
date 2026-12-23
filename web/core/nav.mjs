@@ -35,6 +35,21 @@ compactNav.addEventListener("change", () => {
   if (compactNav.matches && $("#desk-menu").contains(document.activeElement)) menuToggle.focus();
   setDeskMenu(false);
 });
+// Move the same status elements, so reading and focus order match the phone layout.
+const phone = matchMedia("(max-width: 640px)");
+const statusbar = $("#statusbar"), warnings = [$("#alerts"), $("#connection-alert")];
+function placeStatusPanels() {
+  const active = document.activeElement;
+  // On a phone the badges stay on the overview; the warnings go above whichever other page is open.
+  const badgesAfter = phone.matches ? $("#checkin") : $(".topbar");
+  const warningsAfter = phone.matches && $("#dashboard").dataset.view !== "overview" ? $(".topbar") : statusbar;
+  // Moving a live region can repeat or drop its announcement, so leave panels that are already in place.
+  if (badgesAfter.nextElementSibling !== statusbar) badgesAfter.after(statusbar);
+  if (warningsAfter.nextElementSibling !== warnings[0]) warningsAfter.after(...warnings);
+  if ([statusbar, ...warnings].some((panel) => panel.contains(active))) active.focus({ preventScroll: true });
+}
+phone.addEventListener("change", placeStatusPanels);
+placeStatusPanels();
 // Pages with a panel of their own; every other key is a records tab.
 const PAGES = ["overview", "journal", "pipeline", "floor", "time"];
 // Every records tab has its own address (#limits opens Limits & system), so a tab can be bookmarked or sent.
@@ -78,6 +93,7 @@ export function goTo(key, { hash = true } = {}) {
   // Sidebar items are views: the panel of the chosen one shows, the others hide.
   const view = $("#dashboard").dataset.view = page ? key : "records";
   for (const panel of document.querySelectorAll("[data-panel]")) panel.hidden = panel.dataset.panel !== view;
+  placeStatusPanels();
   if (key === "floor") renderFloor();
   animateFloor();
   if (key === "time") travel(timeAt ?? Date.now() / 1000 - 86400);
