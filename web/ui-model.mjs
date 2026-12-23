@@ -60,11 +60,12 @@ export function leagueRows(rivals, account, equityRows = [], now = Infinity) {
   const rows = equityRows.filter((r) => r.equity > 0).map((r) => ({ ...r, equity: r.equity - (r.idle_pnl || 0), gross: (r.gross || 0) - (r.idle_value || 0) }));
   let peak = 0, worst = idle ? 0 : account.drawdown ?? 0;
   for (const r of rows) { peak = Math.max(peak, r.equity); worst = Math.min(worst, r.equity / peak - 1); }
+  const exposure = rows.length ? rows.reduce((sum, r) => sum + (r.gross || 0) / r.equity, 0) / rows.length : null;
   const desk = { desk: true, name: "Your desk", started: account.tracking_since, total_return: result,
     excess: account.benchmark_return == null ? null : result - account.benchmark_return, drawdown: worst,
-    exposure: rows.length ? rows.reduce((sum, r) => sum + (r.gross || 0) / r.equity, 0) / rows.length : null,
+    invested: account.ever_invested, exposure: account.ever_invested ? exposure || null : exposure,  // sampled rows can miss every holding: unknown, not 0
     curve: rows.map((r) => [r.ts, r.equity / account.initial - 1]) };
-  const all = [desk, ...rivals].map((r) => ({ ...r, days: (now - r.started) / 86400, invested: r.exposure > 0 }));
+  const all = [desk, ...rivals].map((r) => ({ ...r, days: (now - r.started) / 86400, invested: r.invested ?? r.exposure > 0 }));
   const mature = (r) => r.invested && r.excess != null && r.days >= LEAGUE_DAYS;
   all.sort((a, b) => b.invested - a.invested || mature(b) - mature(a) || (b.excess ?? -Infinity) - (a.excess ?? -Infinity) || 0);
   const ranked = all.filter(mature).length;

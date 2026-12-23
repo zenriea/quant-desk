@@ -90,6 +90,24 @@ def test_equity_downsampling_has_strictly_ascending_unique_timestamps(client):
     assert all(a < b for a, b in zip(ts, ts[1:]))
 
 
+def test_state_says_whether_a_strategy_ever_invested_whatever_the_chart_samples(client):
+    from quantdesk import db
+    client.post("/api/login", json={"password": "correct horse"})
+    invested = lambda: client.get("/api/state").json()["account"]["ever_invested"]  # noqa: E731
+    order = lambda key, sid, filled: db.ex(  # noqa: E731
+        "INSERT INTO orders(client_order_id, strategy_id, symbol, venue, side, qty, filled_qty, status, reason, rationale, origin, created_at) "
+        "VALUES(?,?,'QQQ','NASDAQ','buy',1,?,'filled','entry','why','agent',1000)", (key, sid, filled))
+    for i in range(50):  # held for one snapshot that the chart leaves out
+        db.ex("INSERT INTO equity_snapshots(ts, equity, cash, gross, crypto_gross, peak_equity) VALUES(?,?,?,?,?,?)",
+              (1000 + i * 60, 100000, 100000, 500 if i == 2 else 0, 0, 100000))
+    assert all(r["gross"] == 0 for r in client.get("/api/equity?points=10").json())
+    order("idle cash", None, 1)
+    order("never filled", 1, 0)
+    assert invested() is False
+    order("strategy", 1, 1)
+    assert invested() is True
+
+
 def test_gate_presets_require_auth_csrf_and_write_an_audit_record(client):
     from quantdesk import db, settings
     from quantdesk.config import GATE_PRESETS
