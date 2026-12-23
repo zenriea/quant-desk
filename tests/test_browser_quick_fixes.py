@@ -175,3 +175,40 @@ def test_latest_skips_a_run_of_restarts_and_an_open_disclosure_survives_a_refres
     pw.expect(details).not_to_have_attribute("data-old", "1")  # the table was redrawn
     pw.expect(details).to_have_attribute("open", "")
     pw.expect(details.locator("summary")).to_be_focused()
+
+
+def test_a_reworded_entry_outside_the_loaded_page_is_found(desk):
+    from quantdesk.agent import journal
+    page, pw = desk
+    journal.write("risk", "Risk engine resized buy SPY", "resized from 2 to 1 by strategy_allocation")
+    for i in range(30):
+        journal.write("observation", f"Later note {i}", "Breadth was flat.", author="rules")
+    page.goto("http://desk.test/#journal")
+    pw.expect(page.locator("#feed .entry")).to_have_count(20, timeout=30000)
+    page.get_by_label("Search journal").fill("allocation limit")
+    pw.expect(page.locator("#journal-results")).to_have_text("1 match in the full history")
+    pw.expect(page.locator("#feed .entry")).to_contain_text("Strategy allocation limit")
+
+
+def test_load_more_shows_entries_already_loaded_without_asking_the_server(desk):
+    page, pw = desk
+    page.add_init_script("window.EventSource = class { constructor() { window.stream = this; this.on = {}; } "
+                         "addEventListener(type, run) { this.on[type] = run; } close() {} };")
+    page.goto("http://desk.test/#journal")
+    entries, more = page.locator("#feed .entry"), page.get_by_role("button", name="Load more", exact=True)
+    for count in (20, 40, 60):
+        pw.expect(entries).to_have_count(count, timeout=30000)
+        more.click()
+    pw.expect(entries).to_have_count(61)
+    pw.expect(more).to_have_count(0)  # everything is loaded
+    asked = []
+    page.on("request", lambda r: asked.append(r.url) if "/api/journal" in r.url else None)
+    page.evaluate("""() => { for (let i = 1; i <= 330; i++) window.stream.on.journal({ data: JSON.stringify(
+        { id: 5000 + i, ts: Date.now() / 1000, kind: "observation", title: `Streamed ${i}`, body: "", refs: {}, author: "rules" }) }); }""")
+    pw.expect(entries).to_have_count(360)
+    more.click()
+    pw.expect(entries).to_have_count(380)
+    more.click()
+    pw.expect(entries).to_have_count(391)
+    pw.expect(more).to_have_count(0)
+    assert asked == []

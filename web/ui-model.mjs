@@ -90,8 +90,18 @@ export function journalMatches(entry, query) {
   const { kind, title } = journalPresentation(entry);
   const refs = Object.entries(entry.refs || {}).flatMap(([key, id]) => [key.replace(/_id$/, ""), `#${id}`]);
   if (entry.llm_call_id) refs.push("model inputs", `#${entry.llm_call_id}`);
-  const text = [title, entry.title, entry.body, kind, String(entry.author ?? "").replaceAll("_", " "), ...refs].flatMap((part) => [part, readable(part)]).join(" ").toLowerCase();
+  const text = [title, entry.title, entry.body, kind, entry.kind, String(entry.author ?? "").replaceAll("_", " "), ...refs].flatMap((part) => [part, readable(part)]).join(" ").toLowerCase();
   return query.toLowerCase().trim().split(/\s+/).every((word) => text.includes(word));
+}
+
+// The server searches the text as stored. These are the stored names whose wording on screen contains a typed word,
+// as "<word> <stored text>". They only widen the search: journalMatches decides which of its results are shown.
+export function storedWords(query) {
+  const wording = [...Object.entries(GATE_LABEL), ["strategy_allocation", settingLabel("strategy_allocation")], ...LIMIT_FIELDS.map((f) => [f.k, f.label]),
+    ["rejected:", "Not promoted (missed gates):"], ["new probe live:", "Probe started:"], ["exp:", "experiment"]];
+  const words = query.toLowerCase().trim().split(/\s+/).slice(0, 8).filter((word) => word.length > 1);
+  return [...new Set(words.flatMap((word) => wording.filter(([stored, label]) => label.toLowerCase().includes(word) && !stored.includes(word))
+    .map(([stored]) => `${word} ${stored}`)))].slice(0, 60);  // the server takes no more
 }
 
 // "<strategy>: waiting for the <time> <bar> bar" is written once per strategy for the same bar.
