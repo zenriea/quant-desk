@@ -9,6 +9,7 @@ import { renderAlerts, renderBadges } from "../pages/topbar.mjs";
 import { renderBeliefs, renderKPIs, renderNow } from "../pages/overview.mjs";
 import { loadEquity } from "../pages/equity.mjs";
 import { renderPipeline } from "../pages/pipeline.mjs";
+import { loadResearchTotals, placeHouse, renderHouse } from "../pages/house.mjs";
 import { renderFloor } from "../pages/floor.mjs";
 import { renderPositions } from "../pages/positions.mjs";
 import { renderTab } from "../pages/records.mjs";
@@ -18,7 +19,7 @@ export async function refresh() {
   try {
     const s = await api("/api/state"); state.s = s;
     state.lastRefresh = Date.now() / 1000; $("#connection-alert").classList.add("hidden");
-    renderBadges(s); renderAlerts(s); renderKPIs(s); renderPipeline(s); renderNow(s); renderBeliefs(s); renderPositions(s); renderFloor();
+    renderBadges(s); renderAlerts(s); renderKPIs(s); renderPipeline(s); renderNow(s); renderBeliefs(s); renderPositions(s); renderFloor(); renderHouse();
   } catch (err) {
     if (err.message !== "login required") {
       $("#desk-health").className = "desk-health bad";
@@ -43,14 +44,15 @@ export async function boot() {
   if (!isOperator() && operatorTab(state.tab)) state.tab = "research";
   $("#login-view").classList.add("hidden");
   $("#app").classList.remove("hidden");
+  placeHouse();
   restoreJournalFilters(); renderFilters();
   await refresh();
   if ($("#app").classList.contains("hidden")) return;
   const routedTab = openFromHash();
   const safe = (fn) => () => fn().catch((err) => { if (err.message !== "login required") fail(err); });
-  await Promise.all([safe(loadEquity)(), safe(loadJournal)(), routedTab ? undefined : renderTab()]);
+  await Promise.all([safe(loadEquity)(), safe(loadJournal)(), safe(loadResearchTotals)(), routedTab ? undefined : renderTab()]);
   if ($("#app").classList.contains("hidden")) return;
-  state.timers.push(setInterval(refresh, 10000), setInterval(safe(loadEquity), 60000),
+  state.timers.push(setInterval(refresh, 10000), setInterval(safe(loadEquity), 60000), setInterval(safe(loadResearchTotals), 60000),
     setInterval(() => { if (["research", "strategies", "orders"].includes(state.tab) && !$("#drawer-root").innerHTML) renderTab({ quiet: true }); }, 30000));
   } finally { state.booting = false; }
 }

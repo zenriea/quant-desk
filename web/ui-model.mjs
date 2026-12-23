@@ -204,14 +204,14 @@ export function deskHealth(s) {
   if (c.system_halt) return { tone: "bad", label: "Ledger integrity halt" };
   if (c.drawdown_halt) return { tone: "bad", label: "Drawdown limit reached" };
   if (!s.worker.alive) return { tone: "bad", label: "Worker offline" };
-  if (c.paused) return { tone: "warn", label: "Agent paused · exits monitored" };
+  if (c.paused) return { tone: "warn", label: "Agent paused, exits still watched" };
   if (s.data.problems.length || (!s.mode.alpaca_configured && s.mode.market_data !== "synthetic")) {
     return { tone: "warn", label: "Market data needs attention" };
   }
   if (s.mode.llm !== "demo" && (s.budget.day_remaining <= 0 || s.budget.month_remaining <= 0)) {
     return { tone: "warn", label: "AI budget exhausted" };
   }
-  return { tone: "ok", label: "Desk online · paper mode" };
+  return { tone: "ok", label: "Desk online, paper mode" };
 }
 
 // Worker schedules are snapshots and may predate an operator action. Both dashboard

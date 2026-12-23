@@ -205,9 +205,10 @@ export function plan(W, { sign = 18, sky = 48, side = 3 } = {}) {
 export function drawBuilding(ctx, pl, st, f, theme, lift) {
   const p = palette(theme), { W, H, side, sky, sign, street } = pl, t = f ?? 0;
   const r = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+  const ball = (cx, cy, rad, c) => { for (let y = -rad; y <= rad; y++) { const half = Math.floor(Math.sqrt(rad * rad - y * y + rad * .6)); r(cx - half, cy + y, half * 2 + 1, 1, c); } };
   const band = Math.ceil(street / 3); p.sky.forEach((c, i) => r(0, i * band, W, band, c));
-  if (p.night) { for (let i = 0; i < 26; i++) if ((t + i * 5) % 60 > 3) r((i * 53) % W, (i * 29) % (sky + 6), 1, 1, "#e9efe2"); r(W - 26, 6, 9, 9, "#f3ead0"); r(W - 28, 4, 8, 8, p.sky[0]); }
-  else { r(W - 28, 7, 11, 11, "#fff0a8"); r(W - 27, 6, 9, 13, "#fff0a8"); for (const [x, y] of [[10, 10], [W * .45, 5]]) { const d = Math.floor(t / 14) % 12; r(x + d, y, 18, 3, "#ffffff"); r(x + 4 + d, y - 2, 9, 2, "#ffffff"); } }
+  if (p.night) { for (let i = 0; i < 26; i++) if ((t + i * 5) % 60 > 3) r((i * 53) % W, (i * 29) % (sky + 6), 1, 1, "#e9efe2"); ball(W - 24, 13, 7, "#f3ead0"); ball(W - 28, 11, 6, p.sky[0]); }
+  else { ball(W - 24, 14, 8, "#fff0a8"); for (const [x, y] of [[10, 10], [W * .45, 5]]) { const d = Math.floor(t / 14) % 12; r(x + d, y, 18, 3, "#ffffff"); r(x + 4 + d, y - 2, 9, 2, "#ffffff"); } }
   for (let x = 0, i = 0; x < W; i++) { const bw = 9 + (i * 7) % 9, bh = 10 + (i * 13) % 24; r(x, sky - bh + 6, bw, bh + street, i % 2 ? p.city : p.city2); for (let yy = sky - bh + 9; yy < sky; yy += 4) for (let xx = x + 2; xx < x + bw - 2; xx += 3) if ((xx * 3 + yy) % 5 < 2) r(xx, yy, 1, 2, p.pane); x += bw; }
   // street and earth
   r(0, street, W, H - street, p.soil); for (let i = 0; i < 40; i++) r((i * 41) % W, street + 8 + (i * 31) % (H - street - 10), 3 + i % 3, 2, i % 2 ? p.stone : p.soilD); r(0, street, W, 4, p.street);

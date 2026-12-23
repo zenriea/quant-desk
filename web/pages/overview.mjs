@@ -10,10 +10,10 @@ export function renderKPIs(s) {
   const usage = limitUsage(a.exposure, s.limits.max_gross_pct), drawdown = limitUsage(a.drawdown, s.limits.max_drawdown_pct);
   const track = (value) => `<div class="metric-track ${value >= 100 ? "bad" : value >= 80 ? "warn" : ""}" aria-hidden="true"><span style="width:${value}%"></span></div>`;
   const k = [
-    ["Account equity", money(a.equity), `${money(a.cash)} available cash`, ""],
-    ["Net P&L", `<span class="${signCls(a.pnl)}">${money(a.pnl)}</span>`, `<span class="${signCls(a.return)}">${pct(a.return)}</span> since inception`, ""],
-    ["Gross exposure", pct(a.exposure, 1, false), `${money(a.gross)} / ${pct(s.limits.max_gross_pct, 0, false)} limit`, track(usage)],
-    ["Current drawdown", `<span class="${a.drawdown < 0 ? "down" : ""}">${pct(a.drawdown, 2, false)}</span>`, `Halt at −${(s.limits.max_drawdown_pct * 100).toFixed(1)}%`, track(drawdown)],
+    ["Paper account", money(a.equity), `${money(a.cash)} in cash`, ""],
+    ["Profit or loss", `<span class="${signCls(a.pnl)}">${a.pnl > 0 ? "+" : ""}${money(a.pnl)}</span>`, `<span class="${signCls(a.return)}">(${pct(a.return)})</span> since the start, after simulated costs`, ""],
+    ["Exposure", pct(a.exposure, 1, false), `${money(a.gross)} invested. Limit ${pct(s.limits.max_gross_pct, 0, false)}`, track(usage)],
+    ["Below its peak", `<span class="${a.drawdown < 0 ? "down" : ""}">${pct(a.drawdown, 2, false)}</span>`, `Trading halts at −${(s.limits.max_drawdown_pct * 100).toFixed(1)}%`, track(drawdown)],
   ];
   $("#kpis").innerHTML = k.map(([l, v, sub, meter]) => `<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${sub}</div>${meter}</div>`).join("");
   $("#performance-stats").innerHTML = `

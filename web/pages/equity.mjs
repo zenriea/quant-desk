@@ -6,6 +6,7 @@ import { api } from "../core/api.mjs";
 import { cssVar } from "../components/ui.mjs";
 import { renderPipeline } from "./pipeline.mjs";
 import { renderFloor } from "./floor.mjs";
+import { renderHouse } from "./house.mjs";
 import { renderTimeLine, timeView } from "./time.mjs";
 
 export function themedChartOptions() {
@@ -53,7 +54,7 @@ export async function loadEquity() {
   // A hidden chart is 0 px wide, which breaks its time range. goTo draws it when its page opens.
   if (["overview", "performance"].includes($("#dashboard").dataset.view)) renderEquity();
   if (state.s) renderPipeline(state.s);  // the benchmark comparisons show the desk's own line
-  renderFloor();
+  renderFloor(); renderHouse();
   if (timeView) renderTimeLine(timeView);
 }
 export function renderEquityComparison(rows) {
