@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { dayMove, deskHealth, displayedActivity, equityComparison, equityInRange, floorCast, journalMatches, journalPresentation, leagueRows, limitUsage, showAnnualizedReturn } from "../web/ui-model.mjs";
+import { dayMove, deskHealth, displayedActivity, equityComparison, equityInRange, floorCast, journalMatches, journalPresentation, leagueRows, limitUsage, recentEvents, showAnnualizedReturn } from "../web/ui-model.mjs";
 import { drawPerson } from "../web/floor.mjs";
 
 const normal = () => ({
@@ -745,4 +745,15 @@ test("a full-history search names the stored words behind the ones on screen", a
   assert.deepEqual(storedWords("2× costs"), ["2× test_return_cost_x2", "2× min_cost_stress_return", "costs test_return_cost_x2", "costs min_cost_stress_return"]);
   assert.ok(storedWords("not promoted").includes("promoted rejected:"));
   assert.deepEqual(storedWords("momentum #17 a"), []);
+});
+
+test("recent events skip noise and read a burst of fills as one", () => {
+  const e = (id, kind, title, refs) => ({ id, ts: 86400 * 20 + id, kind, title, refs, author: "rules" });
+  const rows = [e(9, "system", "Worker started"), e(8, "fill", "Filled: buy 2 SPY", { order_id: 2 }), e(7, "fill", "Filled: buy 1.5 BTC-USD", { order_id: 1 }),
+    e(6, "fill", "Filled: sell 1 KO", { order_id: 9 }), e(5, "decision", "Rejected: Gap fade", { experiment_id: 4 }), e(4, "observation", "Looked"), e(3, "risk", "Risk engine resized buy KO"), e(2, "review", "Weekly review"), e(1, "review", "Older review")];
+  const events = recentEvents(rows);
+  assert.deepEqual(events.map((x) => x.title), ["2 orders filled: buy SPY, BTC-USD", "Filled: sell 1 KO", "Not promoted: Gap fade", "Risk engine resized buy KO", "Weekly review"]);
+  assert.deepEqual([events[0].refs, events[1].refs], [{}, { order_id: 9 }]);  // a group opens the journal, one fill opens its order
+  assert.equal(rows[1].refs.order_id, 2);  // the journal's own entries are untouched
+  assert.deepEqual(recentEvents([]), []);
 });

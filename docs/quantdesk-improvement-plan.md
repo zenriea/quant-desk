@@ -5,7 +5,7 @@ Based on a review of commit 96e24de. Line numbers refer to that commit and will 
 ## Rules for every PR
 
 - One PR at a time, on its own branch. Stop after each one for the owner's review.
-- Read `PRODUCT.md` and `DESIGN.md` first. If a change contradicts them, update them in the same PR.
+- Read `PRODUCT.md` first. If a change contradicts it, update it in the same PR. (`DESIGN.md` was removed at the owner's request in PR 4.)
 - Do not change trading rules, risk limits, gates, sizing or stored records. This is presentation and explanation work.
 - Keep vanilla JavaScript. No framework.
 - Never test against the live desk. Run locally with `QD_MARKET_DATA=synthetic` and `QD_LLM_PROVIDER=none`.

@@ -2,6 +2,7 @@
 import { readable } from "../ui-model.mjs";
 import { $ } from "../core/state.mjs";
 import { authorLabel, day, dt, esc, rich, technical } from "../core/format.mjs";
+import { goTo } from "../core/nav.mjs";
 import { fail } from "../components/ui.mjs";
 import { closeDrawer, drawer, drawerRecord } from "../components/drawer.mjs";
 import { showLogin } from "./login.mjs";
@@ -34,6 +35,7 @@ function renderSteps(steps, done) {
 let askRun = 0;
 export async function askQuestion(q) {
   const run = ++askRun, started = performance.now();
+  if ($("#dashboard").dataset.view !== "journal") goTo("journal");  // the answer appears there
   $("#ask-input").value = q;
   const steps = [{ step: "symbols", detail: "Sending the question", t: 0 }];
   const box = $("#answer");

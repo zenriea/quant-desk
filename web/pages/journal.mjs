@@ -1,10 +1,11 @@
 // The analyst journal.
-import { gateLabel, groupJournal, journalMatches, journalPresentation, readable, storedWords, strategyName } from "../ui-model.mjs";
+import { EVENT_KINDS, gateLabel, groupJournal, journalMatches, journalPresentation, readable, storedWords, strategyName } from "../ui-model.mjs";
 import { $, isOperator, state } from "../core/state.mjs";
 import { authorLabel, cap, clock24, day, dt, esc, pct, rich, technical, zone } from "../core/format.mjs";
 import { api } from "../core/api.mjs";
 import { refresh } from "../core/boot.mjs";
 import { fail, toast } from "../components/ui.mjs";
+import { renderEvents } from "./overview.mjs";
 import { renderCheckin } from "./pipeline.mjs";
 import { renderTab } from "./records.mjs";
 
@@ -231,6 +232,10 @@ export async function loadJournal() {
     mergeJournal(await api(`/api/journal?limit=1&kind=${KINDS.filter(([k]) => k !== "system").flatMap(([, , kinds]) => kinds).join(",")}`));
   renderFeed(); renderCheckin();
   connectStream();
+  // The first page may hold none of them; 60 leaves room for a burst of fills that reads as one event.
+  const events = await api(`/api/journal?limit=60&kind=${EVENT_KINDS.join(",")}`), seen = new Set(events.map((j) => j.id));
+  state.events = [...state.events.filter((j) => !seen.has(j.id) && j.id > (events[0]?.id ?? 0)), ...events];
+  renderEvents();
   await loadFilteredJournal();
 }
 function connectStream() {
@@ -244,6 +249,7 @@ function connectStream() {
     state.lastId = j.id; mergeJournal([j]);
     renderFeed(new Set([j.id]));
     renderCheckin();
+    if (EVENT_KINDS.includes(j.kind)) { state.events = [j, ...state.events].slice(0, 60); renderEvents(); }
     notifyFromJournal(j);
     if (["fill", "decision", "review", "risk", "test"].includes(j.kind)) refresh();
     if (["test", "decision"].includes(j.kind) && state.tab === "research" && !$("#drawer-root").innerHTML) renderTab();

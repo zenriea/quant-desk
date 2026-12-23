@@ -55,6 +55,7 @@ def test_workspace_navigation(env, monkeypatch):
         research.click()
         pw.expect(research).to_have_attribute("aria-current", "location")
         pw.expect(page.locator("#records")).to_be_focused()
+        pw.expect(page.get_by_role("tablist")).to_be_hidden()  # the sidebar does its job
         assert page.evaluate("document.documentElement.scrollWidth") == 1440
 
         page.get_by_role("button", name="About QuantDesk").click()

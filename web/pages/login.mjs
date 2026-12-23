@@ -13,7 +13,7 @@ export function stopUpdates() {
 export function showLogin() {
   stopUpdates(); dismissDrawer({ keepHash: true, restoreFocus: false });
   $("#feed").replaceChildren(); state.journal = [];
-  stopBriefing(); $("#briefing-text").open = false; $("#briefing-text ol").replaceChildren();
+  stopBriefing(); $("#briefing").hidden = true; $("#briefing-text").replaceChildren(); state.events = [];
   $("#app").classList.add("hidden"); $("#login-view").classList.remove("hidden");
   $("#login-back").classList.toggle("hidden", !state.publicView);
 }

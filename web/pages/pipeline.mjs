@@ -91,10 +91,7 @@ export function renderPipeline(s) {
   const review = p.review_candidates ?? p.candidates.filter((c) => !c.operator_blocker);
   renderCheckin(s, v);
   updatePipelineSection("#pipeline-totals", `
-    <div class="funnels">${funnel(`Research · last ${p.window_days} days`, research)}${funnel("Trading · now", trading, true)}</div>
-    <p class="muted">SQLite ${num((s.storage?.database_bytes || 0)/1048576,1)} MiB · WAL ${num((s.storage?.wal_bytes || 0)/1048576,1)} MiB
-      · Off-platform backups ${s.backups?.enabled ? esc(s.backups.result || "scheduled") : "disabled"}
-      ${s.backups?.last_verified ? " · last verified " + dt(s.backups.last_verified) : ""}</p>`);
+    <div class="funnels">${funnel(`Research · last ${p.window_days} days`, research)}${funnel("Trading · now", trading, true)}</div>`);
   const forward = forwardTables(s);
   updatePipelineSection("#pipeline-forward", `<p class="muted">Each series starts on its own date.</p>${forward.sleeves}`);
   $("#league-rank").textContent = forward.rank;
@@ -136,13 +133,14 @@ export function renderPipeline(s) {
     `);
   $("#pipeline-body").classList.remove("hidden");
 }
-// Phone check-in: is it trading, why, what happened last, what happens next. Shown above the KPIs on narrow screens.
+// Phone check-in: is it trading, why, what happened last, what happens next. It leads the overview.
 export function renderCheckin(s = state.s, v = s && tradingVerdict(s)) {
   if (!s) return;
   const last = state.journal.find((j) => j.kind !== "system");  // a restart is not news about the desk's work
   const { text, next, nextLabel } = checkinSummary(s, v);
   $("#checkin").className = `checkin ${esc(v.tone)}`;
-  $("#checkin").innerHTML = `<div class="verdict ${esc(v.tone)}"><span class="verdict-dot" aria-hidden="true"></span><p>${esc(readable(text))}</p></div>
+  $("#checkin").hidden = false;
+  $("#checkin-body").innerHTML = `<div class="verdict ${esc(v.tone)}"><span class="verdict-dot" aria-hidden="true"></span><p>${esc(readable(text))}</p></div>
     <dl class="checkin-rows">
       ${last ? `<div><dt>Latest</dt><dd><a href="#journal" data-nav="journal">${rich(journalPresentation(last).title)}</a> <span class="muted num">${ago(last.ts)}</span></dd></div>` : ""}
       ${v.exp ? `<div><dt>Evidence</dt><dd><a href="#" data-exp="${esc(v.exp)}">Experiment #${esc(v.exp)}</a>${v.gates?.length ?

@@ -1,23 +1,21 @@
-// Account figures, what the analyst does now, and beliefs.
-import { displayedActivity, equityInRange, formatMoney as money, limitUsage, readable } from "../ui-model.mjs";
+// Account figures, recent events, what the analyst does now, and beliefs.
+import { displayedActivity, equityInRange, formatMoney as money, limitUsage, readable, recentEvents } from "../ui-model.mjs";
 import { $, state } from "../core/state.mjs";
-import { ago, authorLabel, cap, esc, pct, rich, signCls, until } from "../core/format.mjs";
-import { outlineIcon, researchIcon } from "../components/ui.mjs";
+import { ago, authorLabel, cap, dt, esc, pct, rich, signCls, until } from "../core/format.mjs";
+import { researchIcon } from "../components/ui.mjs";
 import { renderEquityComparison } from "./equity.mjs";
 
 export function renderKPIs(s) {
   const a = s.account;
-  // With nothing invested the four tiles only say "$0": shrink them to a strip so the verdict leads.
-  $("#kpis").classList.toggle("compact", !a.gross && !s.positions.length && !s.open_orders.length);
   const usage = limitUsage(a.exposure, s.limits.max_gross_pct), drawdown = limitUsage(a.drawdown, s.limits.max_drawdown_pct);
   const track = (value) => `<div class="metric-track ${value >= 100 ? "bad" : value >= 80 ? "warn" : ""}" aria-hidden="true"><span style="width:${value}%"></span></div>`;
   const k = [
-    ["Account equity", money(a.equity), `${money(a.cash)} available cash`, '<rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 9h18m-5 5h2"/>', ""],
-    ["Net P&L", `<span class="${signCls(a.pnl)}">${money(a.pnl)}</span>`, `<span class="${signCls(a.return)}">${pct(a.return)}</span> since inception`, '<path d="m3 17 6-6 4 4 8-10m-6 0h6v6"/>', ""],
-    ["Gross exposure", pct(a.exposure, 1, false), `${money(a.gross)} / ${pct(s.limits.max_gross_pct, 0, false)} limit`, '<path d="M4 20V10m5 10V4m6 16v-7m5 7V7"/>', track(usage)],
-    ["Current drawdown", `<span class="${a.drawdown < 0 ? "down" : ""}">${pct(a.drawdown, 2, false)}</span>`, `Halt at −${(s.limits.max_drawdown_pct * 100).toFixed(1)}%`, '<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z"/><path d="m8 12 3 3 5-6"/>', track(drawdown)],
+    ["Account equity", money(a.equity), `${money(a.cash)} available cash`, ""],
+    ["Net P&L", `<span class="${signCls(a.pnl)}">${money(a.pnl)}</span>`, `<span class="${signCls(a.return)}">${pct(a.return)}</span> since inception`, ""],
+    ["Gross exposure", pct(a.exposure, 1, false), `${money(a.gross)} / ${pct(s.limits.max_gross_pct, 0, false)} limit`, track(usage)],
+    ["Current drawdown", `<span class="${a.drawdown < 0 ? "down" : ""}">${pct(a.drawdown, 2, false)}</span>`, `Halt at −${(s.limits.max_drawdown_pct * 100).toFixed(1)}%`, track(drawdown)],
   ];
-  $("#kpis").innerHTML = k.map(([l, v, sub, icon, meter]) => `<div class="kpi"><div class="label">${l}${outlineIcon(icon)}</div><div class="value">${v}</div><div class="sub">${sub}</div>${meter}</div>`).join("");
+  $("#kpis").innerHTML = k.map(([l, v, sub, meter]) => `<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${sub}</div>${meter}</div>`).join("");
   $("#performance-stats").innerHTML = `
     <div class="performance-stat"><div class="label">vs. benchmarks at the same exposure</div><div class="value" id="equity-matched">–</div><small id="equity-matched-note"></small></div>
     <div class="performance-stat"><div class="label">vs. ${esc(a.benchmark_symbol)} fully invested</div><div class="value" id="equity-difference">–</div><small id="equity-comparison"></small></div>
@@ -26,6 +24,14 @@ export function renderKPIs(s) {
     ${a.idle.value || a.idle.pnl ? `<div class="performance-stat" id="idle-stat"><div class="label">Strategies' own P&amp;L</div><div class="value ${signCls(a.pnl - a.idle.pnl)}">${money(a.pnl - a.idle.pnl, 2)}</div>
       <small>Idle cash in ${esc(a.idle.symbol)}: ${money(a.idle.value)} held, ${money(a.idle.pnl, 2)} P&amp;L, not counted here</small></div>` : ""}`;
   renderEquityComparison(equityInRange(state.equityRows, state.equityRange, Date.now() / 1000));
+}
+
+// What changed the desk lately. The journal has the rest.
+export function renderEvents() {
+  const link = (e) => { const r = e.refs || {};
+    return r.order_id ? `data-order="${r.order_id}"` : r.experiment_id ? `data-exp="${r.experiment_id}"` : r.strategy_id ? `data-strat="${r.strategy_id}"` : 'data-nav="journal"'; };
+  $("#events").innerHTML = recentEvents(state.events).map((e) => `<li><time>${dt(e.ts)}</time><span class="kind ${esc(e.kind)}">${esc(cap(e.kind))}</span>
+    <a href="#journal" ${link(e)}>${rich(e.title)}</a></li>`).join("") || `<li class="muted">Nothing yet. Decisions, trades, reviews and risk events appear here.</li>`;
 }
 
 export const actionTime = (n) => n.at == null ? "" :

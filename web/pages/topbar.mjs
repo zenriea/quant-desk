@@ -1,7 +1,7 @@
 // Theme, desk health, badges and alerts.
 import { deskHealth } from "../ui-model.mjs";
 import { $, isOperator, state } from "../core/state.mjs";
-import { ago, clock24, esc, LOCALE, until } from "../core/format.mjs";
+import { ago, clock24, dt, esc, LOCALE, until } from "../core/format.mjs";
 import { icon } from "../components/ui.mjs";
 
 function applyTheme(t) {
@@ -86,6 +86,7 @@ export function renderAlerts(s) {
   if (c.system_halt) a.push(["critical", icon.alert, `<b>Ledger integrity check failed at startup.</b> New buys are blocked.${isOperator() ? ' See <a href="#limits" data-nav="system">Limits &amp; system</a>.' : ""}`]);
   if (!s.worker.alive) a.push(["critical", icon.alert, "<b>The background worker is not running,</b> so nothing is being researched or traded. Check the worker service."]);
   if (!s.mode.alpaca_configured && s.mode.market_data !== "synthetic") a.push(["warning", icon.alert, "<b>NASDAQ data is not configured</b> (Alpaca keys missing). NASDAQ research and trading are stopped; crypto continues."]);
+  if (s.backups?.enabled && s.backups.result === "failed") a.push(["warning", icon.alert, `<b>The last off-platform backup failed.</b> ${s.backups.last_verified ? `The last verified one is from ${dt(s.backups.last_verified)}.` : "None has been verified yet."} Check the worker log.`]);
   if (s.data.problems.length) a.push(["warning", icon.alert, `<b>Data unavailable or stale:</b> ${s.data.problems.slice(0, 6).map((d) => esc(d.key)).join(", ")}${s.data.problems.length > 6 ? "…" : ""}. Dependent actions are stopped.`]);
   if (s.mode.llm === "demo" && !demoAcknowledged()) a.push(["info", icon.info, `<button type="button" class="alert-x" data-ack-demo aria-label="Hide the demo notice; the DEMO badge stays">Got it</button><b>Demo mode.</b> A deterministic rules engine stands in for the AI analyst; its entries are labelled “Rules engine”. Research, tests and trading are real computations.
     ${isOperator() ? `<details class="alert-more"><summary>Connect an AI provider</summary>Set <code>QD_LLM_PROVIDER</code>, <code>QD_LLM_API_KEY</code> and <code>QD_LLM_MODEL</code> (or <code>ANTHROPIC_API_KEY</code>) in <code>.env</code>, then restart the worker.</details>` : ""}`]);

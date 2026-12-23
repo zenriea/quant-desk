@@ -9,11 +9,10 @@ import { confirmDialog, fail } from "../components/ui.mjs";
 const speech = window.speechSynthesis;
 speech?.getVoices();  // the first call only asks for the list, which arrives later
 let briefingRun = 0, briefingAsked = 0, briefingOn = false;
-const BRIEFING_NOTE = $("#briefing-note").textContent;
-function briefingState(on, note = BRIEFING_NOTE) {
+function briefingState(on, note = "") {
   briefingOn = on;
-  $("#briefing-play").innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${on ? "M6 6h12v12H6z" : "M7 4.5v15l12-7.5z"}"/></svg>${on ? "Stop" : "Play"}`;
-  $("#briefing-play").setAttribute("aria-label", `${on ? "Stop" : "Play"} the voice briefing`);
+  $("#briefing-play").innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${on ? "M6 6h12v12H6z" : "M7 4.5v15l12-7.5z"}"/></svg><span>${on ? "Stop" : "Listen"}</span>`;
+  $("#briefing-play").setAttribute("aria-label", on ? "Stop the briefing" : "Listen to the briefing");
   $("#briefing-note").textContent = note;
   $("#briefing-text .now")?.classList.remove("now");
 }
@@ -26,7 +25,7 @@ export function stopBriefing(note) {
 async function writeBriefing() {
   const asked = ++briefingAsked;
   const lines = briefingScript(await api("/api/briefing"));
-  if (asked === briefingAsked) $("#briefing-text ol").innerHTML = lines.map((line) => `<li>${esc(line)}</li>`).join("");
+  if (asked === briefingAsked) $("#briefing-text").innerHTML = lines.map((line) => `<li>${esc(line)}</li>`).join("");
   return lines;
 }
 // An online voice sends the text to the browser maker's speech service, so ask before the first time.
@@ -40,13 +39,13 @@ async function onlineVoiceAllowed() {
 }
 async function playBriefing() {
   const run = ++briefingRun;
+  $("#briefing").hidden = false;
   briefingState(true, "Preparing");
   speech.cancel();
   speech.speak(new SpeechSynthesisUtterance(""));  // Safari only lets a tap start speech, and the figures load after it
   try {
     const lines = await writeBriefing();
     if (run !== briefingRun) return;
-    $("#briefing-text").open = true;
     const voice = englishVoice(speech.getVoices());
     if (!voice) return stopBriefing("This browser has no English voice, so here is the text");
     if (!voice.localService && !await onlineVoiceAllowed()) return run === briefingRun && stopBriefing("Not read aloud, but the text is here");
@@ -58,7 +57,7 @@ async function playBriefing() {
       part.onstart = () => {
         if (run !== briefingRun) return;
         $("#briefing-text .now")?.classList.remove("now");
-        $("#briefing-text ol").children[i].classList.add("now");
+        $("#briefing-text").children[i].classList.add("now");
       };
       part.onend = () => { if (run === briefingRun && i === lines.length - 1) stopBriefing(); };
       part.onerror = () => { if (run === briefingRun) stopBriefing("The browser could not play it, so here is the text"); };
@@ -73,9 +72,8 @@ if (speech) {
   $("#briefing-play").addEventListener("click", () => briefingOn ? stopBriefing() : playBriefing());
   window.addEventListener("pagehide", () => stopBriefing());  // speech outlives the page otherwise
 } else {
-  $("#briefing-play").remove();
+  $("#briefing-play").textContent = "Read the briefing";
   $("#briefing-note").textContent = "This browser cannot read aloud, but the text is here";
+  $("#briefing-play").addEventListener("click", () => { $("#briefing").hidden = false; writeBriefing().catch(fail); });
 }
-$("#briefing-text").addEventListener("toggle", (e) => {
-  if (e.target.open && !briefingOn) writeBriefing().catch(fail);  // opened by hand: figures from this moment
-});
+$("#briefing-close").addEventListener("click", () => { stopBriefing(); $("#briefing").hidden = true; $("#briefing-play").focus(); });
