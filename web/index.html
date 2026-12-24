@@ -8,20 +8,27 @@
   <link rel="preload" href="/static/vendor/fonts/atkinson-hyperlegible-next.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/vendor/fonts/jersey-10.woff2" as="font" type="font/woff2" crossorigin>
   <script src="/static/theme.js"></script>
-  <link rel="stylesheet" href="/static/app.css?v=building">
+  <link rel="stylesheet" href="/static/app.css?v=dense">
+  <link rel="stylesheet" href="/static/css/trading.css?v=dense">
+  <link rel="stylesheet" href="/static/css/research.css?v=dense">
+  <link rel="stylesheet" href="/static/css/rooms.css?v=dense">
+  <link rel="stylesheet" href="/static/css/journal.css?v=dense">
+  <link rel="stylesheet" href="/static/css/summary.css?v=dense">
+  <link rel="stylesheet" href="/static/css/narrow.css?v=dense">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%23bfe6e2'/%3E%3Cpath d='M3 3h10v13H3z' fill='%23c5654b'/%3E%3Cpath d='M2 2h12v2H2z' fill='%2317313a'/%3E%3Cpath d='M4 6h3v3H4zm5 5h3v3H9z' fill='%23ffcf5a'/%3E%3Cpath d='M9 6h3v3H9zm-5 5h3v3H4z' fill='%234fa39f'/%3E%3C/svg%3E">
   <!-- Every module, so the browser asks for them all at once instead of finding them one import at a time. -->
   <link rel="modulepreload" href="/static/building.mjs">
   <link rel="modulepreload" href="/static/components/drawer.mjs">
+  <link rel="modulepreload" href="/static/components/look.mjs">
   <link rel="modulepreload" href="/static/components/ui.mjs">
   <link rel="modulepreload" href="/static/core/api.mjs">
   <link rel="modulepreload" href="/static/core/boot.mjs">
   <link rel="modulepreload" href="/static/core/format.mjs">
+  <link rel="modulepreload" href="/static/core/i18n.mjs">
   <link rel="modulepreload" href="/static/core/nav.mjs">
   <link rel="modulepreload" href="/static/core/state.mjs">
   <link rel="modulepreload" href="/static/floor.mjs">
   <link rel="modulepreload" href="/static/pages/ask.mjs">
-  <link rel="modulepreload" href="/static/pages/briefing.mjs">
   <link rel="modulepreload" href="/static/pages/controls.mjs">
   <link rel="modulepreload" href="/static/pages/details.mjs">
   <link rel="modulepreload" href="/static/pages/equity.mjs">
@@ -105,7 +112,7 @@
           <button type="button" data-glossary aria-haspopup="dialog">Glossary</button>
           <button type="button" id="btn-keys" aria-haspopup="dialog">Keyboard shortcuts</button>
           <button type="button" class="hidden" id="btn-logout">Sign out</button>
-        <button type="button" id="btn-about" aria-haspopup="dialog">About QuantDesk</button>
+          <button type="button" id="btn-about" aria-haspopup="dialog">About QuantDesk</button>
           <a href="https://github.com/zenriea/quant-desk" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
         </div>
       </div>
@@ -114,34 +121,30 @@
     <div class="workspace">
       <header class="topbar">
         <div class="desk-health" id="desk-health" role="status"><span class="health-indicator"></span><div><b>Connecting to the desk</b><small>Waiting for the first update</small></div></div>
+        <div class="statusbar" id="statusbar"><div class="badges" id="badges" role="group" aria-label="Environment and service status"></div></div>
         <div class="spacer"></div>
         <div class="operator-actions">
+          <button class="btn search-open" type="button" id="btn-search" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>Search</span><kbd>Ctrl K</kbd></button>
           <button class="btn ghost theme-toggle" id="btn-theme" title="Switch between day and night" aria-label="Switch between day and night"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+          <button class="btn ghost theme-toggle" type="button" id="btn-look" popovertarget="look" title="Appearance and language" aria-label="Appearance and language"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg></button>
           <button class="btn ghost hidden" id="btn-signin">Sign in</button>
-          <button class="btn operator-only" id="btn-pause"><span>Pause<span class="lbl-long"> agent</span></span></button>
+          <button class="btn operator-only lbl-pause" id="btn-pause" aria-label="Pause agent"><span class="lbl-long">Pause agent</span><span class="lbl-short">Pause</span></button>
           <div class="kill-cell operator-only" role="group" aria-label="Emergency stop">
             <button class="btn danger" id="btn-stop" aria-label="Emergency stop"><span class="lbl-long">Emergency stop</span><span class="lbl-short">Stop</span></button>
             <button class="btn hidden" id="btn-clear-stop" aria-label="Clear emergency stop"><span class="lbl-long">Clear emergency stop</span><span class="lbl-short">Clear stop</span></button>
           </div>
         </div>
       </header>
+      <div class="look" id="look" popover></div>
       <div class="alerts" id="alerts"></div>
       <div class="alert critical hidden" id="connection-alert" role="status"></div>
-      <div class="room-banner" id="room-banner" aria-hidden="true"><canvas id="room-canvas"></canvas></div>
-      <div class="statusbar" id="statusbar"><div class="badges" id="badges" role="group" aria-label="Environment and service status"></div></div>
 
       <main class="layout" id="dashboard" data-view="overview">
+      <div class="room-banner" id="room-banner" aria-hidden="true"><canvas id="room-canvas"></canvas></div>
       <div class="col" data-panel="overview" id="overview" tabindex="-1">
         <h1 class="lobby-title">QuantDesk</h1>
         <section class="checkin" id="checkin" aria-label="Check-in summary" tabindex="-1" hidden>
           <div class="checkin-body" id="checkin-body"></div>
-          <button class="btn" type="button" id="briefing-play"></button>
-        </section>
-        <section class="card briefing" id="briefing" aria-labelledby="briefing-heading" hidden>
-          <h2 id="briefing-heading">The last 24 hours</h2>
-          <p class="muted" id="briefing-note" role="status"></p>
-          <button class="btn small ghost" type="button" id="briefing-close">Hide text</button>
-          <ol id="briefing-text"></ol>
         </section>
         <section class="kpis" id="kpis" aria-label="Performance summary"></section>
 
@@ -187,7 +190,7 @@
           <div class="card-b hidden" id="pipeline-body">
             <div id="pipeline-totals"></div>
             <details class="record-details">
-              <summary>Admission and sole blockers by market, last <span id="pipeline-days"></span> days</summary>
+              <summary data-t>Admission and sole blockers by market, last <span id="pipeline-days"></span> days</summary>
               <div id="pipeline-admission"></div>
             </details>
             <div class="pipeline-grid"></div>
@@ -300,6 +303,6 @@
 
   <div id="drawer-root"></div>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
-  <script type="module" src="/static/app.js?v=building"></script>
+  <script type="module" src="/static/app.js?v=dense"></script>
 </body>
 </html>

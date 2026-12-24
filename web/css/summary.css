@@ -1,0 +1,27 @@
+/* Lobby. Tokens and shared parts are in ../app.css. */
+/* ------------------------------------------------------------------ lobby: the chart has to fit on a laptop's first screen */
+#overview { padding-top: 14px; gap: 14px; } #overview .card-h { padding-top: 14px; } #overview .kpis { row-gap: 8px; }
+.checkin { display: flex; align-items: flex-start; gap: 24px; }
+.checkin-body { flex: 1; min-width: 0; }
+.verdict { --v: var(--border-strong); display: flex; gap: 14px; }
+.verdict p { font-size: 24px; font-weight: 600; line-height: 1.25; text-wrap: pretty; max-width: 48ch; }
+.verdict-dot { width: 16px; height: 16px; margin-top: 7px; background: var(--v); }
+.verdict.ok { --v: var(--good-mark); } .verdict.warn { --v: var(--warning-mark); } .verdict.bad { --v: var(--critical-mark); } .verdict.probe { --v: #c45fd6; }
+.checkin-rows { display: flex; flex-wrap: wrap; gap: 3px 28px; margin: 8px 0 0 30px; font-size: 15px; }
+.checkin-rows div { display: flex; gap: 8px; }
+.checkin-rows dt { flex: none; color: var(--text-muted); }
+.checkin-rows dd { min-width: 0; overflow-wrap: anywhere; }
+.kpis { display: grid; grid-template-columns: minmax(0, 1fr) clamp(200px, 31cqi, 380px); gap: 12px 36px; align-items: end; }
+.kpi { min-width: 0; }
+.kpi .label { color: var(--text-secondary); }
+.kpi .value { font-size: 22px; font-weight: 700; line-height: 1.25; }
+.kpi .sub { font-size: 15px; color: var(--text-secondary); }
+.kpi:first-child .value { font: 400 clamp(84px, 21cqi, 210px)/.74 var(--display); margin: 12px 0 14px; white-space: nowrap; }
+.kpi:first-child { grid-row: span 2; }
+.kpi:nth-child(2) .value, .kpi:nth-child(2) .sub { display: inline; } .kpi:nth-child(2) .value { margin-right: 6px; }
+.kpi:nth-child(2) { grid-column: 1 / -1; order: 1; } .kpi:nth-child(2) .label { display: inline; } .kpi:nth-child(2) .label::after { content: ": "; }
+.kpi:nth-child(n+3) { display: grid; grid-template-columns: 1fr auto; } .kpi:nth-child(n+3) :is(.sub, .metric-track) { grid-column: 1 / -1; }
+.events { padding: 8px 24px 16px; list-style: none; }
+.events li { display: grid; grid-template-columns: 148px 86px minmax(0, 1fr); gap: 2px 14px; padding: 10px 0; }
+.events li + li { border-top: 1px solid var(--border); }
+.events time { font-size: 15px; color: var(--text-muted); } .events a { color: var(--text-primary); text-decoration: none; overflow-wrap: anywhere; } .events a:hover { text-decoration: underline; }

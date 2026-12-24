@@ -69,11 +69,11 @@ def test_no_column_is_clipped_on_a_laptop(desk):
     page.goto("http://desk.test/")
     positions = page.locator("#positions")
     pw.expect(positions.locator("[data-pos]")).to_have_count(10, timeout=30000)
-    for width in (1920, 1440):
+    for width in (1920, 1440, 1200):
         page.set_viewport_size({"width": width, "height": 900})
         assert positions.evaluate(OVERFLOW) <= 0, width
-        # Beside the building a laptop has no room for the weight, so the opened row says it (below).
-        pw.expect(positions.get_by_role("columnheader", name="Weight", include_hidden=True)).to_be_visible(visible=width == 1920)
+        # Beside the building a narrow window has no room for the weight, so the opened row says it (below).
+        pw.expect(positions.get_by_role("columnheader", name="Weight", include_hidden=True)).to_be_visible(visible=width > 1200)
     row = positions.locator("[data-pos]").first
     pw.expect(row).to_contain_text("5.7179")
     pw.expect(row).not_to_contain_text("quote mid")

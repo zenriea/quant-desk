@@ -54,7 +54,7 @@ def test_phone_controls_are_large_enough_and_the_stop_stands_apart(desk):  # noq
     page.set_viewport_size({"width": 390, "height": 844})
     page.goto("http://desk.test/")
     pw.expect(page.locator("#positions [data-pos]")).to_have_count(10, timeout=30000)
-    small = page.locator(".topbar button, #briefing-play, .range-control button, #desk-menu-toggle, .alert-x").evaluate_all(
+    small = page.locator(".topbar button, .range-control button, #desk-menu-toggle, .alert-x").evaluate_all(
         "els => els.map(e => [e.id || e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.width && (r.height < 44 || r.width < 44)).map(([n, r]) => [n, r.width, r.height])")
     assert small == []
     pause, stop = page.locator("#btn-pause").evaluate(BOX), page.locator("#btn-stop").evaluate(BOX)
@@ -97,7 +97,7 @@ def test_phone_warnings_follow_to_every_page(desk):  # noqa: F811
     order = "els => els.map(e => e.id || e.className)"
     page.set_viewport_size({"width": 390, "height": 844})
     page.goto("http://desk.test/#journal")  # opened directly, not by navigating from the overview
-    stop, offline = page.get_by_text("Emergency stop is on since"), page.get_by_text("The background worker is not running,")
+    stop, offline = page.get_by_text("Emergency stop is on since"), page.get_by_text("The background worker is not running.")
     lost, demo = page.locator("#connection-alert"), page.get_by_text("Demo mode.")
     pw.expect(stop).to_be_visible(timeout=30000)
     page.wait_for_load_state("networkidle")  # the refresh timer starts once everything has loaded
@@ -122,7 +122,7 @@ def test_phone_warnings_follow_to_every_page(desk):  # noqa: F811
     pw.expect(connect).to_be_focused()
     page.set_viewport_size({"width": 641, "height": 844})
     assert page.locator(".topbar, #statusbar, #alerts, #connection-alert, #checkin").evaluate_all(order) == [
-        "topbar", "alerts", "connection-alert", "statusbar", "checkin"]
+        "topbar", "statusbar", "alerts", "connection-alert", "checkin"]  # beside the desk's state, in the top bar
     pw.expect(connect).to_be_focused()
     page.locator('.rooms [data-nav="journal"]').evaluate("el => el.click()")
     page.set_viewport_size({"width": 640, "height": 844})

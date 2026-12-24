@@ -2,6 +2,7 @@
 import { $, isOperator, state } from "./state.mjs";
 import { dt } from "./format.mjs";
 import { api, askEarly } from "./api.mjs";
+import { t } from "./i18n.mjs";
 import { openFromHash, operatorTab } from "./nav.mjs";
 import { fail } from "../components/ui.mjs";
 import { showLogin, stopUpdates } from "../pages/login.mjs";
@@ -23,8 +24,8 @@ export async function refresh() {
   } catch (err) {
     if (err.message !== "login required") {
       $("#desk-health").className = "desk-health bad";
-      $("#desk-health").innerHTML = '<span class="health-indicator"></span><div><b>Connection interrupted</b><small>Displayed values may be out of date</small></div>';
-      $("#connection-alert").textContent = `Dashboard data is not updating: ${err.message}. Last success: ${state.lastRefresh ? dt(state.lastRefresh) : "never"}. Retrying automatically.`;
+      $("#desk-health").innerHTML = `<span class="health-indicator"></span><div><b>${t("Connection interrupted")}</b><small>${t("Displayed values may be out of date")}</small></div>`;
+      $("#connection-alert").textContent = t("Dashboard data is not updating: {error}. Last success: {when}. Retrying automatically.", { error: err.message, when: state.lastRefresh ? dt(state.lastRefresh) : t("never") });
       $("#connection-alert").classList.remove("hidden");
     }
   }

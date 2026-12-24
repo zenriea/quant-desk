@@ -1,6 +1,7 @@
 // The record drawer: one at a time, with its own address and Back behaviour.
 import { $, state } from "../core/state.mjs";
 import { esc } from "../core/format.mjs";
+import { t } from "../core/i18n.mjs";
 import { api } from "../core/api.mjs";
 
 export let closeDrawer = null, drawerRequest = 0, drawerOrigin = null;
@@ -23,7 +24,7 @@ export function drawer(title, html, hash) {
   const previousFocus = document.activeElement;
   drawerOrigin = previousHash;
   $("#drawer-root").innerHTML = `<div class="drawer-bg"></div><div class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title"><div class="drawer-h"><h2 id="drawer-title">${esc(title)}</h2>
-    <button class="btn small" id="drawer-close">Close</button></div><div class="drawer-scroll"><div class="drawer-b">${html}</div></div><div class="drawer-edge" aria-hidden="true"></div></div>`;
+    <button class="btn small" id="drawer-close">${t("Close")}</button></div><div class="drawer-scroll"><div class="drawer-b">${html}</div></div><div class="drawer-edge" aria-hidden="true"></div></div>`;
   // One history entry per open drawer. Switching records inside it keeps Back
   // pointed at the original workspace. A direct bookmark has no such entry.
   if (location.hash !== hash) {

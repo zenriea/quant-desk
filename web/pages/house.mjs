@@ -3,6 +3,7 @@ import { buildingState } from "../ui-model.mjs";
 import { drawBuilding, drawRoom, palette, plan, ROOM_H } from "../building.mjs";
 import { $, isOperator, state } from "../core/state.mjs";
 import { api } from "../core/api.mjs";
+import { t } from "../core/i18n.mjs";
 
 export const compact = matchMedia("(max-width: 900px)");  // below this the building is behind the Lift button
 const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -25,21 +26,21 @@ export function placeHouse(sheet = open) {
 }
 let measured = "";
 function measure() {
-  const width = house.clientWidth, wide = banner.parentElement.clientWidth;
+  const width = house.clientWidth, wide = $("#dashboard").clientWidth;
   const size = () => [width, wide, $("#desk-menu").offsetHeight, compact.matches].join();
   if (size() === measured) return;  // resizing a canvas clears it, so every room would be drawn again
   measureHouse(width);
   measured = size();  // the menu is as tall as the building just made it
   if (wide) {
-    const k = wide < 700 ? 2 : 3;
-    banner.width = Math.ceil(wide / k); banner.height = ROOM_H;
+    const k = 2;
+    banner.width = Math.ceil(wide * (compact.matches ? 1 : .48) / k); banner.height = ROOM_H;  // beside the title, above it on a phone
     banner.style.width = `${banner.width * k}px`; banner.style.height = `${ROOM_H * k}px`;
   }
   paint(true);
 }
 function measureHouse(width) {
   if (!width) return;  // folded away behind the Lift button
-  scale = width >= 500 ? 2 : 1;  // the lobby of a wide window, or a tablet
+  scale = width >= 420 ? 2 : 1;  // the lobby of a wide window, or a tablet
   const W = Math.floor(width / scale);
   layout = plan(W, scale === 2 ? { sign: 12, sky: compact.matches ? 44 : 74, side: 7 } : { sign: compact.matches ? 24 : 19, sky: compact.matches ? 78 : 92, side: 3 });
   canvas.width = W; canvas.height = layout.H;
@@ -89,7 +90,7 @@ document.addEventListener("visibilitychange", animate);
 still.addEventListener("change", () => { paint(true); animate(); });
 compact.addEventListener("change", () => placeHouse(false));
 new ResizeObserver(() => measure()).observe(house);
-new ResizeObserver(() => measure()).observe(banner.parentElement);
+new ResizeObserver(() => measure()).observe($("#dashboard"));
 state.charts.house = { theme: () => { paint(true); drawGate(); } };
 
 export function drawGate() {
@@ -103,18 +104,18 @@ new ResizeObserver(drawGate).observe($("#login-canvas").parentElement);
 
 // What each room counts, for the dialog under the building.
 export const ROOM_RULES = [
-  ["Time machine", "The clock shows this computer's time."],
-  ["Market", "One board for stocks, one for crypto: up, down or closed."],
-  ["Journal", "The analyst sits here unless a test is running (then: Research) or an order was just filled (then: Trading floor)."],
-  ["Research", "One jar per tested idea, or per few ideas once the shelves are full. Green passed every gate."],
-  ["Gates", "One arch per gate. The heap in front of it is how many ideas it has stopped."],
-  ["Trading floor", "One desk per live strategy or probe, as many as fit."],
-  ["Scoreboard", "One bar per simulated account, against its own benchmark. The yellow bar is this desk."],
-  ["Strategies", "Green cards are live strategies, pink cards are probes."],
-  ["Lobby", "The screen draws the paper account's own recorded value."],
-  ["Orders", "One parcel per open position, one letter per order still waiting."],
-  ["Limits", "Two dials: how much of the exposure and drawdown limits is used."],
-  ["System", "The racks blink while the worker runs. The tank fills with this month's AI spend."],
-  ["Graveyard", "One stone per idea that failed or strategy that was retired."],
-  ["The lights", "Out when the worker is offline, red when a stop or halt is on."],
+  [t("Time machine"), t("The clock shows this computer's time.")],
+  [t("Market"), t("One board for stocks, one for crypto: up, down or closed.")],
+  [t("Journal"), t("The analyst sits here unless a test is running (then: Research) or an order was just filled (then: Trading floor).")],
+  [t("Research"), t("One jar per tested idea, or per few ideas once the shelves are full. Green passed every gate.")],
+  [t("Gates"), t("One arch per gate. The heap in front of it is how many ideas it has stopped.")],
+  [t("Trading floor"), t("One desk per live strategy or probe, as many as fit.")],
+  [t("Scoreboard"), t("One bar per simulated account, against its own benchmark. The yellow bar is this desk.")],
+  [t("Strategies"), t("Green cards are live strategies, pink cards are probes.")],
+  [t("Lobby"), t("The screen draws the paper account's own recorded value.")],
+  [t("Orders"), t("One parcel per open position, one letter per order still waiting.")],
+  [t("Limits"), t("Two dials: how much of the exposure and drawdown limits is used.")],
+  [t("System"), t("The racks blink while the worker runs. The tank fills with this month's AI spend.")],
+  [t("Graveyard"), t("One stone per idea that failed or strategy that was retired.")],
+  [t("The lights"), t("Out when the worker is offline, red when a stop or halt is on.")],
 ];

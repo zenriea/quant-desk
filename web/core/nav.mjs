@@ -1,11 +1,11 @@
 // Addresses, the menu and moving between views.
 import { $, isOperator, state } from "./state.mjs";
-import { fail } from "../components/ui.mjs";
+import { t } from "./i18n.mjs";
+import { enter, fail } from "../components/ui.mjs";
 import { closeDrawer, dismissDrawer, drawerOrigin, recordRoute } from "../components/drawer.mjs";
 import { renderEquity } from "../pages/equity.mjs";
 import { animateFloor, renderFloor } from "../pages/floor.mjs";
 import { compact, placeHouse, renderHouse } from "../pages/house.mjs";
-import { stopBriefing } from "../pages/briefing.mjs";
 import { timeAt, travel } from "../pages/time.mjs";
 import { renderTab } from "../pages/records.mjs";
 import { openCompare, openExperiment, openLLM, openOrder, openReplay, openStrategy } from "../pages/details.mjs";
@@ -49,7 +49,7 @@ const phone = matchMedia("(max-width: 640px)");
 const statusbar = $("#statusbar");
 function placeStatusPanels() {
   const active = document.activeElement;
-  const after = phone.matches ? $("#kpis") : $("#room-banner");  // on a phone they stay in the lobby
+  const after = phone.matches ? $("#kpis") : $("#desk-health");  // on a phone they stay in the lobby
   if (after.nextElementSibling === statusbar) return;
   after.after(statusbar);
   if (statusbar.contains(active)) active.focus({ preventScroll: true });
@@ -61,13 +61,13 @@ const PAGES = ["overview", "journal", "performance", "pipeline", "floor", "time"
 // Every records tab has its own address (#limits opens Limits & controls), so a tab can be bookmarked or sent.
 const TABS = ["research", "strategies", "graveyard", "orders", "market", "limits", "system"];
 const RECORDS = {
-  research: ["Research", "Every idea the analyst has tested, and how each one did on data it had never seen."],
-  strategies: ["Strategies", "The rules trading paper money, and the ones that were retired."],
-  graveyard: ["Graveyard", "Ideas that failed and strategies that were retired. Nothing is deleted."],
-  orders: ["Orders", "Every simulated order and fill, and why each closed trade was made."],
-  market: ["Market", "Prices, the state of each market, and what a crash would do to this account."],
-  limits: ["Limits and controls", "The rules the analyst has to obey. Only you can change them."],
-  system: ["System", "The machinery: the ledger, scheduled jobs, AI calls and the audit log."],
+  research: [t("Research"), t("Every idea the analyst has tested, and how each one did on data it had never seen.")],
+  strategies: [t("Strategies"), t("The rules trading paper money, and the ones that were retired.")],
+  graveyard: [t("Graveyard"), t("Ideas that failed and strategies that were retired. Nothing is deleted.")],
+  orders: [t("Orders"), t("Every simulated order and fill, and why each closed trade was made.")],
+  market: [t("Market"), t("Prices, the state of each market, and what a crash would do to this account.")],
+  limits: [t("Limits and controls"), t("The rules the analyst has to obey. Only you can change them.")],
+  system: [t("System"), t("The machinery: the ledger, scheduled jobs, AI calls and the audit log.")],
 };
 export const operatorTab = (key) => key === "limits" || key === "system";
 function setHash(hash, replace = false) {
@@ -104,7 +104,7 @@ export function goTo(key, { hash = true } = {}) {
 
   dismissDrawer({ keepHash: true, restoreFocus: false });
   if (operatorTab(key) && !isOperator()) { key = "research"; setHash("research", true); hash = false; }
-  const page = PAGES.includes(key);
+  const page = PAGES.includes(key), from = document.documentElement.dataset.room;
   if (!page) selectTab(key, { hash });
   else { markNavigation(key); if (hash) setHash(key === "overview" ? "" : key); }
   // Sidebar items are views: the panel of the chosen one shows, the others hide.
@@ -119,9 +119,10 @@ export function goTo(key, { hash = true } = {}) {
   animateFloor();
   if (key === "time") travel(timeAt ?? Date.now() / 1000 - 86400);
   if (["overview", "performance"].includes(view) && state.equityRows.length) renderEquity();
-  if (view !== "overview") stopBriefing();  // its Stop button is on the overview
   window.scrollTo({ top: 0, behavior: "instant" });
-  $(page ? `#${key}` : "#records").focus({ preventScroll: true });
+  const panel = $(page ? `#${key}` : "#records");
+  if (key !== from) enter(panel);
+  panel.focus({ preventScroll: true });
 }
 
 // #experiment-2, #strategy-1 and #order-5 open that record's drawer.

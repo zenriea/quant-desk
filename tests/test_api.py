@@ -74,6 +74,7 @@ def test_refreshed_ui_assets_and_module_are_served(client):
     assets = dict(re.findall(r'"/static/(app\.(?:css|js))\?v=([\w-]+)"', page.text))
     assert assets.keys() == {"app.css", "app.js"} and assets["app.css"] == assets["app.js"]
     from posixpath import join, normpath
+    web = Path(__file__).resolve().parents[1] / "web"
     todo, seen = [f"app.css?v={assets['app.css']}", f"app.js?v={assets['app.js']}"], set()
     while todo:
         path = todo.pop()
@@ -85,10 +86,10 @@ def test_refreshed_ui_assets_and_module_are_served(client):
         if ".css" not in path:
             assert "javascript" in response.headers["content-type"], path
             found = re.findall(r'^(?:import|\} from|[^/\n]*\bfrom) "([^"]+)";', response.text, re.M)
+            found += [f"../i18n/{f.name}" for f in (web / "i18n").glob("*.mjs")] if path == "core/i18n.mjs" else []  # imported by language
             todo += {normpath(join(path.rpartition("/")[0], name)) for name in found} - seen - set(todo)
     # One address per module: a second one would load a second copy with its own state.
     modules = {path for path in seen if not path.startswith(("app.css?", "app.js?"))}
-    web = Path(__file__).resolve().parents[1] / "web"
     assert modules == {path.relative_to(web).as_posix() for path in web.rglob("*.mjs")}  # also: none is left unused
 
 

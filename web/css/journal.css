@@ -1,0 +1,24 @@
+/* Journal. Tokens and shared parts are in ../app.css. */
+/* ------------------------------------------------------------------ journal */
+.journal-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 22px; align-items: start; }
+.ask { grid-column: 2; grid-row: 1; position: sticky; top: calc(var(--topbar-h, 72px) + 8px); padding: 22px 24px 24px; } .ask-note { margin: 8px 0 12px; } :root[data-role="viewer"] .journal-log { grid-column: 1 / -1; }
+.ask form { display: grid; gap: 12px; } .suggest { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 16px; }
+.journal-log { padding: 20px 24px; clip-path: none; } .journal-tools { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 28px; } .journal-search { flex: 0 1 320px; } .journal-search p { margin-top: 5px; font-size: 14px; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; align-content: start; }
+.fchip { min-height: 38px; padding: 6px 13px; border: 0; background: var(--surface-2); color: var(--text-primary); font-size: 15px; font-weight: 600; cursor: pointer; } .fchip:hover { text-decoration: underline; text-underline-offset: 3px; } .fchip.on { background: var(--lamp); color: var(--lamp-ink); }
+.journal-results:not(:empty) { margin-top: 14px; }
+.log-day { position: sticky; top: var(--topbar-h, 68px); z-index: 1; margin: 18px -24px 0; padding: 8px 24px; background: var(--surface-2); font-weight: 600; }
+.entry { --k: var(--border-strong); display: grid; grid-template-columns: 52px 112px minmax(0, 1fr); column-gap: 12px; align-items: baseline; padding: 14px 0; border-top: 1px solid var(--border); } .log-day + .entry { border-top: 0; }
+.entry-time { font-size: 15px; color: var(--text-muted); }
+.kind { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; color: var(--text-secondary); } .kind::before { content: ""; width: 10px; height: 10px; background: var(--k, var(--border-strong)); }
+.entry:is(.k-hypothesis, .k-research, .k-observation), .kind:is(.hypothesis, .research, .observation) { --k: #74bfa0; } .entry.k-test, .kind.test { --k: #4fa39f; } .entry.k-probe, .kind.probe { --k: #d98ae6; }
+.entry:is(.k-decision, .k-review), .kind:is(.decision, .review) { --k: #dfb04c; } .entry:is(.k-intent, .k-order, .k-fill), .kind:is(.intent, .order, .fill) { --k: #d59bb0; } .entry.k-risk, .kind.risk { --k: var(--critical-mark); } .entry.k-data, .kind.data { --k: #79b4d2; }
+.entry-title { font-weight: 700; } .entry-main { grid-column: 3; min-width: 0; margin-top: 4px; } .entry-body { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-secondary); max-width: 80ch; } .entry-body:empty { display: none; }
+.entry-body.clamp { max-height: 6.2em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+.entry-more { padding: 0; border: 0; background: none; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } .entry-main > .entry-more { display: block; margin-top: 4px; }
+.entry-evidence { color: var(--text-secondary); } .entry-evidence p { margin-top: 2px; } .entry-details { margin-top: 6px; font-size: 15px; } .entry-details ul { margin: 6px 0 0; padding-left: 18px; } .entry-details.raw .pre { margin-top: 6px; font-size: 14px; }
+.entry-meta, .entry-refs { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 6px; font-size: 14px; color: var(--text-muted); }
+.entry.fresh { animation: fresh 2.8s ease-out; } @keyframes fresh { from { background: var(--lamp); } } .feed-more { width: 100%; margin-top: 16px; }
+.answer:not(:empty) { margin: 0 0 16px; padding-top: 14px; border-top: 1px solid var(--border); overflow-wrap: anywhere; } .answer .q, .chat-item .q { font-weight: 700; } .answer .pre { margin-top: 6px; } .answer-src { margin-top: 8px; font-size: 14px; }
+.ask-steps { display: grid; gap: 6px; margin-top: 10px; padding: 0; list-style: none; font-size: 14px; } .ask-steps li { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: baseline; } .step-mark { background: var(--good-mark); } .ask-steps li.live .step-mark { background: var(--warning-mark); animation: blink 1s infinite; } .ask-steps li.bad .step-mark { background: var(--critical-mark); }
+.step-elapsed, .ask-trace { margin-top: 6px; font-size: 14px; } .chat-list { display: grid; } .chat-day { margin: 18px 0 4px; font: 400 28px/1 var(--display); } .chat-item { display: grid; gap: 7px; padding: 16px 0; border-top: 1px solid var(--border); } .chat-item .btn { justify-self: start; } .chat-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; } .chat-src { font-size: 14px; }

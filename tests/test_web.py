@@ -47,7 +47,8 @@ def test_every_module_is_preloaded():
     """Without its preload, a module is only found once the file that imports it has arrived."""
     page = Page()
     page.feed((ROOT / "web" / "index.html").read_text(encoding="utf-8"))
-    assert sorted(page.preloads) == sorted(f"/static/{f.relative_to(ROOT / 'web').as_posix()}" for f in (ROOT / "web").rglob("*.mjs"))
+    assert sorted(page.preloads) == sorted(f"/static/{f.relative_to(ROOT / 'web').as_posix()}" for f in (ROOT / "web").rglob("*.mjs")
+                                          if "i18n" not in f.parts)  # theme.js preloads the one language in use
 
 
 def test_display_models():
@@ -58,6 +59,6 @@ def test_display_models():
             node = str(windows_node)
     if node is None:
         pytest.skip("Node.js is required for the UI display-model tests")
-    result = subprocess.run([node, "--test", str(ROOT / "tests" / "ui-model.test.mjs")],
+    result = subprocess.run([node, "--test", *map(str, sorted((ROOT / "tests").glob("*.test.mjs")))],
                             cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr

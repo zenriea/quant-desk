@@ -4,7 +4,6 @@ import { api } from "../core/api.mjs";
 import { boot } from "../core/boot.mjs";
 import { fail } from "../components/ui.mjs";
 import { dismissDrawer } from "../components/drawer.mjs";
-import { stopBriefing } from "./briefing.mjs";
 import { drawGate } from "./house.mjs";
 
 export function stopUpdates() {
@@ -14,7 +13,7 @@ export function stopUpdates() {
 export function showLogin() {
   stopUpdates(); dismissDrawer({ keepHash: true, restoreFocus: false });
   $("#feed").replaceChildren(); state.journal = [];
-  stopBriefing(); $("#briefing").hidden = true; $("#briefing-text").replaceChildren(); state.events = [];
+  state.events = [];
   $("#app").classList.add("hidden"); $("#loading").hidden = true; $("#login-view").classList.remove("hidden");
   $("#login-back").classList.toggle("hidden", !state.publicView);
   drawGate();
