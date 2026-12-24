@@ -9,7 +9,7 @@ export const compact = matchMedia("(max-width: 900px)");  // below this the buil
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const canvas = $("#house-canvas"), banner = $("#room-canvas"), house = $("#house");
 // Until the first update, and signed out, nothing is known about the desk: the building is dark and its rooms are empty.
-const NOBODY = { alive: false, halt: false, stopped: false, paused: false, operator: true, hour: new Date().getHours(), minute: new Date().getMinutes(), stocks: { open: false, change: 0 }, crypto: { open: false, change: 0 },
+const NOBODY = { sign: t("PAPER MONEY"), alive: false, halt: false, stopped: false, paused: false, operator: true, hour: new Date().getHours(), minute: new Date().getMinutes(), stocks: { open: false, change: 0 }, crypto: { open: false, change: 0 },
   analyst: null, where: null, team: [], passed: 0, failed: 0, running: false, gates: [], books: [], curve: [], strategies: 0, probes: 0, positions: 0, orders: 0, exposure: 0, drawdown: 0, spend: 0, graves: 0 };
 let layout = null, scale = 1, facts = NOBODY, lift = null, timer = null, open = false;
 const theme = () => document.documentElement.dataset.theme;

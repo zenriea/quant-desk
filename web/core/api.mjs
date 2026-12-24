@@ -1,6 +1,6 @@
 // Requests to the desk.
 import { showLogin } from "../pages/login.mjs";
-import { t } from "./i18n.mjs";
+import { known, t } from "./i18n.mjs";
 
 // Answers asked for before the code that needs them is ready. Each is used once; a new sign-in check replaces them all.
 const early = new Map();
@@ -26,9 +26,9 @@ export async function api(path, opts = {}) {
   const r = await (waiting || fetch(path, init)).catch((err) => { throw new Error(err.name === "TimeoutError" ? t("The desk did not answer in time") : t("The desk cannot be reached")); });
   if (r.status === 401 && path !== "/api/login") { showLogin(); throw new Error("login required"); }
   if (!r.ok) {
-    let m = r.statusText;
+    let m = r.statusText || t("The desk answered with error {code}", { code: r.status });
     try { const d = (await r.json()).detail; m = Array.isArray(d) ? d.map((x) => x.msg).join("; ") : d || m; } catch {}
-    throw new Error(m);
+    throw new Error(known(m));
   }
   return r.json();
 }

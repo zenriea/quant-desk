@@ -5,4 +5,6 @@ import research from "./tr/research.mjs";
 import rooms from "./tr/rooms.mjs";
 import journal from "./tr/journal.mjs";
 import summary from "./tr/summary.mjs";
-export default { ...shell, ...trading, ...research, ...rooms, ...journal, ...summary };
+import server from "./tr/server.mjs";
+export default { ...shell, ...trading, ...research, ...rooms, ...journal, ...summary, ...server };
+export { server };

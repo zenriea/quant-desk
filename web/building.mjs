@@ -30,6 +30,10 @@ function person(ctx, x, y, who, f) {
   ctx.drawImage(spare, Math.round(x), Math.round(y));
 }
 
+// ../holiday.mjs hangs its lights here while Christmas is switched on.
+let decor = null;
+export const decorateWith = (parts) => { decor = parts; };
+
 // One room, `w` wide and ROOM_H high, at x, y. `f` counts frames; null is the still picture.
 export function drawRoom(ctx, key, x0, y0, w, st, f, p) {
   const H = ROOM_H, t = f ?? 0, base = WALL[key], wall = p.dim ? mix(base, "#0d2026", p.dim) : base, low = tone(wall, .86), line = tone(wall, .7), hi = mix(wall, "#ffffff", p.night ? .1 : .3);
@@ -176,6 +180,7 @@ export function drawRoom(ctx, key, x0, y0, w, st, f, p) {
   };
   function shutter() { r(0, 0, w, H - 3, STEELD); for (let y = 2; y < H - 3; y += 4) r(0, y, w, 1, STEEL); r(w / 2 - 14, 15, 28, 13, "#c5503c"); r(w / 2 - 12, 20, 24, 3, PAPER); }
   rooms[key]();
+  decor?.room(key, r, w, H, t, p);
   // The lights: out when the worker is, red when the desk is stopped.
   if (off || st.halt) { ctx.globalAlpha = off ? .5 : .26; r(0, 0, w, H, off ? "#0a161a" : "#d3301f"); ctx.globalAlpha = 1; if (st.halt && !off) r(w - 8, 2, 4, 3, t % 4 < 2 ? "#ff5a45" : "#7d2018"); }
 }
@@ -216,6 +221,7 @@ export function drawBuilding(ctx, pl, st, f, theme, lift) {
   // the roof: tank, aerial and the sign that never goes out
   r(W - side - 36, top - 24, 20, 14, "#a06a45"); r(W - side - 38, top - 26, 24, 2, "#7f5236"); r(W - side - 34, top - 10, 2, 5, "#5b4636"); r(W - side - 20, top - 10, 2, 5, "#5b4636"); for (let y = top - 21; y < top - 11; y += 4) r(W - side - 36, y, 20, 1, "#7f5236");
   paperSign(ctx, side + 6, top - 6, st, p, t);
+  decor?.roof(r, W, top, side, sky, t);
   // lift
   r(pl.shaft.x - 1, top, SHAFT + 1, H - top - 5, p.shaft); r(pl.shaft.x + 7, top, 1, H - top - 5, p.cable);
   for (const y of Object.values(pl.stops)) r(pl.shaft.x + 1, y + ROOM_H - 2, SHAFT - 2, 1, p.cable);
@@ -225,11 +231,11 @@ export function drawBuilding(ctx, pl, st, f, theme, lift) {
 }
 
 // Letters for the roof sign, five high.
-const GLYPH = { P: "e0/90/e0/80/80", A: "60/90/f0/90/90", E: "f0/80/e0/80/f0", R: "e0/90/e0/a0/90", M: "88/d8/a8/88/88", O: "60/90/90/90/60", N: "90/d0/b0/90/90", Y: "88/88/70/20/20", S: "70/80/60/10/e0", T: "f8/20/20/20/20", D: "e0/90/90/90/e0" };
+const GLYPH = { P: "e0/90/e0/80/80", A: "60/90/f0/90/90", E: "f0/80/e0/80/f0", R: "e0/90/e0/a0/90", M: "88/d8/a8/88/88", O: "60/90/90/90/60", N: "90/d0/b0/90/90", Y: "88/88/70/20/20", S: "70/80/60/10/e0", T: "f8/20/20/20/20", D: "e0/90/90/90/e0", L: "80/80/80/80/f0" };
 const WIDE = { M: 5, Y: 5, T: 5 };
 function paperSign(ctx, x, base, st, p, t) {
-  const words = ["PAPER", "MONEY"], r = (a, b, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(a, b, w, h); }, s = 2;
-  const width = (text) => [...text].reduce((a, ch) => a + ((WIDE[ch] || 4) + 1) * s, -s), wide = width("PAPER MONEY".replace(" ", "")) + 10;
+  const words = st.sign.split(" "), r = (a, b, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(a, b, w, h); }, s = 2;
+  const width = (text) => [...text].reduce((a, ch) => a + ((WIDE[ch] || 4) + 1) * s, -s), wide = width(words.join("")) + 10;
   const y = base - 24; for (const lx of [x + 4, x + wide / 2, x + wide - 2]) { r(lx, y + 12, 1, 12, "#5b6d72"); r(lx - 2, base - 3, 5, 1, "#5b6d72"); } r(x - 4, y - 5, wide + 8, 19, p.night ? "#0a1a1f" : "#17313a"); r(x - 4, y - 5, wide + 8, 1, "#5b6d72");
   let at = x; const lit = st.halt ? "#ff6a55" : "#ffcf5a", flick = p.night && t % 97 === 5;
   words.forEach((word, wi) => { for (const ch of word) { const rows = (GLYPH[ch] || "00").split("/"); rows.forEach((hex, ry) => { const bits = parseInt(hex, 16); for (let cx = 0; cx < 5; cx++) if (bits & (128 >> cx)) r(at + cx * s, y + ry * s, s, s, flick && wi ? tone(lit, .5) : lit); }); at += ((WIDE[ch] || 4) + 1) * s; } at += 6; });

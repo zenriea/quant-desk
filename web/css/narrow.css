@@ -203,7 +203,7 @@
 }
 
 @media (forced-colors: active) {
-  :is(.health-indicator, .badge .dot, .kind::before, .verdict-dot, .toast-dot, .metric-track span, .bars .bar i, .timeline div) { forced-color-adjust: none; }
+  :is(.health-indicator, .badge .dot, .verdict-dot, .toast-dot, .metric-track span, .bars .bar i, .timeline div), .kind::before { forced-color-adjust: none; }
   .btn, .card { border: 1px solid; clip-path: none; }
 }
 
