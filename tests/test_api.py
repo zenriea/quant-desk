@@ -85,7 +85,7 @@ def test_refreshed_ui_assets_and_module_are_served(client):
         assert response.headers.get("cache-control") == "no-cache", path
         if ".css" not in path:
             assert "javascript" in response.headers["content-type"], path
-            found = re.findall(r'^(?:import|\} from|[^/\n]*\bfrom) "([^"]+)";', response.text, re.M)
+            found = re.findall(r'^(?:import|\} from|[^/\n]*\bfrom) "([^"]+)";', response.text, re.M) + re.findall(r'\bimport\("([^"]+)"\)', response.text)
             found += [f"../i18n/{f.name}" for f in (web / "i18n").glob("*.mjs")] if path == "core/i18n.mjs" else []  # imported by language
             todo += {normpath(join(path.rpartition("/")[0], name)) for name in found} - seen - set(todo)
     # One address per module: a second one would load a second copy with its own state.
