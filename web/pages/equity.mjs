@@ -72,8 +72,16 @@ export function renderEquityComparison(rows) {
     : `${mix}, matched benchmark ${pct(comparison.matched)}`;
   $("#equity-matched-note").title = `Between chart snapshots, the account's stock share of equity is held in ${bs}, its crypto share in BTC-USD, and the rest in cash, using the earlier snapshot's exposure. Approximate: it uses the snapshots shown in the chart range.`;
 }
-export function dateSpan(start, end) {
-  return day(start) === day(end) ? day(start) : `${day(start)} – ${day(end)}`;
+// "Dec 11 – 14, 2026": what both dates share is said once.
+export const dateSpan = (start, end) => start && end ? dateFormat({ year: "numeric", month: "short", day: "numeric" }).formatRange(start * 1000, end * 1000) : "–";
+// The whole line, with room for the first and last date under it: in pixels, so narrow phones keep them whole too.
+export function fitChart(chart, el) {
+  chart.timeScale().fitContent();
+  requestAnimationFrame(() => {
+    if (!Object.values(state.charts).some((c) => c?.chart === chart)) return;  // another one took its place
+    const ts = chart.timeScale(), range = ts.getVisibleLogicalRange(), perPx = (range?.to - range?.from) / Math.max(1, el.clientWidth - 70);
+    if (range) ts.setVisibleLogicalRange({ from: range.from - Math.max(1, perPx * 30), to: range.to + Math.max(1, perPx * 18) });
+  });
 }
 export function renderEquity() {
   const rows = equityInRange(state.equityRows, state.equityRange, Date.now() / 1000);
@@ -101,14 +109,7 @@ export function renderEquity() {
   $("#equity-chart").classList.toggle("collapsed", rows.length === 0);
   note.textContent = !state.equityRows.length ? "No equity snapshots yet. The worker records the account once per minute." :
     "No snapshots in this period. Choose All to see the recorded history.";
-  c.chart.timeScale().fitContent();
-  // leave room so the first time label is not clipped at the left edge
-  requestAnimationFrame(() => {
-    const ts = c.chart.timeScale(), range = ts.getVisibleLogicalRange();
-    // pad by pixels, not a share of the range, so narrow phones keep the first label whole
-    const perPx = (range?.to - range?.from) / Math.max(1, $("#equity-chart").clientWidth - 70);
-    if (range) ts.setVisibleLogicalRange({ from: range.from - Math.max(1, perPx * 30), to: range.to + Math.max(1, perPx * 18) });
-  });
+  fitChart(c.chart, $("#equity-chart"));
   const bs = state.s?.account.benchmark_symbol || "QQQ";
   const live = (state.s?.positions.length || 0) > 0;
   c.acct.applyOptions({ lineColor: cssVar(live ? "--live" : "--text-primary"), topColor: live ? cssVar("--live-soft") : "rgba(0,0,0,0)" });

@@ -55,5 +55,23 @@
 #tab-body > .empty { padding: 22px 24px; background: var(--surface-1); clip-path: var(--notch); }
 .story-head { font-size: 18px; font-weight: 700; } .story-head a { color: var(--text-primary); }
 .story { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px 16px; margin-top: 12px; max-width: 92ch; } .story dt { color: var(--text-muted); }
-.market-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 8px; } #px-chart { height: 360px; margin: 0; }
-.market-section p { margin: 0 0 8px; max-width: 80ch; } .notes { padding-left: 18px; } .notes li { margin-bottom: 7px; } .crash-go { margin-top: 16px; } .crash-tbl .chips { margin-top: 0; }
+.notes { padding-left: 18px; } .notes li { margin-bottom: 7px; }
+
+/* the market: prices beside the events, regimes beside the crash test */
+#tab-body:has(> .market-price) { grid-template-columns: minmax(0, 13fr) minmax(0, 10fr); }
+.market-price { display: flex; flex-direction: column; } .market-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.market-price .chart-tip { padding-inline: 0; } #px-chart { flex: 1 0 300px; height: auto; margin: 0; } #px-about { margin-top: 6px; }
+.market-events { display: grid; align-content: start; gap: 14px 24px; } .market-events > div > p { margin-top: 4px; }
+.event-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; margin-bottom: 5px; } .event-h h3 { font: 400 24px/.9 var(--display); }
+.fed-days > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; align-items: baseline; } .fed-days dt { font-size: 14px; color: var(--text-muted); } .fed-days dd { display: flex; flex-wrap: wrap; gap: 0 12px; } .fed-days dd > * { white-space: nowrap; }
+.fed-left { padding: 1px 8px; border-radius: var(--r-s); background: var(--surface-2); font-size: 14px; }
+.reports { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(116px, 30%), 1fr)); gap: 2px 12px; padding: 0; list-style: none; font-size: 15px; }
+.headlines { padding: 0; list-style: none; font-size: 15px; line-height: 1.35; } .headlines li { padding: 6px 0; border-top: 1px solid var(--border); } .headlines li:first-child { padding-top: 0; border-top: 0; }
+.source-note { margin-top: 6px; font-size: 14px; color: var(--text-secondary); } .source-note.error b { color: var(--critical); } .source-note.old b, .late { color: var(--warning); font-weight: 600; }
+.regime-now { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 8px 22px; margin-bottom: 8px; font-size: 14px; } .regime-now b { font-size: 15px; }
+.regime-tbl :is(th, td) { padding: 1px 6px; border-top: 0 !important; } .regime-tbl thead th { white-space: normal; padding-bottom: 5px; line-height: 1.25; } .regime-tbl tbody { border-top: 1px solid var(--border); }
+.regime-tbl tbody tr:first-child > * { padding-top: 5px; } .regime-tbl tbody tr:last-child > * { padding-bottom: 5px; } .regime-tbl [scope="rowgroup"] .cell-sub { margin-left: 6px; font-weight: 400; } .regime-tbl [scope="row"] { font-size: 14px; font-weight: 500; color: var(--text-muted); }
+.regime-tbl [scope="rowgroup"] { white-space: normal; } .regime-tbl small { font-size: 13px; } .regime-tbl td { white-space: nowrap; } .regime-tbl a { color: inherit; } #regimes-body > .cell-sub { margin-top: 8px; }
+#crash { container: crash / inline-size; } #crash-form { display: grid; grid-template: auto auto auto / repeat(3, minmax(0, 1fr)) auto; gap: 0 12px; margin-bottom: 10px; } #crash-form .field { display: grid; grid-row: 1 / 4; grid-template-rows: subgrid; } #crash-form label { align-self: end; font-size: 14px; } #crash-form .btn { grid-area: 2 / 4; align-self: center; }
+.crash-tbl :is(th, td) { padding-block: 4px; } .crash-tbl tbody th { white-space: normal; line-height: 1.35; } .crash-tbl td { white-space: nowrap; line-height: 1.35; } .crash-tbl .cell-sub { font-weight: 400; } .crash-tbl .chips { margin-top: 2px; }
+@container crash (min-width: 600px) { .crash-tbl .cell-sub { display: inline; margin-left: 10px; } }

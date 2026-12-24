@@ -9,11 +9,16 @@
   .ask form { grid-template-columns: minmax(0, 1fr) auto; }
   .performance-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .performance-stat .label { min-height: 0; }
+  #tab-body:has(> .market-price) { grid-template-columns: minmax(0, 1fr); }
+  .market-events { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .market-events .event-h { display: block; }
 }
 
 @container desk (max-width: 760px) {
   .desk, .pipeline-grid, .funnels, .time-grid { grid-template-columns: minmax(0, 1fr); }
   #positions .pos-qty { display: none; }
+  .market-events { grid-template-columns: minmax(0, 1fr); }
+  .market-events .event-h { display: flex; }
 }
 
 @container desk (max-width: 640px) {
@@ -137,10 +142,11 @@
   .confirm-actions .btn { width: 100%; }
   #pipeline-league :is(th, td):nth-child(2) { display: none; }
   /* keep the ranking column on screen */
-  .crash-tbl :is(th, td):last-child, .crash-tbl .gchip { white-space: normal; }
-  .crash-tbl tbody th { min-width: 105px; }
-  .crash-tbl :is(th, td) { padding-inline: 5px; }
-  .crash-tbl .idle-part { display: block; }
+  .market-price { padding-inline: var(--gutter); }
+  .market-pick .sel, .seg button, #crash-form input { min-height: 44px; }
+  #crash-form { grid-template: auto auto auto auto / repeat(3, minmax(0, 1fr)); }
+  #crash-form .btn { grid-area: 4 / 1 / 5 / 4; margin-top: 10px; }
+  .crash-tbl :is(th, td), .regime-tbl :is(th, td) { padding-inline: 4px; }
   .behavior-tbl thead { display: none; }
   .behavior-tbl :is(tbody, tr, th, td) { display: block; width: auto; }
   .behavior-tbl :is(tbody th, td) { padding: 2px 0; border: 0; }
