@@ -450,6 +450,8 @@ for _venue, _costs in DEFAULT_SETTINGS["costs"].items():
 # Prices per 1M tokens (input, output, cache_write, cache_read). Editable here if pricing
 # changes; unknown models fall back to the most expensive row so budgets stay conservative.
 MODEL_PRICING = {
+    "claude-opus-5-6": (4.00, 20.00, 5.00, 0.20),
+    "claude-sonnet-5-6": (2.00, 10.00, 2.50, 0.10),
     "claude-opus-5-5": (4.00, 20.00, 5.00, 0.20),
     "claude-sonnet-5-5": (2.00, 10.00, 2.50, 0.10),
     "claude-haiku-5-5": (0.10, 0.50, 0.125, 0.01),

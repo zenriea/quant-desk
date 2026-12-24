@@ -1,5 +1,10 @@
 # QuantDesk improvement plan
 
+> **Status (2026-12-24): PRs 1 to 6 are merged** as [#100](https://github.com/zenriea/quant-desk/pull/100) to
+> [#105](https://github.com/zenriea/quant-desk/pull/105). Each PR's description says what it delivered and what it left out.
+> The checklists below are the original plan and were not ticked off item by item. The redesign in
+> [#106](https://github.com/zenriea/quant-desk/pull/106) came after this plan. The owner tasks at the end are not confirmed as done.
+
 Based on a review of commit 96e24de. Line numbers refer to that commit and will drift, so search by function name.
 
 ## Rules for every PR
