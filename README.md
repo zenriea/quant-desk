@@ -533,7 +533,7 @@ pip install -r requirements-dev.txt && python -m pytest -q
 ```
 
 Runtime and development installs use the exact versions in `requirements-lock.txt`.
-The GitHub Actions workflow runs the suite on Linux with Python 3.12, 3.13 and 3.14,
+The GitHub Actions workflow runs the suite on Linux with Python 3.12 to 3.15,
 including the Linux-only sandbox tests, dependency checks and source syntax checks.
 The local Python sandbox requires Linux; use Docker or Linux/WSL for model-written code.
 The strict preset does not admit Python strategies even if their sampled checks pass.
@@ -559,7 +559,7 @@ runs.
 These notes come from the original build, when research ran on hourly bars (and daily bars for
 NASDAQ). Research and live decisions now use 15-minute bars; see [US stocks vs. crypto](#us-stocks-vs-crypto).
 
-* **Automated tests: 635 pass** as of December 22, 2026 (103 at the original build), plus 7 Playwright
+* **Automated tests: 669 pass** as of December 24, 2026 (103 at the original build), plus 50 Playwright
   browser tests that skip locally without Playwright and run in their own CI job. They cover:
   * ledger math and integrity checks, including split replay
   * split, dividend and unexplained re-adjustment of price history

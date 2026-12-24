@@ -39,6 +39,7 @@ def test_fed_series_count_to_the_scheduled_decision_and_end_with_the_schedule(en
     assert got["days_to_fed"][:3, 0].tolist() == [1, 49, 48] and got["days_since_fed"][1:3, 0].tolist() == [0, 1]
     assert np.isnan(got["days_to_fed"][3, 0]) and np.isnan(got["days_since_fed"][3, 0])
     assert _ts("2026-06-17T18:00:00") in events.FED  # summer time
+    assert "2027-10-27" not in events.FED_DAYS  # a strategy meeting without a rate decision
     assert all(dt.date.fromisoformat(d).weekday() < 5 for d in events.FED_DAYS)
     assert all(20 < gap < 70 for gap in np.diff(events.FED) / DAY)
 

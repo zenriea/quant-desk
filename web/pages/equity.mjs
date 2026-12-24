@@ -32,13 +32,13 @@ function ensureEquityChart() {
   const el = $("#equity-chart");
   const chart = LightweightCharts.createChart(el, { ...themedChartOptions(), autoSize: true });
   // Benchmarks are muted dashed context; only the account carries a last-value label (no label collisions).
-  const mk = (v, style) => chart.addLineSeries({ color: cssVar(v), lineWidth: 1.5, lineStyle: style, priceLineVisible: false, lastValueVisible: false });
+  const mk = (v, style) => chart.addSeries(LightweightCharts.LineSeries, { color: cssVar(v), lineWidth: 1.5, lineStyle: style, priceLineVisible: false, lastValueVisible: false });
   // The account line is ink; it takes the reserved live cyan only while capital is actually deployed.
   const area = () => { const live = (state.s?.positions.length || 0) > 0;
     return { lineColor: cssVar(live ? "--live" : "--text-primary"), topColor: live ? cssVar("--live-soft") : "rgba(0,0,0,0)", bottomColor: "rgba(0,0,0,0)" }; };
   const bench = mk("--series-2", 2), btc = mk("--series-3", 1);  // dashed QQQ, dotted BTC  // added first so the account line draws on top
   const own = mk("--series-1", 0);  // the account without idle cash in QQQ; empty until some was held
-  const acct = chart.addAreaSeries({ ...area(), lineWidth: 2.5, priceLineVisible: false, lastValueVisible: true });
+  const acct = chart.addSeries(LightweightCharts.AreaSeries, { ...area(), lineWidth: 2.5, priceLineVisible: false, lastValueVisible: true });
   const c = { chart, acct, bench, btc, own };
   c.theme = () => { chart.applyOptions(themedChartOptions()); c.acct.applyOptions(area()); c.bench.applyOptions({ color: cssVar("--series-2") }); c.btc.applyOptions({ color: cssVar("--series-3") }); c.own.applyOptions({ color: cssVar("--series-1") }); };
   chart.subscribeCrosshairMove((p) => {

@@ -141,8 +141,8 @@ export async function openExperiment(id) {
   if (el) details.addEventListener("toggle", () => {
     if (!details.open || !el.isConnected || state.charts.exp) return;
     const chart = LightweightCharts.createChart(el, { ...themedChartOptions(), autoSize: true });
-    const b = chart.addLineSeries({ color: cssVar("--series-2"), lineWidth: 1.5, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
-    const a = chart.addLineSeries({ color: cssVar("--text-primary"), lineWidth: 2, priceLineVisible: false });
+    const b = chart.addSeries(LightweightCharts.LineSeries, { color: cssVar("--series-2"), lineWidth: 1.5, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
+    const a = chart.addSeries(LightweightCharts.LineSeries, { color: cssVar("--text-primary"), lineWidth: 2, priceLineVisible: false });
     const toS = (c) => (c?.ts || []).map((tt, i) => ({ time: tt, value: c.v[i] })).filter((p, i, arr) => i === 0 || p.time > arr[i - 1].time);
     a.setData(toS(e.equity_curve.test)); b.setData(toS(e.equity_curve.test_benchmark)); chart.timeScale().fitContent();
     chart.subscribeCrosshairMove((p) => { const x = p?.time ? p.seriesData.get(a) : null, y = p?.time ? p.seriesData.get(b) : null;

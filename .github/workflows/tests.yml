@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.12", "3.13", "3.14"]
+        python-version: ["3.12", "3.13", "3.14", "3.15"]
     env:
       PYTHONUTF8: "1"
       QD_MARKET_DATA: synthetic
@@ -54,7 +54,7 @@ jobs:
           cache-dependency-path: requirements*.txt
       - name: Install dependencies and Chromium
         run: |
-          python -m pip install -r requirements-dev.txt playwright==1.65.2
+          python -m pip install -r requirements-dev.txt playwright==1.66.1
           python -m playwright install --with-deps chromium
       # The browser tests skip when Playwright is missing; -rs plus this guard makes a skip fail the job.
       - name: Run browser tests

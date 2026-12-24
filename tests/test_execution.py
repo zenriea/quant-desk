@@ -123,8 +123,8 @@ def test_costs_model():
     c = DEFAULT_SETTINGS["costs"]["NASDAQ"]
     assert costs.fees("NASDAQ", "buy", 100, 100, c) == 0.0
     sell = costs.fees("NASDAQ", "sell", 100, 100, c)
-    assert sell == pytest.approx(10000 * 20.6 / 1e6 + 100 * 0.000166)
-    assert costs.fees("NASDAQ", "sell", 1e6, 1, c) >= 8.30  # TAF capped, SEC fee not
+    assert sell == pytest.approx(10000 * 20.6 / 1e6 + 100 * 0.000195)
+    assert costs.fees("NASDAQ", "sell", 1e6, 1, c) >= 9.79  # TAF capped, SEC fee not
     k = DEFAULT_SETTINGS["costs"]["CRYPTO"]
     assert costs.fees("CRYPTO", "buy", 1, 10000, k) == pytest.approx(25.0)
     assert costs.impact_bps(1e6, 1e8, 0.02, c) > costs.impact_bps(1e4, 1e8, 0.02, c)
