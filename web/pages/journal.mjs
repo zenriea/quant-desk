@@ -1,39 +1,44 @@
-// The analyst journal.
+// The desk's own log, one tab of the journal page. The operator's trade journal is in trade-journal.mjs.
 import { EVENT_KINDS, gateLabel, groupJournal, journalMatches, journalPresentation, readable, storedWords, strategyName } from "../ui-model.mjs";
 import { $, isOperator, state } from "../core/state.mjs";
 import { authorLabel, cap, clock24, day, dt, esc, pct, rich, technical, zone } from "../core/format.mjs";
 import { api } from "../core/api.mjs";
+import { plural, t } from "../core/i18n.mjs";
 import { refresh } from "../core/boot.mjs";
 import { fail, toast } from "../components/ui.mjs";
 import { renderEvents } from "./overview.mjs";
 import { renderCheckin } from "./pipeline.mjs";
 import { recordsOpen, renderTab } from "./records.mjs";
+import { resetTrades, tradesChanged } from "./trade-journal.mjs";
 
 // Journal entries worth interrupting the operator for (research outcomes, trades, risk).
 function notifyFromJournal(j) {
   if (j.author === "operator") return;  // the operator's own action already got its confirmation
-  const { kind, title: t } = journalPresentation(j), refs = j.refs || {};
-  const research = j.kind === "research" || j.kind === "decision" || (j.kind === "test" && /^Re-judged/.test(t));
-  const failed = j.kind === "system" && /failed|paused|could not/i.test(t);
+  const { kind, title } = journalPresentation(j), refs = j.refs || {};
+  const research = j.kind === "research" || j.kind === "decision" || (j.kind === "test" && /^Re-judged/.test(title));
+  const failed = j.kind === "system" && /failed|paused|could not/i.test(title);
   if (!(research || failed || j.kind === "fill" || j.kind === "risk")) return;
-  const tone = j.kind === "risk" || failed ? "bad" : kind === "probe" ? "probe" : /^(Allocating|New strategy live)/.test(t) || j.kind === "fill" ? "good" : "info";
-  const body = Array.isArray(refs.trade_checks) ? "See the journal for recorded evidence and the analyst’s rationale." : readable(j.body);
-  toast(readable(t), { tone, detail: body.slice(0, 160) + (body.length > 160 ? "…" : ""), exp: refs.experiment_id });
+  const tone = j.kind === "risk" || failed ? "bad" : kind === "probe" ? "probe" : /^(Allocating|New strategy live)/.test(title) || j.kind === "fill" ? "good" : "info";
+  const body = Array.isArray(refs.trade_checks) ? t("See the journal for recorded evidence and the analyst’s rationale.") : readable(j.body);
+  toast(readable(title), { tone, detail: body.slice(0, 160) + (body.length > 160 ? "…" : ""), exp: refs.experiment_id });
 }
 
 // One section shows at a time. It opens on what was decided; "All" is the whole journal.
-const KINDS = [["decisions", "Decisions", ["decision", "review", "risk"]], ["trading", "Trading", ["intent", "order", "fill"]],
-  ["research", "Research", ["observation", "research", "hypothesis", "test"]], ["system", "System", ["system", "data"]]];
+const KINDS = [["decisions", t("Decisions"), ["decision", "review", "risk"]], ["trading", t("Trading"), ["intent", "order", "fill"]],
+  ["research", t("Research"), ["observation", "research", "hypothesis", "test"]], ["system", t("System"), ["system", "data"]]];
+const KIND_NAME = { observation: t("Observation"), research: t("Research"), hypothesis: t("Hypothesis"), test: t("Test"), decision: t("Decision"), review: t("Review"), risk: t("Risk"),
+  intent: t("Intent"), order: t("Order"), fill: t("Fill"), system: t("System"), data: t("Data"), probe: t("Probe") };
 const activeKinds = () => new Set(KINDS.filter(([k]) => state.filter.has(k)).flatMap(([, , ks]) => ks));
 const FILTER_STORAGE = "qd-journal-section";
 export function restoreJournalFilters() {
+  resetTrades();  // boot() calls this at every sign-in, once the reader's role is known
   try {
     const saved = localStorage.getItem(FILTER_STORAGE);
     if (saved === "" || KINDS.some(([key]) => key === saved)) state.filter = new Set(saved ? [saved] : []);
   } catch {}
 }
 export function renderFilters() {
-  $("#filters").innerHTML = [...KINDS, ["", "All"]].map(([k, l]) => { const on = k ? state.filter.has(k) : !state.filter.size;
+  $("#filters").innerHTML = [...KINDS, ["", t("All")]].map(([k, l]) => { const on = k ? state.filter.has(k) : !state.filter.size;
     return `<button class="fchip ${on ? "on" : ""}" data-k="${k}" aria-pressed="${on}">${l}</button>`; }).join("");
 }
 function mergeJournal(rows) {
@@ -60,20 +65,20 @@ async function loadOlder() {
   mergeJournal(rows); renderFeed();
 }
 const moreButton = document.createElement("button");
-Object.assign(moreButton, { type: "button", className: "btn feed-more", textContent: "Load more" });
+Object.assign(moreButton, { type: "button", className: "btn feed-more", textContent: t("Load more") });
 moreButton.dataset.jid = "more";
 moreButton.addEventListener("click", async () => {
   if (moreButton.ariaBusy === "true") return;  // not disabled: that would drop the keyboard focus
   if (moreButton.dataset.loaded) { state.paged += PAGE; renderFeed(); return; }  // already here, only past the display cap
   moreButton.ariaBusy = "true";
-  try { await loadOlder(); } catch (err) { fail(err, "Could not load older journal entries."); }
+  try { await loadOlder(); } catch (err) { fail(err, t("Could not load older journal entries.")); }
   moreButton.ariaBusy = "false";
 });
 async function loadFilteredJournal() {
   const key = filterKey(), stream = state.es;
   if (!key || state.oldest[key] != null || !loadedTo(key)) return;
   try { await loadOlder(); } catch (err) {
-    if (state.es === stream) fail(err, "Could not load older filtered journal entries.");
+    if (state.es === stream) fail(err, t("Could not load older filtered journal entries."));
   }
 }
 $("#filters").addEventListener("click", async (e) => {
@@ -98,46 +103,46 @@ async function searchJournal() {
     if ($("#journal-search").value.trim() !== query) return;  // a newer search is on its way
     state.search = { query, kinds, rows: stored.length ? rows.filter((j) => journalMatches(j, query)) : rows, capped: rows.length >= 200 };
     renderFeed();
-  } catch (err) { fail(err, "Could not search the full journal."); }
+  } catch (err) { fail(err, t("Could not search the full journal.")); }
 }
 $("#journal-search").addEventListener("input", () => {
   renderFeed(); $("#feed").scrollTop = 0;
   clearTimeout(searchTimer); searchTimer = setTimeout(searchJournal, 300);
 });
-// The journal reads as a log: one aligned time column, an explicit kind label, then the entry.
+// The journal reads as a log: one aligned time column, an explicit kind label, then the entry. A long text shows its first line.
+const LONG = 110;
+const reference = (attr, id, text) => `<a href="#" data-${attr}="${id}">${text}</a>`;
 const dayKey = (ts) => new Date(ts * 1000).toDateString();
 function entryHTML(j, fresh) {
   const refs = j.refs || {};
   const { kind, title } = journalPresentation(j);
   const links = [];
-  if (refs.experiment_id) links.push(`<a href="#" data-exp="${refs.experiment_id}">experiment #${refs.experiment_id}</a>`);
-  if (refs.strategy_id) links.push(`<a href="#" data-strat="${refs.strategy_id}">${kind === "probe" ? "probe" : "strategy"} #${refs.strategy_id}</a>`);
-  if (refs.order_id) links.push(`<a href="#" data-order="${refs.order_id}">order #${refs.order_id}</a>`);
-  if (j.llm_call_id && isOperator()) links.push(`<a href="#" data-llm="${j.llm_call_id}">model inputs</a>`);
+  if (refs.experiment_id) links.push(reference("exp", refs.experiment_id, t("experiment #{id}", { id: refs.experiment_id })));
+  if (refs.strategy_id) links.push(reference("strat", refs.strategy_id, kind === "probe" ? t("probe #{id}", { id: refs.strategy_id }) : t("strategy #{id}", { id: refs.strategy_id })));
+  if (refs.order_id) links.push(reference("order", refs.order_id, t("order #{id}", { id: refs.order_id })));
+  if (j.llm_call_id && isOperator()) links.push(reference("llm", j.llm_call_id, t("model inputs")));
   const checks = refs.trade_checks;
   const decision = refs.decision_evidence;
-  const next = decision?.outcome === "allocate" ? "Admitted to regular paper trading, subject to allocation limits." :
-    decision?.outcome === "revise" ? "Revision recorded. No regular allocation for these rules." :
-    decision?.outcome === "reject" ? "No regular allocation. Any paper probe is a separate decision." : null;
+  const next = decision?.outcome === "allocate" ? t("Admitted to regular paper trading, subject to allocation limits.") :
+    decision?.outcome === "revise" ? t("Revision recorded. No regular allocation for these rules.") :
+    decision?.outcome === "reject" ? t("No regular allocation. Any paper probe is a separate decision.") : null;
   const hasChecks = Array.isArray(checks) && checks.length > 0;
   // A promotion decision leads with its recorded test result; the analyst's rationale is one click away.
   // A "no experiment" entry leads with its reason; the recorded trade counts behind it are one click away.
-  const long = !next && (j.body || "").length > 420;
-  const evidence = next ? `<div class="entry-evidence"><b>Recorded test result</b>
-    <p>Historical return after costs: ${pct(decision.test_return)}, Trades: ${esc(decision.test_trades ?? "–")}.
-    ${decision.gates_passed ? "All gates passed." : `Missed gates: ${decision.failed_gates.map((g) => esc(gateLabel(g))).join(", ")}.`}</p>
-    <p><b>Next:</b> ${next}</p></div>` : "";
-  const counts = hasChecks ? `<details class="entry-details"><summary>View evidence, ${checks.length} trade count${checks.length === 1 ? "" : "s"}</summary><ul>${checks.map((c) =>
-    `<li><a href="#" data-exp="${esc(c.experiment_id)}">Experiment #${esc(c.experiment_id)}</a>: ${esc(c.trades)} trades; ${c.trades >= c.minimum ? "met" : "below"} the minimum of ${esc(c.minimum)}.</li>`).join("")}</ul></details>` : "";
+  const long = !next && ((j.body || "").length > LONG || /\n/.test(j.body));
+  const evidence = next ? `<p class="entry-evidence"><b>${t("Recorded test result")}</b>: ${t("{return} after costs in {trades} trades.", { return: pct(decision.test_return), trades: esc(decision.test_trades ?? "–") })}
+    ${decision.gates_passed ? t("All gates passed.") : t("Missed gates: {gates}.", { gates: decision.failed_gates.map((g) => esc(gateLabel(g))).join(", ") })} ${next}</p>` : "";
+  const counts = hasChecks ? `<details class="entry-details"><summary>${plural(checks.length, "View evidence, 1 trade count", "View evidence, {n} trade counts")}</summary><ul>${checks.map((c) => {
+    const values = { experiment: reference("exp", esc(c.experiment_id), t("Experiment #{id}", { id: esc(c.experiment_id) })), n: esc(c.trades), minimum: esc(c.minimum) };
+    return `<li>${c.trades >= c.minimum ? t("{experiment}: {n} trades; met the minimum of {minimum}.", values) : t("{experiment}: {n} trades; below the minimum of {minimum}.", values)}</li>`; }).join("")}</ul></details>` : "";
   return `<div class="entry k-${esc(kind)} ${fresh ? "fresh" : ""}" data-jid="${j.id}">
     <time class="entry-time" datetime="${esc(new Date(j.ts * 1000).toISOString())}" title="${esc(dt(j.ts))}">${esc(clock24(j.ts))}</time>
-    <span class="kind ${esc(kind)}">${esc(cap(kind || "entry"))}</span>
+    <span class="kind ${esc(kind)}">${KIND_NAME[kind] ?? esc(cap(kind || "entry"))}</span>
     <div class="entry-title">${rich(title)}</div>
-    <div class="entry-main">${next ? `${evidence}<details><summary>Analyst rationale</summary><div class="entry-body">${rich(j.body)}</div></details>` :
-      `<div class="entry-body ${long || hasChecks ? "clamp" : ""}">${rich(j.body)}</div>
-      ${long ? `<button type="button" class="entry-more" data-more aria-expanded="false">Show more</button>` : ""}${counts}`}${technical([j.title, j.body])}
-      <div class="entry-meta"><span class="author">${authorLabel(j.author)}</span>${j.kind === "intent" ? '<span class="muted">intent, not a fill</span>' : ""}</div>
-      ${links.length ? `<div class="entry-refs">${links.join("")}</div>` : ""}</div></div>`;
+    <div class="entry-meta">${j.kind === "intent" ? `<span>${t("intent, not a fill")}</span>` : ""}${links.join("")}<span class="author">${authorLabel(j.author)}</span></div>
+    <div class="entry-main">${next ? `${evidence}<details class="entry-details"><summary>${t("Analyst rationale")}</summary><div class="entry-body">${rich(j.body)}</div></details>` :
+      `<div class="entry-body ${long || hasChecks ? "clamp" : ""}">${rich(j.body)}</div>${counts}`}${technical([j.title, j.body])}
+      ${long ? `<button type="button" class="entry-more" data-more aria-expanded="false">${t("Show more")}</button>` : ""}</div></div>`;
 }
 // Several strategies waiting for one bar: one row naming the bar, the waiting strategies one click away.
 function groupHTML(g) {
@@ -145,10 +150,10 @@ function groupHTML(g) {
   const links = g.entries.map((j) => j.refs?.strategy_id ? `<li><a href="#" data-strat="${j.refs.strategy_id}">${esc(strategyName(g.names[g.entries.indexOf(j)]))}</a></li>` : `<li>${esc(strategyName(g.names[g.entries.indexOf(j)]))}</li>`);
   return `<div class="entry k-data entry-group" data-jid="${esc(groupKey(g))}">
     <time class="entry-time" datetime="${esc(new Date(last.ts * 1000).toISOString())}" title="${esc(dt(first.ts))} – ${esc(dt(last.ts))}">${esc(clock24(last.ts))}</time>
-    <span class="kind data">Data</span>
-    <div class="entry-title">${g.entries.length} strategies waiting for the ${esc(readable(g.bar))}</div>
-    <div class="entry-main"><details class="entry-details"><summary>Show strategies</summary><ul>${links.join("")}</ul></details>
-      <div class="entry-meta"><span class="author">${authorLabel(last.author)}</span></div></div></div>`;
+    <span class="kind data">${t("Data")}</span>
+    <div class="entry-title">${t("{n} strategies waiting for the {bar}", { n: g.entries.length, bar: esc(readable(g.bar)) })}</div>
+    <div class="entry-meta"><span class="author">${authorLabel(last.author)}</span></div>
+    <div class="entry-main"><details class="entry-details"><summary>${t("Show strategies")}</summary><ul>${links.join("")}</ul></details></div></div>`;
 }
 const groupKey = (g) => `g-${g.entries.map((j) => j.id).join("-")}`;
 function renderFeed(freshIds = new Set()) {
@@ -173,16 +178,19 @@ function renderFeed(freshIds = new Set()) {
   }
   const items = groupJournal(shown);
   const results = $("#journal-results");
-  const more = matches.length > shown.length ? `, showing ${shown.length}` : "";
-  const summary = query ? `${matches.length}${searched && state.search.capped ? "+" : ""} ${matches.length === 1 ? "match" : "matches"} ${searched ? "in the full history" : "in loaded entries, searching the full history…"}${more}` :
-    matches.length > shown.length ? `Showing ${shown.length} of ${matches.length} loaded entries` : "";
+  const more = matches.length > shown.length, found = { n: `${matches.length}${searched && state.search.capped ? "+" : ""}`, shown: shown.length };
+  const summary = !query ? (more ? t("Showing {shown} of {n} loaded entries", found) : "") :
+    !searched ? plural(matches.length, "1 match in loaded entries, searching the full history…", "{n} matches in loaded entries, searching the full history…") :
+    more ? t("{n} matches in the full history, showing {shown}", found) : plural(matches.length, "1 match in the full history", "{n} matches in the full history", found);
   if (results.textContent !== summary) results.textContent = summary;
   // Journal records are immutable. Leave retained nodes attached (including their
   // buttons, expanded bodies and text selection) and insert only the new records.
   const previous = new Map([...feed.children].map((node) => [node.dataset.jid || node.dataset.dayStart, node]));
   const desired = [], template = document.createElement("template");
   if (!items.length) {  // "Load more" may still follow: the cache cap can push out every entry of a filter
-    const text = query ? (searched ? "No matches in the full history. Try a different search or change the filters." : "Searching the full history…") : end > 0 ? `No loaded entries${state.filter.size ? " for these filters" : ""}.` : `Nothing here yet${state.filter.size ? ". All shows the whole journal" : ""}.`;
+    const filtered = state.filter.size > 0;
+    const text = query ? (searched ? t("No matches in the full history. Try a different search or change the filters.") : t("Searching the full history…")) :
+      end > 0 ? (filtered ? t("No loaded entries for these filters.") : t("No loaded entries.")) : filtered ? t("Nothing here yet. All shows the whole journal.") : t("Nothing here yet.");
     let note = previous.get(text);
     if (!note) { note = document.createElement("div"); note.className = "empty"; note.dataset.jid = note.textContent = text; }
     desired.push(note); previous.delete(text);
@@ -221,7 +229,7 @@ function renderFeed(freshIds = new Set()) {
 $("#feed").addEventListener("click", (e) => {
   const m = e.target.closest("[data-more]"); if (!m) return;
   const collapsed = m.closest(".entry").querySelector(".entry-body").classList.toggle("clamp");
-  m.setAttribute("aria-expanded", String(!collapsed)); m.textContent = collapsed ? "Show more" : "Show less";
+  m.setAttribute("aria-expanded", String(!collapsed)); m.textContent = collapsed ? t("Show more") : t("Show less");
 });
 export async function loadJournal() {
   const rows = await api(FIRST_PAGE);
@@ -254,8 +262,9 @@ function connectStream() {
     if (EVENT_KINDS.includes(j.kind)) { state.events = [j, ...state.events].slice(0, 60); renderEvents(); }
     notifyFromJournal(j);
     if (["fill", "decision", "review", "risk", "test"].includes(j.kind)) refresh();
+    if (j.kind === "fill") tradesChanged();
     if (["test", "decision"].includes(j.kind) && state.tab === "research" && recordsOpen() && !$("#drawer-root").innerHTML) renderTab();
   });
-  es.onopen = () => { $("#live-badge").className = "badge ok"; $("#live-badge").innerHTML = '<span class="dot"></span>live'; };
-  es.onerror = () => { $("#live-badge").className = "badge bad"; $("#live-badge").innerHTML = '<span class="dot"></span>reconnecting'; };
+  es.onopen = () => { $("#live-badge").className = "badge ok"; $("#live-badge").innerHTML = `<span class="dot"></span>${t("live")}`; };
+  es.onerror = () => { $("#live-badge").className = "badge bad"; $("#live-badge").innerHTML = `<span class="dot"></span>${t("reconnecting")}`; };
 }

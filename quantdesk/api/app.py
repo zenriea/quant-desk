@@ -20,8 +20,9 @@ import logging
 import secrets
 import time
 from collections import defaultdict
+from datetime import date
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -150,6 +151,24 @@ class AskBody(BaseModel):
 class IdeaBody(BaseModel):
     venue: Literal["NASDAQ", "CRYPTO"]
     text: str = Field(min_length=10, max_length=1000, strict=True)
+
+
+class NoteBody(BaseModel):
+    note: str = Field("", max_length=4000, strict=True)
+    setup: str = Field("", max_length=60, strict=True)
+    tags: list[Annotated[str, Field(max_length=30, strict=True)]] = Field([], max_length=12)
+    mistakes: list[Annotated[str, Field(max_length=60, strict=True)]] = Field([], max_length=12)
+    emotion: Literal["calm", "confident", "unsure", "anxious", "fomo", "greedy", "frustrated"] | None = None
+    followed_plan: bool | None = Field(None, strict=True)
+
+
+class NewNoteBody(NoteBody):
+    fill_id: int | None = Field(None, ge=1, strict=True)
+    day: date | None = None
+
+
+class EditNoteBody(NoteBody):
+    updated_at: float
 
 
 @app.post("/api/login")
@@ -347,6 +366,55 @@ async def get_journal(after_id: int = Query(0, ge=0), limit: int = Query(100, ge
     """Newest entries first. ``q`` searches the full history (``stored``: see journal.search_clause); ``before_id`` pages further back."""
     return await run_in_threadpool(journal.recent, min(limit, 500), after_id, kind.split(",") if kind else None,
                                    q, before_id, stored)
+
+
+@app.get("/api/journal/trades", dependencies=[Depends(require_auth)])
+async def journal_trades():
+    """Every closed trade in one short row each; a single one with its explanation is at ``/api/journal/trades/{fill_id}``."""
+    from ..trading.autopsy import round_trips
+    return JSONResponse(await run_in_threadpool(round_trips))  # plain numbers and text: skips a slow walk over thousands of rows
+
+
+@app.get("/api/journal/trades/{fill_id}", dependencies=[Depends(require_auth)])
+async def journal_trade(fill_id: int):
+    from ..trading.autopsy import autopsies
+    found = await run_in_threadpool(autopsies, 1, None, 0, fill_id)
+    if not found:
+        raise HTTPException(404, "no such closed trade")
+    return found[0]
+
+
+async def _note(work, *args, **fields):
+    from .. import trade_notes
+    try:
+        return await run_in_threadpool(getattr(trade_notes, work), *args, **fields)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except trade_notes.Conflict as e:
+        raise HTTPException(409, str(e))
+
+
+@app.get("/api/journal/notes", dependencies=[Depends(require_operator)])  # personal: never on a viewer's page
+async def notes():
+    return await _note("listing")
+
+
+@app.post("/api/journal/notes", dependencies=[Depends(require_write)])
+async def add_note(body: NewNoteBody):
+    return await _note("add", **body.model_dump(mode="json"))
+
+
+@app.post("/api/journal/notes/{nid}", dependencies=[Depends(require_write)])
+async def change_note(nid: int, body: EditNoteBody):
+    return await _note("change", nid, **body.model_dump())
+
+
+@app.delete("/api/journal/notes/{nid}", dependencies=[Depends(require_write)])
+async def remove_note(nid: int):
+    await _note("remove", nid)
+    return {"ok": True}
 
 
 @app.get("/api/stream", dependencies=[Depends(require_auth)])

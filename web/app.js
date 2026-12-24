@@ -25,7 +25,7 @@ import "./pages/orders.mjs";
 import "./pages/market.mjs";
 import "./pages/system.mjs";
 import "./pages/details.mjs";
-import "./pages/ask.mjs";
+import { openAsk } from "./pages/ask.mjs";
 
 // Strips that scroll sideways on phones show a fade on the side that has more items.
 function edgeCue(el) {
@@ -89,7 +89,7 @@ document.addEventListener("keydown", (e) => {
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   const tabs = TAB_KEYS.filter((x) => !operatorTab(x) || isOperator());
   if (k === "?") showShortcuts();
-  else if (k === "/" && isOperator()) { goTo("journal"); $("#ask-input").focus(); $("#ask-input").scrollIntoView({ block: "nearest" }); }
+  else if (k === "/" && isOperator()) { goTo("journal"); openAsk(); }
   else if (k === "o") goTo("overview");
   else if (k === "p") goTo("performance");
   else if (k === "j") goTo("journal");
