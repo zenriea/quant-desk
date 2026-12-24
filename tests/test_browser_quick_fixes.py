@@ -69,10 +69,11 @@ def test_no_column_is_clipped_on_a_laptop(desk):
     page.goto("http://desk.test/")
     positions = page.locator("#positions")
     pw.expect(positions.locator("[data-pos]")).to_have_count(10, timeout=30000)
-    pw.expect(positions.get_by_role("columnheader", name="Weight")).to_be_visible()
-    for width in (1440, 1920):
+    for width in (1920, 1440):
         page.set_viewport_size({"width": width, "height": 900})
         assert positions.evaluate(OVERFLOW) <= 0, width
+        # Beside the building a laptop has no room for the weight, so the opened row says it (below).
+        pw.expect(positions.get_by_role("columnheader", name="Weight", include_hidden=True)).to_be_visible(visible=width == 1920)
     row = positions.locator("[data-pos]").first
     pw.expect(row).to_contain_text("5.7179")
     pw.expect(row).not_to_contain_text("quote mid")
@@ -81,6 +82,7 @@ def test_no_column_is_clipped_on_a_laptop(desk):
     detail = positions.locator(".detail-row")
     pw.expect(detail).to_contain_text("quote mid")
     pw.expect(detail).to_contain_text("GMT+3")
+    pw.expect(detail).to_contain_text("5.7179 at 157.40, 0.9% of the account")
     pw.expect(detail).to_contain_text("with thr = 84")
     pw.expect(detail).to_contain_text("Size: Bought 5.7179 for $900. No target was recorded.")
     pw.expect(detail.get_by_text("{'thr': 84}")).not_to_be_visible()

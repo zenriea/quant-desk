@@ -4,7 +4,7 @@ from test_browser_quick_fixes import desk  # noqa: F401
 
 def test_pages_open_from_their_address_and_survive_back_and_reload(desk):  # noqa: F811
     page, pw = desk
-    for name, shown, title in (("performance", "#performance", "Performance"), ("journal", "#journal", "Analyst journal"), ("limits", "#limits", "Limits & controls"),
+    for name, shown, title in (("performance", "#performance", "Scoreboard"), ("journal", "#journal", "Journal"), ("limits", "#limits", "Limits"),
                                ("system", "#tab-body", "System")):
         page.goto(f"http://desk.test/#{name}")
         pw.expect(page.locator(shown)).to_be_visible(timeout=30000)
@@ -26,7 +26,7 @@ def test_performance_borrows_the_account_chart_and_gives_it_back(desk):  # noqa:
     page.keyboard.press("p")
     pw.expect(page.locator("#performance #equity-chart")).to_be_visible()
     pw.expect(page.get_by_role("region", name="Strategies and probes")).to_be_visible()
-    pw.expect(page.get_by_role("heading", name="Benchmark comparisons")).to_be_visible()
+    pw.expect(page.get_by_role("heading", name="Rivals")).to_be_visible()
     page.keyboard.press("o")
     pw.expect(page.locator("#overview #equity-chart")).to_be_visible()
     assert chart.evaluate("el => el.getBoundingClientRect().bottom") <= 900

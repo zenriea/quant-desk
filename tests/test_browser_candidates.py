@@ -110,7 +110,7 @@ def test_equity_chart_survives_updates_while_hidden(pipeline_page):
     chart.scroll_into_view_if_needed()
     page.wait_for_timeout(500)
     before = chart.screenshot()
-    menu = page.locator("#desk-menu")
+    menu = page.locator("#rooms")
     for hidden_for in (1_000, 61_000):  # without and with an equity update while the chart is hidden
         menu.locator('[data-nav="market"]').click()
         pw.expect(chart).to_be_hidden()

@@ -11,7 +11,7 @@ const normal = () => ({
 });
 
 test("a connected paper desk is explicitly labelled paper", () => {
-  assert.deepEqual(deskHealth(normal()), { tone: "ok", label: "Desk online · paper mode" });
+  assert.deepEqual(deskHealth(normal()), { tone: "ok", label: "Desk online, paper mode" });
 });
 
 for (const [flag, label] of [
@@ -36,7 +36,7 @@ test("an offline worker is never reported as a paused-but-healthy worker", () =>
 
 test("pause makes it clear that exit monitoring continues", () => {
   const s = normal(); s.controls.paused = true;
-  assert.deepEqual(deskHealth(s), { tone: "warn", label: "Agent paused · exits monitored" });
+  assert.deepEqual(deskHealth(s), { tone: "warn", label: "Agent paused, exits still watched" });
 });
 
 test("stale data warns without calling the desk offline", () => {
@@ -386,11 +386,11 @@ test("cash-only NASDAQ probe shows its own market event unless paused", () => {
 });
 
 test("window overlap distinguishes recorded zero from missing evidence", () => {
-  assert.equal(holdoutLabel(0, 7), "0 overlapping tests · 7-day lookback");
+  assert.equal(holdoutLabel(0, 7), "0 overlapping tests, 7-day lookback");
   assert.equal(holdoutLabel(null), "Test window overlap unknown");
   assert.equal(holdoutLabel(undefined), "Test window overlap unknown");
-  assert.equal(holdoutLabel(1), "1 overlapping test · lookback not recorded");
-  assert.equal(holdoutLabel(29, 60), "29 overlapping tests · 60-day lookback");
+  assert.equal(holdoutLabel(1), "1 overlapping test, lookback not recorded");
+  assert.equal(holdoutLabel(29, 60), "29 overlapping tests, 60-day lookback");
 });
 
 import { groupJournal } from "../web/ui-model.mjs";
@@ -421,8 +421,8 @@ test("the exposure-matched benchmark holds the desk's share in the market and th
 import { compareExperiments, directionText } from "../web/ui-model.mjs";
 
 test("holdout label shows lifetime reuse next to the lookback count", () => {
-  assert.equal(holdoutLabel(6, 3, 24), "6 overlapping tests · 3-day lookback · 24 overall");
-  assert.equal(holdoutLabel(6, 3, 6), "6 overlapping tests · 3-day lookback");
+  assert.equal(holdoutLabel(6, 3, 24), "6 overlapping tests, 3-day lookback, 24 overall");
+  assert.equal(holdoutLabel(6, 3, 6), "6 overlapping tests, 3-day lookback");
   assert.equal(holdoutLabel(undefined, undefined, 2), "2 overlapping tests overall");
 });
 

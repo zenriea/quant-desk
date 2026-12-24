@@ -104,29 +104,30 @@ def test_phone_warnings_follow_to_every_page(desk):  # noqa: F811
     page.route("**/api/state", lambda route: route.abort())
     page.clock.fast_forward(11000)
     for key in ("journal", "pipeline", "research", "strategies", "system", "floor", "time"):
-        page.locator(f'.desk-nav [data-nav="{key}"]').evaluate("el => el.click()")
+        page.locator(f'.rooms [data-nav="{key}"]').evaluate("el => el.click()")
         for warning in (stop, offline, lost):
             pw.expect(warning).to_be_visible()
         pw.expect(demo).to_be_hidden()  # a notice, not a warning: it stays on the overview
+        assert lost.evaluate(BOX)[3] <= page.locator("#room-banner").evaluate(BOX)[1] or key == "floor", key
         assert lost.evaluate(BOX)[3] <= page.locator("#dashboard").evaluate(BOX)[1], key
         assert page.evaluate("document.documentElement.scrollWidth") == 390, key
 
-    page.locator('.desk-nav [data-nav="overview"]').evaluate("el => el.click()")
+    page.locator('.rooms [data-nav="overview"]').evaluate("el => el.click()")
     pw.expect(demo).to_be_visible()
     assert page.locator("#checkin, #statusbar, #alerts, #connection-alert, #kpis").evaluate_all(order) == [
-        "checkin", "statusbar", "alerts", "connection-alert", "kpis"]
+        "alerts", "connection-alert", "checkin", "kpis", "statusbar"]  # warnings first, then the account
     page.locator("#badges .badge-more").click()
     connect = page.get_by_text("Connect an AI provider")
     connect.click()
     pw.expect(connect).to_be_focused()
     page.set_viewport_size({"width": 641, "height": 844})
     assert page.locator(".topbar, #statusbar, #alerts, #connection-alert, #checkin").evaluate_all(order) == [
-        "topbar", "statusbar", "alerts", "connection-alert", "checkin"]
+        "topbar", "alerts", "connection-alert", "statusbar", "checkin"]
     pw.expect(connect).to_be_focused()
-    page.locator('.desk-nav [data-nav="journal"]').evaluate("el => el.click()")
+    page.locator('.rooms [data-nav="journal"]').evaluate("el => el.click()")
     page.set_viewport_size({"width": 640, "height": 844})
     pw.expect(stop).to_be_visible()
     pw.expect(page.locator("#statusbar")).to_be_hidden()
-    page.locator('.desk-nav [data-nav="overview"]').evaluate("el => el.click()")
+    page.locator('.rooms [data-nav="overview"]').evaluate("el => el.click()")
     pw.expect(page.locator("#badges .badge-more")).to_have_attribute("aria-expanded", "true")
     assert page.locator("#alerts .alert-more").evaluate("el => el.open")

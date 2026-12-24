@@ -90,14 +90,13 @@ export function drawRoom(ctx, key, x0, y0, w, st, f, p) {
       const bx = 10; r(bx, H - 21, 3, 4, "#d9efe8"); r(bx - 2, H - 17, 7, 4, "#d9efe8"); r(bx - 1, H - 16, 5, 3, running ? "#ffb03a" : "#79b8c9");
       if (running && !cold) for (let i = 0; i < 3; i++) r(bx + (i * 3 + t) % 3, H - 23 - (t * 2 + i * 4) % 10, 1, 1, "#ffb03a");
       r(bx + 12, H - 19, 2, 6, STEELD); r(bx + 9, H - 21, 5, 2, STEELD); r(bx + 9, H - 14, 8, 1, STEELD);
-      void per;
     },
     // One arch per gate. The heap in front of each is how many recent ideas stopped there.
     pipeline() {
-      const gates = st.gates.slice(0, Math.max(4, Math.floor((w - 26) / 19))), step = (w - 26) / Math.max(1, gates.length), most = Math.max(1, ...gates.map((g) => g.n));
+      const gates = st.gates.slice(0, Math.max(4, Math.floor((w - 26) / 15))), step = (w - 26) / Math.max(1, gates.length), most = Math.max(1, ...gates.map((g) => g.n));
       r(0, H - 6, w, 3, tone(wall, .7));
       gates.forEach((g, i) => {
-        const x = Math.round(4 + i * step), aw = Math.min(17, Math.round(step) - 2);
+        const x = Math.round(4 + i * step), aw = Math.min(17, Math.floor(step) - 1);
         r(x, 9, aw, H - 12, PAPER); r(x + 1, 7, aw - 2, 2, PAPER); r(x + 3, 6, aw - 6, 1, PAPER); r(x + 3, 13, aw - 6, H - 16, tone(wall, .42)); r(x + 4, 12, aw - 8, 1, tone(wall, .42));
         r(x + aw / 2 - 1, 3, 3, 3, cold ? STEELD : g.n ? "#e2523c" : "#4fc06a");
         const heap = Math.ceil(g.n / most * 9);
@@ -109,9 +108,7 @@ export function drawRoom(ctx, key, x0, y0, w, st, f, p) {
     },
     // Everyone with paper money to look after.
     floor() {
-      const open = st.stocks.open;
       for (let x = 6; x + 26 < w - 2; x += 38) { r(x, 4, 28, 17, PAPER); r(x + 1, 5, 26, 15, p.sky[1]); for (let i = 0; i < 5; i++) { const bh = 4 + (i * 7 + x) % 8; r(x + 1 + i * 5, 20 - bh, 4, bh, p.city2); if (p.night) r(x + 2 + i * 5, 21 - bh, 1, 1, p.pane); } r(x + 14, 4, 1, 17, PAPER); }
-      void open;
       const team = [...st.team, ...(st.where === "floor" ? [st.analyst] : [])], width = (q) => personWidth(q.role), total = team.reduce((a, q) => a + width(q), 0);
       const free = [...team]; let sum = total; while (free.length > 1 && sum > w + free.length * 6) sum -= width(free.pop());
       const gap = free.length > 1 ? Math.min(8, (w - 4 - sum) / (free.length - 1)) : 0; let x = Math.max(2, (w - sum - gap * (free.length - 1)) / 2);

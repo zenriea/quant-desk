@@ -35,8 +35,7 @@ function measure() {
 }
 function measureHouse(width) {
   if (!width) return;  // folded away behind the Lift button
-  const large = !compact.matches && here() === "overview";
-  scale = large || width >= 560 ? 2 : 1;
+  scale = width >= 500 ? 2 : 1;  // the lobby of a wide window, or a tablet
   const W = Math.floor(width / scale);
   layout = plan(W, scale === 2 ? { sign: 12, sky: compact.matches ? 44 : 74, side: 7 } : { sign: compact.matches ? 24 : 19, sky: compact.matches ? 78 : 92, side: 3 });
   canvas.width = W; canvas.height = layout.H;
@@ -105,7 +104,7 @@ export const ROOM_RULES = [
   ["Journal", "The analyst sits here unless a test is running (then: Research) or an order was just filled (then: Trading floor)."],
   ["Research", "One jar per tested idea, or per few ideas once the shelves are full. Green passed every gate."],
   ["Gates", "One arch per gate. The heap in front of it is how many ideas it has stopped."],
-  ["Trading floor", "One desk per live strategy or probe."],
+  ["Trading floor", "One desk per live strategy or probe, as many as fit."],
   ["Scoreboard", "One bar per simulated account, against its own benchmark. The yellow bar is this desk."],
   ["Strategies", "Green cards are live strategies, pink cards are probes."],
   ["Lobby", "The screen draws the paper account's own recorded value."],

@@ -71,7 +71,8 @@
           <button type="button" id="btn-house" aria-haspopup="dialog">What the rooms show</button>
           <button type="button" data-glossary aria-haspopup="dialog">Glossary</button>
           <button type="button" id="btn-keys" aria-haspopup="dialog">Keyboard shortcuts</button>
-          <button type="button" id="btn-about" aria-haspopup="dialog">About QuantDesk</button>
+          <button type="button" class="hidden" id="btn-logout">Sign out</button>
+        <button type="button" id="btn-about" aria-haspopup="dialog">About QuantDesk</button>
           <a href="https://github.com/zenriea/quant-desk" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
         </div>
       </div>
@@ -84,7 +85,6 @@
         <div class="operator-actions">
           <button class="btn ghost theme-toggle" id="btn-theme" title="Switch between day and night" aria-label="Switch between day and night"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
           <button class="btn ghost hidden" id="btn-signin">Sign in</button>
-          <button class="btn ghost hidden" id="btn-logout">Sign out</button>
           <button class="btn operator-only" id="btn-pause"><span>Pause<span class="lbl-long"> agent</span></span></button>
           <div class="kill-cell operator-only" role="group" aria-label="Emergency stop">
             <button class="btn danger" id="btn-stop" aria-label="Emergency stop"><span class="lbl-long">Emergency stop</span><span class="lbl-short">Stop</span></button>
