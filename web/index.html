@@ -220,19 +220,26 @@
             <button class="tab operator-only" role="tab" id="tab-limits" aria-controls="tab-body" aria-selected="false" tabindex="-1" data-tab="limits">Limits &amp; controls</button>
             <button class="tab operator-only" role="tab" id="tab-system" aria-controls="tab-body" aria-selected="false" tabindex="-1" data-tab="system">System</button>
            </div>
-           <div id="research-lead"></div>
-           <section class="idea-box operator-only" id="idea-box" aria-labelledby="idea-heading">
-             <h3 id="idea-heading">Test your own idea</h3>
-             <form id="idea-form">
-               <div class="field"><label for="idea-text">Describe it in plain words. The analyst turns it into rules, then it takes the same sealed test and gates as every other idea.</label>
-                 <textarea id="idea-text" rows="3" minlength="10" maxlength="1000" required placeholder="Buy big tech stocks after three down days in a row and sell after a week"></textarea></div>
-               <div class="idea-actions"><label class="sr-only" for="idea-venue">Market</label>
-                 <select class="sel" id="idea-venue"><option value="NASDAQ">Stocks</option><option value="CRYPTO">Crypto</option></select>
-                 <button class="btn primary" type="submit" id="idea-submit">Test this idea</button>
-                 <span class="muted" id="idea-left" role="status"></span></div>
-             </form>
-             <ul class="idea-list" id="idea-list"></ul>
-           </section>
+           <div id="research-lead">
+             <div id="research-figures"></div>
+             <details class="record-details idea-box operator-only" id="idea-box">
+               <summary><h3 id="idea-heading">Test your own idea</h3> <span class="muted" id="idea-left" role="status"></span></summary>
+               <div class="two-parts">
+                 <form id="idea-form">
+                   <div class="field"><label for="idea-text">Describe it in plain words. The analyst turns it into rules, then it takes the same sealed test and gates as every other idea.</label>
+                     <textarea id="idea-text" rows="3" minlength="10" maxlength="1000" required placeholder="Buy big tech stocks after three down days in a row and sell after a week"></textarea></div>
+                   <div class="idea-actions"><label class="sr-only" for="idea-venue">Market</label>
+                     <select class="sel" id="idea-venue"><option value="NASDAQ">Stocks</option><option value="CRYPTO">Crypto</option></select>
+                     <button class="btn primary" type="submit" id="idea-submit">Test this idea</button></div>
+                 </form>
+                 <ul class="idea-list" id="idea-list"></ul>
+               </div>
+             </details>
+             <details class="record-details why-fail" id="why-fail" hidden>
+               <summary><h3>Why ideas fail</h3> <span class="muted" id="why-top"></span></summary>
+               <div id="why-body"></div>
+             </details>
+           </div>
            <div role="tabpanel" tabindex="0" aria-labelledby="tab-research" id="tab-body"></div>
       </div>
 

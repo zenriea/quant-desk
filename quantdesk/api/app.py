@@ -384,19 +384,21 @@ def _rows(sql, params=(), json_fields=()):
 
 @app.get("/api/experiments", dependencies=[Depends(require_auth)])
 async def experiments(limit: int = Query(100, ge=1, le=500)):
+    """The figures a list shows. The checks, metrics and notes of a record come with the record, /api/experiments/{eid}."""
     def f():
         from ..agent.research_loop import lifetime_reuse_counts
-        rows = _rows("SELECT e.id, e.hypothesis_id, e.created_at, e.completed_at, e.venue, e.kind, e.status, "
-                     "e.chosen_params, e.test, e.gates, e.leakage, e.error, h.title, h.author, "
+        rows = _rows("SELECT e.id, e.created_at, e.venue, e.status, e.test, e.gates, e.leakage, e.error, h.title, h.author, "
                      "json_extract(e.spec,'$.evolved_from[0]') AS variant_of, "
                      "s.id AS strategy_id, s.probe AS strategy_probe, s.status AS strategy_status FROM experiments e "
                      "JOIN hypotheses h ON h.id=e.hypothesis_id "
                      "LEFT JOIN strategies s ON s.id = (SELECT id FROM strategies WHERE experiment_id=e.id ORDER BY id DESC LIMIT 1) "
-                     "ORDER BY e.id DESC LIMIT ?", (limit,),
-                     ("chosen_params", "test", "gates", "leakage"))
+                     "ORDER BY e.id DESC LIMIT ?", (limit,), ("test", "gates", "leakage"))
         lifetime = lifetime_reuse_counts([r["id"] for r in rows])
         for r in rows:
             r["holdout_reuse_lifetime"] = lifetime.get(r["id"])
+            for part, keys in (("test", ("total_return", "sharpe", "n_trades")), ("leakage", ("holdout_reuse_count", "deflation_window_days"))):
+                r[part] = r[part] and {k: r[part].get(k) for k in keys}
+            r["gates"] = r["gates"] and {"failed": r["gates"].get("failed") or [], "n_checks": len(r["gates"].get("checks") or [])}
         return rows
     return await run_in_threadpool(f)
 

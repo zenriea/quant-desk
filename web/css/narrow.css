@@ -125,6 +125,10 @@
   .journal-search { flex-basis: 100%; }
   .ask form { grid-template-columns: 1fr; }
   .journal-log { order: -1; }
+  /* four figures on two lines, the probes under them */
+  #research-figures, .figures.side { display: grid; } #research-figures section + section { margin: 10px 0 0; padding: 10px 0 0; border-left: 0; border-top: 1px solid var(--border); }
+  #research-figures .figures.side { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .list-note { flex-basis: 100%; } .two-parts { grid-template-columns: minmax(0, 1fr); } #why-body .bars { columns: auto; }
   .story { grid-template-columns: 1fr; gap: 0; }
   .story dd { margin-bottom: 8px; }
   .drawer-h { padding: 18px 16px 12px; }
@@ -165,15 +169,20 @@
   /* the research table becomes a list */
   :is(.research-tbl, .stack-tbl), :is(.research-tbl, .stack-tbl) tbody { display: block; }
   :is(.research-tbl, .stack-tbl) thead { display: none; }
-  .phone-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 10px; }
-  :is(.research-tbl, .stack-tbl) tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 14px; padding: 16px 0; border-top: 1px solid var(--border); }
+  .phone-sort { display: flex; flex: 1 0 100%; align-items: center; gap: 10px; }
+  .phone-sort label { white-space: nowrap; }
+  .phone-sort select { flex: 1; min-width: 0; }
+  :is(.research-tbl, .stack-tbl) tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 14px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .research-tbl tr { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .research-tbl td:is(.state, .gates) { grid-row: 2; grid-column: span 2; }
+  .research-tbl td.state + td { grid-column: span 2; }
+  .grave-tbl .detail-row { display: block; padding: 0 0 10px; border: 0; }
+  .grave .row-toggle { min-height: 44px; }
   :is(.research-tbl, .stack-tbl) td { display: block; padding: 0; border: 0; background: none !important; text-align: left !important; min-width: 0 !important; }
   .research-tbl td.id-cell { display: none; }
-  :is(.research-tbl, .stack-tbl) td:is(.hyp, .gates, [data-label="Status"], [data-label="Holding now"]) { grid-column: 1 / -1; }
-  .research-tbl td.gates { white-space: normal; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
-  .research-tbl td.gates .chips { margin: 0; }
-  .research-tbl .gate-more { flex-basis: 100%; margin: 0; }
-  :is(.research-tbl, .stack-tbl) td[data-label]:not([data-label="Status"], .gates)::before { content: attr(data-label); display: block; font-size: 14px; color: var(--text-muted); }
+  :is(.research-tbl, .stack-tbl) td:is(.hyp, .what) { grid-column: 1 / -1; }
+  .research-tbl :is(td.gates, .cell-sub), .tbl.dense .r { white-space: normal; }
+  :is(.research-tbl, .stack-tbl) td[data-label]:not(.state, .gates)::before { content: attr(data-label); display: block; font-size: 14px; color: var(--text-muted); }
   .research-tbl td .cell-sub { overflow-wrap: anywhere; }
 }
 
