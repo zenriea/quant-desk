@@ -845,3 +845,14 @@ test("trade labels that would overlap become one, and part again with room", asy
   assert.deepEqual(tradeMarkers(fills, times, 1).map((m) => m.text), ["buy 1.5", "buy 2", "sell 1", "cover 1"]);
   assert.equal(tradeMarkers(fills, times, 10)[0].text, "3 trades");
 });
+
+test("number and date formatters are made once and read like the browser's own", async () => {
+  const { dateFormat, numberFormat } = await import("../web/ui-model.mjs");
+  const money = { minimumFractionDigits: 2, maximumFractionDigits: 2 }, clock = { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" };
+  assert.equal(numberFormat(money), numberFormat({ ...money }));
+  assert.equal(dateFormat(clock), dateFormat({ ...clock }));
+  assert.notEqual(numberFormat(money), numberFormat({ ...money, maximumFractionDigits: 4 }));
+  assert.notEqual(dateFormat(clock), dateFormat(clock, "de-DE"));
+  for (const v of [0, -0, -1234.565, 1e9, 0.004]) assert.equal(numberFormat(money).format(v), v.toLocaleString("en-US", money));
+  assert.equal(dateFormat(clock).format(1794409200000), new Date(1794409200000).toLocaleString("en-US", clock));
+});

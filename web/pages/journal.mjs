@@ -7,7 +7,7 @@ import { refresh } from "../core/boot.mjs";
 import { fail, toast } from "../components/ui.mjs";
 import { renderEvents } from "./overview.mjs";
 import { renderCheckin } from "./pipeline.mjs";
-import { renderTab } from "./records.mjs";
+import { recordsOpen, renderTab } from "./records.mjs";
 
 // Journal entries worth interrupting the operator for (research outcomes, trades, risk).
 function notifyFromJournal(j) {
@@ -47,6 +47,7 @@ function mergeJournal(rows) {
 // The feed starts with one page and "Load more" adds the next. state.oldest says how far back each filter is loaded
 // without a gap (0: to the beginning); "" is the unfiltered feed, which covers every kind.
 const PAGE = 20;
+export const FIRST_PAGE = `/api/journal?limit=${PAGE + 1}`;
 const filterKey = () => [...activeKinds()].join(",");
 const loadedTo = (key) => Math.min(state.oldest[key] ?? Infinity, state.oldest[""] ?? Infinity);
 // One entry more than a page is asked for, to know whether another page follows.
@@ -223,7 +224,7 @@ $("#feed").addEventListener("click", (e) => {
   m.setAttribute("aria-expanded", String(!collapsed)); m.textContent = collapsed ? "Show more" : "Show less";
 });
 export async function loadJournal() {
-  const rows = await api(`/api/journal?limit=${PAGE + 1}`);
+  const rows = await api(FIRST_PAGE);
   state.oldest = { "": pageEnd(rows) }; state.paged = 0;
   state.journal = rows; state.lastId = rows.length ? rows[0].id : 0;
   // After a run of restarts the first page is all system entries, and the check-in still needs the latest real one.
@@ -231,6 +232,8 @@ export async function loadJournal() {
     mergeJournal(await api(`/api/journal?limit=1&kind=${KINDS.filter(([k]) => k !== "system").flatMap(([, , kinds]) => kinds).join(",")}`));
   renderFeed(); renderCheckin();
   connectStream();
+}
+export async function loadEvents() {
   // The first page may hold none of them; 60 leaves room for a burst of fills that reads as one event.
   const events = await api(`/api/journal?limit=60&kind=${EVENT_KINDS.join(",")}`), seen = new Set(events.map((j) => j.id));
   state.events = [...state.events.filter((j) => !seen.has(j.id) && j.id > (events[0]?.id ?? 0)), ...events];
@@ -251,7 +254,7 @@ function connectStream() {
     if (EVENT_KINDS.includes(j.kind)) { state.events = [j, ...state.events].slice(0, 60); renderEvents(); }
     notifyFromJournal(j);
     if (["fill", "decision", "review", "risk", "test"].includes(j.kind)) refresh();
-    if (["test", "decision"].includes(j.kind) && state.tab === "research" && !$("#drawer-root").innerHTML) renderTab();
+    if (["test", "decision"].includes(j.kind) && state.tab === "research" && recordsOpen() && !$("#drawer-root").innerHTML) renderTab();
   });
   es.onopen = () => { $("#live-badge").className = "badge ok"; $("#live-badge").innerHTML = '<span class="dot"></span>live'; };
   es.onerror = () => { $("#live-badge").className = "badge bad"; $("#live-badge").innerHTML = '<span class="dot"></span>reconnecting'; };

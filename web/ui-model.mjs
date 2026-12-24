@@ -351,17 +351,27 @@ export function gateCount(total, failed) {
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
 // ---------------------------------------------------------------- display copy
+// Making a formatter costs far more than using one, and a page shows hundreds of figures.
+const formatters = new Map();
+function formatter(Kind, locale, options) {
+  const key = `${Kind === Intl.NumberFormat ? "number" : "date"} ${locale} ${JSON.stringify(options)}`;
+  if (!formatters.has(key)) formatters.set(key, new Kind(locale, options));
+  return formatters.get(key);
+}
+export const numberFormat = (options) => formatter(Intl.NumberFormat, "en-US", options);
+// Pass null as the locale for the browser's own.
+export const dateFormat = (options, locale = "en-US") => formatter(Intl.DateTimeFormat, locale ?? undefined, options);
 // US separators, like the text the server writes. A loss that rounds away is zero, never "−$0".
 export function formatMoney(v, digits = 0) {
   if (v == null || isNaN(v)) return "–";
-  const text = Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const text = numberFormat({ minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Math.abs(v));
   return (v < 0 && /[1-9]/.test(text) ? "−$" : "$") + text;
 }
 // Five significant digits, whole units always kept: the rest is worth under a cent per hundred dollars held.
 export function formatQty(v) {
   if (v == null) return "–";
   const digits = v ? Math.min(10, Math.max(0, 4 - Math.floor(Math.log10(Math.abs(v))))) : 0;
-  return Number(v).toLocaleString("en-US", { maximumFractionDigits: digits });
+  return numberFormat({ maximumFractionDigits: digits }).format(v);
 }
 // The analyst's older names read like file names: "exp2_rel_strength_vs_qqq_2to4w" becomes "Relative strength vs QQQ 2 to 4 weeks".
 const NAME_WORDS = { qqq: "QQQ", spy: "SPY", btc: "BTC", eth: "ETH", sol: "SOL", etf: "ETF", etfs: "ETFs", lowvol: "low-volatility", highvol: "high-volatility", vol: "volatility", rel: "relative", mom: "momentum" };
@@ -371,7 +381,7 @@ export const strategyName = (name) => /_/.test(name ?? "") ? cap(name.replace(/^
   .replace(/\b[a-z]+\b/g, (word) => Object.hasOwn(NAME_WORDS, word) ? NAME_WORDS[word] : word)) : String(name ?? "");
 
 // Times on the page are the browser's own, and every clock names its zone.
-export const dt = (ts) => ts ? new Date(ts * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "short" }) : "–";
+export const dt = (ts) => ts ? dateFormat({ month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "short" }).format(ts * 1000) : "–";
 
 // One marker per group of same-direction trades that would print over each other. `gap` is the room a label needs,
 // in bars, so zooming in separates them. `times` are the bar times, oldest first.
