@@ -1,5 +1,5 @@
 // Small display models shared by the UI and its regression tests.
-import { LOCALE } from "./core/i18n.mjs";
+import { en, known, LOCALE, marked, plural, t } from "./core/i18n.mjs";
 
 export function limitUsage(value, limit) {
   if (!Number.isFinite(value) || !Number.isFinite(limit) || limit <= 0) return 0;
@@ -65,7 +65,7 @@ export function leagueRows(rivals, account, equityRows = [], now = Infinity) {
   let peak = 0, worst = idle ? 0 : account.drawdown ?? 0;
   for (const r of rows) { peak = Math.max(peak, r.equity); worst = Math.min(worst, r.equity / peak - 1); }
   const exposure = rows.length ? rows.reduce((sum, r) => sum + (r.gross || 0) / r.equity, 0) / rows.length : null;
-  const desk = { desk: true, name: "Your desk", started: account.tracking_since, last: rows.at(-1)?.ts ?? account.tracking_since ?? 0, total_return: result,
+  const desk = { desk: true, name: t("Your desk"), started: account.tracking_since, last: rows.at(-1)?.ts ?? account.tracking_since ?? 0, total_return: result,
     excess: account.benchmark_return == null ? null : result - account.benchmark_return, drawdown: worst,
     invested: account.ever_invested, exposure: account.ever_invested ? exposure || null : exposure,  // sampled rows can miss every holding: unknown, not 0
     curve: rows.map((r) => [r.ts, r.equity / account.initial - 1]) };
@@ -76,22 +76,26 @@ export function leagueRows(rivals, account, equityRows = [], now = Infinity) {
   return all.map((r, i) => ({ ...r, rank: ranked > 1 && i < ranked ? i + 1 : null }));
 }
 
-const percent = (v) => { const text = Math.abs(v * 100).toFixed(2); return (Number(text) ? v < 0 ? "−" : "+" : "") + text + "%"; };
+const share = (v, digits) => numberFormat({ style: "percent", minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Math.abs(v));
+const percent = (v) => { const text = share(v, 2); return (/[1-9]/.test(text) ? v < 0 ? "−" : "+" : "") + text; };
 // Target, quantity and value of an entry, then the desk's own recorded notes. A gap without a note is called just that.
 export function sizingText(s, short = false) {
   if (!s) return "";
-  const out = [s.target == null ? null : `Target about ${formatMoney(s.target)}`,
-    s.filled_qty ? `${short ? "Sold short" : "Bought"} ${formatQty(s.filled_qty)} for ${formatMoney(s.value)}` : `Ordered ${formatQty(s.qty)}, nothing filled yet`,
+  const out = [s.target == null ? null : t("Target about {money}", { money: formatMoney(s.target) }),
+    s.filled_qty ? short ? t("Sold short {qty} for {money}", { qty: formatQty(s.filled_qty), money: formatMoney(s.value) }) : t("Bought {qty} for {money}", { qty: formatQty(s.filled_qty), money: formatMoney(s.value) })
+      : t("Ordered {qty}, nothing filled yet", { qty: formatQty(s.qty) }),
     ...s.reasons.map((r) => cap(r.replace(/\.$/, "")))].filter(Boolean);
-  if (s.target == null) out.push("No target was recorded");
-  else if (s.filled_qty && !s.reasons.length && Math.abs(s.value / s.target - 1) > 0.02) out.push("No reason for the difference was recorded");
+  if (s.target == null) out.push(t("No target was recorded"));
+  else if (s.filled_qty && !s.reasons.length && Math.abs(s.value / s.target - 1) > 0.02) out.push(t("No reason for the difference was recorded"));
   return out.join(". ") + ".";
 }
 // Trading has to beat doing nothing with the same symbols.
 export function holdText(own, hold, probe) {
   if (own == null || hold == null) return "";
-  const gap = Math.round((own - hold) * 1e4), who = `This ${probe ? "probe" : "strategy"}`;
-  return `${who} ${gap < 0 ? "trailed" : gap > 0 ? "is ahead of" : "is level with"} simply holding the same symbols: ${percent(own)} against ${percent(hold)}, before the cost of buying them.`;
+  const gap = Math.round((own - hold) * 1e4), values = { own: percent(own), hold: percent(hold) };
+  if (gap < 0) return probe ? t("This probe trailed simply holding the same symbols: {own} against {hold}, before the cost of buying them.", values) : t("This strategy trailed simply holding the same symbols: {own} against {hold}, before the cost of buying them.", values);
+  if (gap > 0) return probe ? t("This probe is ahead of simply holding the same symbols: {own} against {hold}, before the cost of buying them.", values) : t("This strategy is ahead of simply holding the same symbols: {own} against {hold}, before the cost of buying them.", values);
+  return probe ? t("This probe is level with simply holding the same symbols: {own} against {hold}, before the cost of buying them.", values) : t("This strategy is level with simply holding the same symbols: {own} against {hold}, before the cost of buying them.", values);
 }
 
 export function showAnnualizedReturn(window) {
@@ -111,7 +115,7 @@ export function journalPresentation(entry) {
   const failed = /\[Risk\/gate engine\] Allocation refused: gates failed \(([a-z0-9_, ]+)\)\./.exec(body)?.[1] ||
     (entry.author === "rules" ? /Failed gates: ([a-z0-9_, ]+)\. I am rejecting it\./.exec(body)?.[1] : null);
   const names = failed?.split(", ") || [];
-  const count = names.length && names.every((name) => Object.hasOwn(GATE_LABEL, name)) ? names.length : 0;
+  const count = names.length && names.every((name) => Object.hasOwn(GATE_EN, name)) ? names.length : 0;
   return { kind: entry.kind, title: title.replace(/^Rejected:/i, count ? `Not promoted (missed ${count} ${count === 1 ? "gate" : "gates"}):` : "Not promoted:") };
 }
 
@@ -126,7 +130,7 @@ export function journalMatches(entry, query) {
 // The server searches the text as stored. These are the stored names whose wording on screen contains a typed word,
 // as "<word> <stored text>". They only widen the search: journalMatches decides which of its results are shown.
 export function storedWords(query) {
-  const wording = [...Object.entries(GATE_LABEL), ["strategy_allocation", settingLabel("strategy_allocation")], ...LIMIT_FIELDS.map((f) => [f.k, f.label]),
+  const wording = [...Object.entries(GATE_EN), ["strategy_allocation", settingLabel("strategy_allocation")], ...LIMIT_FIELDS.map((f) => [f.k, f.en]),
     ["rejected:", "Not promoted (missed gates):"], ["new probe live:", "Probe started:"], ["exp:", "experiment"]];
   const words = query.toLowerCase().trim().split(/\s+/).slice(0, 8).filter((word) => word.length > 1);
   return [...new Set(words.flatMap((word) => wording.filter(([stored, label]) => label.toLowerCase().includes(word) && !stored.includes(word))
@@ -149,36 +153,36 @@ export function groupJournal(entries) {
 
 // Why ideas fail, from recorded gate results only.
 export function failureSummary(r) {
-  const tested = r.passed + r.failed, known = r.failed - r.failed_without_gates;
-  const ideas = (n) => `${n} idea${n === 1 ? "" : "s"}`;
-  if (!tested) return "No idea has finished its test yet.";
-  const text = [r.failed ? `${r.failed} of ${ideas(tested)} tested missed at least one gate.` : `All ${ideas(tested)} tested passed every gate.`];
+  const tested = r.passed + r.failed, counted = r.failed - r.failed_without_gates;
+  if (!tested) return t("No idea has finished its test yet.");
+  const text = [r.failed ? plural(tested, "{failed} of 1 idea tested missed at least one gate.", "{failed} of {n} ideas tested missed at least one gate.", { failed: r.failed }) : plural(tested, "All 1 idea tested passed every gate.", "All {n} ideas tested passed every gate.")];
   const top = r.gate_failures.slice(0, 3);
-  if (top.length) text.push(`Missed most often: ${top.map((g) => `${gateLabel(g.gate)} (${g.n} of ${known})`).join(", ")}.`);
+  if (top.length) text.push(t("Missed most often: {gates}.", { gates: top.map((g) => t("{gate} ({n} of {total})", { gate: gateLabel(g.gate), n: g.n, total: counted })).join(", ") }));
   const sole = [...r.gate_failures].sort((a, b) => b.sole - a.sole)[0];
-  if (sole?.sole) text.push(`${ideas(sole.sole)} missed only ${gateLabel(sole.gate)}.`);
-  if (r.failed_without_gates) text.push(`${ideas(r.failed_without_gates)} failed with no gate recorded.`);
-  if (r.errors) text.push(`${r.errors} more stopped with an error before a result.`);
+  if (sole?.sole) text.push(plural(sole.sole, "1 idea missed only {gate}.", "{n} ideas missed only {gate}.", { gate: gateLabel(sole.gate) }));
+  if (r.failed_without_gates) text.push(plural(r.failed_without_gates, "1 idea failed with no gate recorded.", "{n} ideas failed with no gate recorded."));
+  if (r.errors) text.push(t("{n} more stopped with an error before a result.", { n: r.errors }));
   return text.join(" ");
 }
 
 // What a strategy was meant to do beside what it did: [what, intended, actual]. "Not recorded" is said, never estimated.
 export function behaviorRows(b, live) {
-  const count = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
-  const days = (d, hours = d * 24) => d < 1 ? count(Number(hours.toFixed(1)), "hour") : count(Number(d.toFixed(1)), "day");
-  const rate = (n, d) => `${count(n, "trade")} in ${days(d)}, ${Number((n / d * 30).toFixed(1))} per 30 days`;
-  const x = b.exit_rules, pct = (v) => `${Number((v * 100).toFixed(1))}%`;
-  const rules = [x["exit rule"] && "exit rule", x["stop-loss"] && `stop-loss at ${pct(x["stop-loss"])}`, x["take-profit"] && `take-profit at ${pct(x["take-profit"])}`,
-    x["time limit"] && `after ${x["time limit"]} bars`, x.rotation && `when it leaves the top ${x.rotation}`].filter(Boolean);
-  const bp = (v) => `${Number(v.toFixed(1))} bp`;
+  const short = (v) => numberFormat({ maximumFractionDigits: 1 }).format(Number(v.toFixed(1)));
+  const span = (n, one, many) => { const text = short(n); return text === "1" ? one : many.replace("{n}", text); };
+  const days = (d, hours = d * 24) => d < 1 ? span(hours, t("1 hour"), t("{n} hours")) : span(d, t("1 day"), t("{n} days"));
+  const rate = (n, d) => plural(n, "1 trade in {days}, {rate} per 30 days", "{n} trades in {days}, {rate} per 30 days", { days: days(d), rate: short(n / d * 30) });
+  const x = b.exit_rules, pct = (v) => numberFormat({ style: "percent", maximumFractionDigits: 1 }).format(v);
+  const rules = [x["exit rule"] && t("exit rule"), x["stop-loss"] && t("stop-loss at {pct}", { pct: pct(x["stop-loss"]) }), x["take-profit"] && t("take-profit at {pct}", { pct: pct(x["take-profit"]) }),
+    x["time limit"] && t("after {n} bars", { n: x["time limit"] }), x.rotation && t("when it leaves the top {n}", { n: x.rotation })].filter(Boolean);
+  const bp = (v) => t("{n} bp", { n: short(v) });
   return [
-    ["Holding time", b.max_hold_bars ? `At most ${b.max_hold_bars} bars, about ${days(b.max_hold_days, b.max_hold_hours)} of trading. The test's average was not recorded` : "No time limit; the exit rules decide. The test's average was not recorded",
-      b.avg_hold_days == null ? "No closed trade yet" : `${days(b.avg_hold_days)} on average over ${count(b.trades_measured, "closed trade")}, nights and weekends included`],
-    ["Turnover", b.test_trades == null || !b.test_days ? "Not recorded" : `Sealed test: ${rate(b.test_trades, b.test_days)}`,
-      live.days_live < 7 ? `${count(live.closed_trades, "closed trade")} in ${days(live.days_live)}, too early for a rate` : rate(live.closed_trades, live.days_live)],
-    ["Exit reasons", rules.length ? rules.join("; ") : "Not recorded", b.exits.length ? b.exits.map((e) => `${e.reason}: ${e.n}`).join("; ") : "No exits yet"],
-    ["Slippage per fill", `Backtests assume at least ${bp(b.assumed_cost_bps)}, half the spread included (current cost settings)`,
-      b.fills_measured ? `${bp(b.paid_cost_bps)} on average over ${count(b.fills_measured, "fill")}, half the spread included` : "No fills yet"],
+    [t("Holding time"), b.max_hold_bars ? t("At most {n} bars, about {days} of trading. The test's average was not recorded", { n: b.max_hold_bars, days: days(b.max_hold_days, b.max_hold_hours) }) : t("No time limit; the exit rules decide. The test's average was not recorded"),
+      b.avg_hold_days == null ? t("No closed trade yet") : plural(b.trades_measured, "{days} on average over 1 closed trade, nights and weekends included", "{days} on average over {n} closed trades, nights and weekends included", { days: days(b.avg_hold_days) })],
+    [t("Turnover"), b.test_trades == null || !b.test_days ? t("Not recorded") : t("Sealed test: {rate}", { rate: rate(b.test_trades, b.test_days) }),
+      live.days_live < 7 ? plural(live.closed_trades, "1 closed trade in {days}, too early for a rate", "{n} closed trades in {days}, too early for a rate", { days: days(live.days_live) }) : rate(live.closed_trades, live.days_live)],
+    [t("Exit reasons"), rules.length ? rules.join("; ") : t("Not recorded"), b.exits.length ? b.exits.map((e) => `${known(e.reason)}: ${e.n}`).join("; ") : t("No exits yet")],
+    [t("Slippage per fill"), t("Backtests assume at least {bp}, half the spread included (current cost settings)", { bp: bp(b.assumed_cost_bps) }),
+      b.fills_measured ? plural(b.fills_measured, "{bp} on average over 1 fill, half the spread included", "{bp} on average over {n} fills, half the spread included", { bp: bp(b.paid_cost_bps) }) : t("No fills yet")],
   ];
 }
 
@@ -202,37 +206,41 @@ export function recentEvents(entries, n = 5) {
 
 export function deskHealth(s) {
   const c = s.controls;
-  if (c.emergency_stop) return { tone: "bad", label: "Emergency stop active" };
-  if (c.system_halt) return { tone: "bad", label: "Ledger integrity halt" };
-  if (c.drawdown_halt) return { tone: "bad", label: "Drawdown limit reached" };
-  if (!s.worker.alive) return { tone: "bad", label: "Worker offline" };
-  if (c.paused) return { tone: "warn", label: "Agent paused, exits still watched" };
+  if (c.emergency_stop) return { tone: "bad", label: t("Emergency stop active") };
+  if (c.system_halt) return { tone: "bad", label: t("Ledger integrity halt") };
+  if (c.drawdown_halt) return { tone: "bad", label: t("Drawdown limit reached") };
+  if (!s.worker.alive) return { tone: "bad", label: t("Worker offline") };
+  if (c.paused) return { tone: "warn", label: t("Agent paused, exits still watched") };
   if (s.data.problems.length || (!s.mode.alpaca_configured && s.mode.market_data !== "synthetic")) {
-    return { tone: "warn", label: "Market data needs attention" };
+    return { tone: "warn", label: t("Market data needs attention") };
   }
   if (s.mode.llm !== "demo" && (s.budget.day_remaining <= 0 || s.budget.month_remaining <= 0)) {
-    return { tone: "warn", label: "AI budget exhausted" };
+    return { tone: "warn", label: t("AI budget exhausted") };
   }
-  return { tone: "ok", label: "Desk online, paper mode" };
+  return { tone: "ok", label: t("Desk online, paper mode") };
 }
 
 // Worker schedules are snapshots and may predate an operator action. Both dashboard
 // summaries must prefer the current controls over what the worker last planned.
 export function displayedActivity(s) {
   const waiting = (activity, detail, what) => ({ activity, detail, next_actions: [{ what }] });
-  if (s.controls.emergency_stop) return waiting("stopped", "Research, new orders and fills are halted.",
-    "Waiting for the emergency stop to be cleared.");
-  if (!s.worker.alive) return waiting("offline", "The worker is offline.", "Waiting for the worker to reconnect.");
-  if (s.controls.paused) return waiting("paused", "No new research or positions. Exits and risk monitoring continue.",
-    "Scheduled research resumes when the agent is resumed.");
-  return s.agent || {};
+  if (s.controls.emergency_stop) return waiting("stopped", t("Research, new orders and fills are halted."),
+    t("Waiting for the emergency stop to be cleared."));
+  if (!s.worker.alive) return waiting("offline", t("The worker is offline."), t("Waiting for the worker to reconnect."));
+  if (s.controls.paused) return waiting("paused", t("No new research or positions. Exits and risk monitoring continue."),
+    t("Scheduled research resumes when the agent is resumed."));
+  const a = s.agent || {};
+  return a.next_actions ? { ...a, next_actions: a.next_actions.map((next) => { const what = known(next.what); return what === next.what ? next : { ...next, what }; }) } : a;
 }
+
+// The four sides of an order.
+export const sideName = (side) => ({ buy: t("buy"), sell: t("sell"), short: t("short"), cover: t("cover") })[side] ?? side;
 
 // ---------------------------------------------------------------- trading floor
 // What each person on the pixel floor is doing, read only from stored records.
 // Moves at least this big (over about a day) are worth a reaction; crypto swings more, so it takes more.
 export const FLOOR_MOVES = { own: 0.01, NASDAQ: 0.015, CRYPTO: 0.04 };
-const signed = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v * 100).toFixed(1) + "%";
+const signed = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + share(v, 1);
 
 // Points are [ts, level], levels above zero. Compares the last one with the level a day earlier, or with the
 // first point of a line younger than a day. Null when that would mislead: no recent point, or a gap of days.
@@ -253,18 +261,18 @@ export function floorMarkets(s, equityRows) {
 // The halts and the worker first, then a closed market, then recorded work, then feelings, then waiting.
 // `busy` is recorded work as { mood, why }; someone without a venue (the analyst) feels both markets.
 export function floorMood({ role, venue, busy, move }, { controls, alive, markets }) {
-  const halt = controls.emergency_stop ? "The emergency stop is on." : controls.system_halt ? "The ledger integrity halt is on."
-    : controls.drawdown_halt ? "The drawdown limit was reached. Exits still run." : null;
+  const halt = controls.emergency_stop ? t("The emergency stop is on.") : controls.system_halt ? t("The ledger integrity halt is on.")
+    : controls.drawdown_halt ? t("The drawdown limit was reached. Exits still run.") : null;
   if (halt) return { mood: "stopped", why: halt };
-  if (!alive) return { mood: "offline", why: "The worker is offline." };
-  if (venue && !markets[venue].open) return { mood: "asleep", why: `The ${MARKET[venue]} is closed.` };
+  if (!alive) return { mood: "offline", why: t("The worker is offline.") };
+  if (venue && !markets[venue].open) return { mood: "asleep", why: venue === "NASDAQ" ? t("The stock market is closed.") : t("The crypto market is closed.") };
   if (busy) return busy;
-  if (move?.change >= FLOOR_MOVES.own) return { mood: "celebrating", why: `Own result ${signed(move.change)} in a day.` };
+  if (move?.change >= FLOOR_MOVES.own) return { mood: "celebrating", why: t("Own result {move} in a day.", { move: signed(move.change) }) };
   const fallen = (venue ? [venue] : ["NASDAQ", "CRYPTO"]).find((v) => markets[v].open && markets[v].move?.change <= -FLOOR_MOVES[v]);
-  if (fallen) return { mood: "panicking", why: `The ${MARKET[fallen]} moved ${signed(markets[fallen].move.change)} in a day.` };
-  if (move?.change <= -FLOOR_MOVES.own) return { mood: "panicking", why: `Own result ${signed(move.change)} in a day.` };
-  if (controls.paused && role !== "rival") return { mood: "paused", why: "The agent is paused. Exits still run." };
-  return { mood: "watching", why: "Nothing to react to right now." };
+  if (fallen) return { mood: "panicking", why: fallen === "NASDAQ" ? t("The stock market moved {move} in a day.", { move: signed(markets[fallen].move.change) }) : t("The crypto market moved {move} in a day.", { move: signed(markets[fallen].move.change) }) };
+  if (move?.change <= -FLOOR_MOVES.own) return { mood: "panicking", why: t("Own result {move} in a day.", { move: signed(move.change) }) };
+  if (controls.paused && role !== "rival") return { mood: "paused", why: t("The agent is paused. Exits still run.") };
+  return { mood: "watching", why: t("Nothing to react to right now.") };
 }
 
 const ANALYST_WORK = { researching: "researching", deciding: "researching", reviewing: "researching", testing: "testing", trading: "trading" };
@@ -274,15 +282,15 @@ export function floorCast(s, equityRows) {
     { controls: s.controls, alive: s.worker.alive, markets }) });
   const levels = (curve = []) => curve.map(([ts, ret]) => [ts, 1 + ret]).filter(([, level]) => level > 0);
   const now = displayedActivity(s), work = ANALYST_WORK[now.activity];
-  const analyst = place({ key: "analyst", role: "analyst", name: "AI analyst", move: markets.desk.move,
+  const analyst = place({ key: "analyst", role: "analyst", name: t("AI analyst"), move: markets.desk.move,
     curve: equityRows.filter((r) => r.equity > 0).map((r) => [r.ts, r.equity]),
-    experiment: Number(/^Experiment (\d+)/.exec(now.detail)?.[1]) || null }, work && { mood: work, why: `${now.detail}.` });
-  const traders = s.strategies.map((t) => {
-    const order = s.open_orders.find((o) => o.strategy_id === t.id);
-    const curve = levels(sleeves.find((b) => b.id === t.id)?.curve);
-    return place({ key: `strategy-${t.id}`, id: t.id, role: t.probe ? "probe" : "strategy", name: strategyName(t.name), venue: t.venue, curve, move: dayMove(curve, s.now) },
-      order ? { mood: "trading", why: `Order open: ${order.side} ${order.symbol}.` }
-        : t.last_fill_at && s.now - t.last_fill_at < 900 ? { mood: "trading", why: "An order filled in the last 15 minutes." } : null);
+    experiment: Number(/^Experiment (\d+)/.exec(now.detail)?.[1]) || null }, work && { mood: work, why: `${known(now.detail)}.` });
+  const traders = s.strategies.map((row) => {
+    const order = s.open_orders.find((o) => o.strategy_id === row.id);
+    const curve = levels(sleeves.find((b) => b.id === row.id)?.curve);
+    return place({ key: `strategy-${row.id}`, id: row.id, role: row.probe ? "probe" : "strategy", name: strategyName(row.name), venue: row.venue, curve, move: dayMove(curve, s.now) },
+      order ? { mood: "trading", why: t("Order open: {side} {symbol}.", { side: sideName(order.side), symbol: order.symbol }) }
+        : row.last_fill_at && s.now - row.last_fill_at < 900 ? { mood: "trading", why: t("An order filled in the last 15 minutes.") } : null);
   });
   const rivals = baselines.map((b) => {
     const curve = levels(b.curve);
@@ -293,32 +301,33 @@ export function floorCast(s, equityRows) {
 
 // ---------------------------------------------------------------- gates
 // One vocabulary for gate names everywhere, including text the server or the analyst wrote.
-export const GATE_LABEL = {
-  test_return: "Positive net return", validation_sharpe: "Validation Sharpe", test_sharpe: "Test Sharpe", test_trades: "Min trades",
-  test_return_cost_x2: "2× costs", test_sharpe_delay_1bar: "1-bar delay", neighbor_positive_frac: "Similar settings",
-  subperiod_positive_frac: "Sub-periods", top5_concentration: "Top-5 trades", deflated_psr: "Deflated PSR",
-  universe_excess_return: "Beats its universe",
+const GATE_EN = {
+  test_return: en("Positive net return"), validation_sharpe: en("Validation Sharpe"), test_sharpe: en("Test Sharpe"), test_trades: en("Min trades"),
+  test_return_cost_x2: en("2× costs"), test_sharpe_delay_1bar: en("1-bar delay"), neighbor_positive_frac: en("Similar settings"),
+  subperiod_positive_frac: en("Sub-periods"), top5_concentration: en("Top-5 trades"), deflated_psr: en("Deflated PSR"),
+  universe_excess_return: en("Beats its universe"),
 };
+export const GATE_LABEL = Object.fromEntries(Object.entries(GATE_EN).map(([key, text]) => [key, marked(text)]));
 export const gateLabel = (name) => GATE_LABEL[name] || String(name ?? "").replaceAll("_", " ");
-const GATE_KEYS = Object.keys(GATE_LABEL).sort((a, b) => b.length - a.length);
+const GATE_KEYS = Object.keys(GATE_EN).sort((a, b) => b.length - a.length);
 const GATE_RE = new RegExp(`\\b(${GATE_KEYS.join("|")})\\b`, "g");
 export function friendlyGates(text) {
-  return String(text ?? "").replace(GATE_RE, (key) => GATE_LABEL[key]);
+  return String(text ?? "").replace(GATE_RE, (key) => GATE_EN[key]);
 }
 // Always counted the same way: how many passed, out of how many.
 export function holdoutLabel(n, days, lifetime) {
   if (!Number.isSafeInteger(n) || n < 0) {
-    return Number.isSafeInteger(lifetime) && lifetime >= 0 ? `${lifetime} overlapping ${lifetime === 1 ? "test" : "tests"} overall` : "Test window overlap unknown";
+    return Number.isSafeInteger(lifetime) && lifetime >= 0 ? plural(lifetime, "1 overlapping test overall", "{n} overlapping tests overall") : t("Test window overlap unknown");
   }
-  const scope = Number.isSafeInteger(days) && days > 0 ? `${days}-day lookback` : "lookback not recorded";
-  const overall = Number.isSafeInteger(lifetime) && lifetime !== n ? `, ${lifetime} overall` : "";
-  return `${n} overlapping ${n === 1 ? "test" : "tests"}, ${scope}${overall}`;
+  const scope = Number.isSafeInteger(days) && days > 0 ? t("{n}-day lookback", { n: days }) : t("lookback not recorded");
+  const overall = Number.isSafeInteger(lifetime) && lifetime !== n ? `, ${t("{n} overall", { n: lifetime })}` : "";
+  return `${plural(n, "1 overlapping test", "{n} overlapping tests")}, ${scope}${overall}`;
 }
 
 // A revision next to the experiment it revises: what changed in the rules, the dates, the costs and the gates.
-const RULE_FIELDS = [["direction", "Direction"], ["entry", "Entry"], ["exit", "Exit"], ["rank_by", "Rank by"], ["top_k", "Top K"], ["universe", "Universe"],
-  ["params", "Parameter grid"], ["sizing", "Sizing"], ["stop_loss_pct", "Stop loss"], ["take_profit_pct", "Take profit"],
-  ["max_hold_bars", "Max hold (bars)"], ["code", "Custom code"]];
+const RULE_FIELDS = [["direction", t("Direction")], ["entry", t("Entry")], ["exit", t("Exit")], ["rank_by", t("Rank by")], ["top_k", t("Top K")], ["universe", t("Universe")],
+  ["params", t("Parameter grid")], ["sizing", t("Sizing")], ["stop_loss_pct", t("Stop loss")], ["take_profit_pct", t("Take profit")],
+  ["max_hold_bars", t("Max hold (bars)")], ["code", t("Custom code")]];
 const stable = (v) => v == null || v === "" ? null : typeof v === "object" ? JSON.stringify(Array.isArray(v) ? v : Object.fromEntries(Object.entries(v).sort())) : v;
 export function compareExperiments(child, parent) {
   const cs = child.spec || {}, ps = parent.spec || {};
@@ -326,15 +335,15 @@ export function compareExperiments(child, parent) {
     changed: stable(ps[key]) !== stable(cs[key]) })).filter((r) => r.changed || (r.parent ?? r.child) != null);
   const pu = new Set(ps.universe || []), cu = new Set(cs.universe || []);
   const universe = { added: [...cu].filter((x) => !pu.has(x)), removed: [...pu].filter((x) => !cu.has(x)) };
-  rules.push({ key: "chosen_params", label: "Chosen on train", parent: parent.chosen_params ?? null, child: child.chosen_params ?? null,
+  rules.push({ key: "chosen_params", label: t("Chosen on train"), parent: parent.chosen_params ?? null, child: child.chosen_params ?? null,
     changed: stable(parent.chosen_params) !== stable(child.chosen_params) });
   const pw = parent.windows?.test, cw = child.windows?.test;
   const overlap = pw && cw ? Math.max(0, Math.min(pw.end, cw.end) - Math.max(pw.start, cw.start)) : 0;
   const dates = { parent: pw || null, child: cw || null,
     overlap: pw && cw && cw.end > cw.start ? overlap / (cw.end - cw.start) : null };
-  const METRICS = [["total_return", "Net return"], ["sharpe", "Sharpe"], ["n_trades", "Trades"], ["max_drawdown", "Max drawdown"],
-    ["cost_drag", "Cost drag"], ["fees_paid", "Fees paid"], ["slippage_paid", "Spread + impact paid"], ["exposure", "Exposure"],
-    ["deflated_psr", "Deflated PSR"]];
+  const METRICS = [["total_return", t("Net return")], ["sharpe", t("Sharpe")], ["n_trades", t("Trades")], ["max_drawdown", t("Max drawdown")],
+    ["cost_drag", t("Cost drag")], ["fees_paid", t("Fees paid")], ["slippage_paid", t("Spread + impact paid")], ["exposure", t("Exposure")],
+    ["deflated_psr", t("Deflated PSR")]];
   const metrics = METRICS.map(([key, label]) => ({ key, label, parent: parent.test?.[key] ?? null, child: child.test?.[key] ?? null }));
   const byName = (g) => new Map((g?.checks || []).map((c) => [c.name, c]));
   const pg = byName(parent.gates), cg = byName(child.gates);
@@ -347,10 +356,10 @@ export function compareExperiments(child, parent) {
 }
 
 export function gateCount(total, failed) {
-  return `${Math.max(0, total - failed)} of ${total} passed`;
+  return t("{n} of {total} passed", { n: Math.max(0, total - failed), total });
 }
 
-const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const cap = (text) => text.charAt(0).toLocaleUpperCase(LOCALE) + text.slice(1);
 
 // ---------------------------------------------------------------- display copy
 // Making a formatter costs far more than using one, and a page shows hundreds of figures.
@@ -385,12 +394,13 @@ export const strategyName = (name) => /_/.test(name ?? "") ? cap(name.replace(/^
 // Times on the page are the browser's own, and every clock names its zone.
 export const dt = (ts) => ts ? dateFormat({ month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "short" }).format(ts * 1000) : "–";
 
+const SIDES = { buy: (v) => t("{n} buys, {total}", v), sell: (v) => t("{n} sells, {total}", v), short: (v) => t("{n} shorts, {total}", v), cover: (v) => t("{n} covers, {total}", v) };
 // One marker per group of same-direction trades that would print over each other. `gap` is the room a label needs,
 // in bars, so zooming in separates them. `times` are the bar times, oldest first.
 export function tradeMarkers(fills, times, gap) {
   const groups = { up: [], down: [] };
   for (const f of fills.filter((x) => x.ts >= times[0]).sort((a, b) => a.ts - b.ts)) {
-    let bar = times.findIndex((t) => t > f.ts);
+    let bar = times.findIndex((time) => time > f.ts);
     bar = (bar < 0 ? times.length : bar) - 1;
     const list = groups[f.side === "buy" || f.side === "cover" ? "up" : "down"], last = list.at(-1);
     if (last && bar - last.bar < gap) last.fills.push(f);
@@ -398,15 +408,15 @@ export function tradeMarkers(fills, times, gap) {
   }
   return Object.entries(groups).flatMap(([direction, list]) => list.map(({ bar, fills: group }) => {
     const total = formatQty(group.reduce((sum, f) => sum + f.qty, 0)), side = group[0].side;
-    return { time: times[bar], up: direction === "up", text: group.length === 1 ? `${side} ${total}`
-      : group.every((f) => f.side === side) ? `${group.length} ${side}s, ${total}` : `${group.length} trades` };
+    return { time: times[bar], up: direction === "up", text: group.length === 1 ? `${sideName(side)} ${total}`
+      : group.every((f) => f.side === side) ? SIDES[side]({ n: group.length, total }) : t("{n} trades", { n: group.length }) };
   })).sort((a, b) => a.time - b.time);
 }
 
 // Stored text names things the way the code does. This rewords it for reading; the page keeps the original
 // one click away. Code in backticks and the rules on a "Rule:" line stay as written.
 const IDENTIFIER = /(?<![\w./:-])[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?![\w(]|\.\w)/g;
-const settingLabel = (key) => key === "strategy_allocation" ? "Strategy allocation limit" : LIMIT_FIELDS.find((f) => f.k === key)?.label;
+const settingLabel = (key) => key === "strategy_allocation" ? "Strategy allocation limit" : LIMIT_FIELDS.find((f) => f.k === key)?.en;
 function readableLine(line) {
   const text = friendlyGates(line).replace(/ with \{\}/g, "").replace(/->/g, "→")
     .replace(/\b(\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC\b/g, (_, date, time) => dt(Date.parse(`${date}T${time}Z`) / 1000))
@@ -423,27 +433,27 @@ export function readable(text) {
 
 // "1 strategy and 2 probes", never "3 strategies" when some of them are probes.
 export function liveLabel(strategies, probes) {
-  const part = (n, one, many) => n ? `${n} ${n === 1 ? one : many}` : "";
-  return [part(strategies, "strategy", "strategies"), part(probes, "probe", "probes")].filter(Boolean).join(" and ") || "nothing";
+  const parts = [strategies && plural(strategies, "1 strategy", "{n} strategies"), probes && plural(probes, "1 probe", "{n} probes")].filter(Boolean);
+  return parts.length > 1 ? t("{a} and {b}", { a: parts[0], b: parts[1] }) : parts[0] || t("nothing");
 }
 // The time machine's headline for one past moment, from /api/rewind.
 export function rewindSummary({ account, strategies, controls }) {
-  const usd = (v) => v.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
   const live = strategies.filter((s) => s.status === "live"), probes = live.filter((s) => s.probe).length;
-  const change = account && Math.abs(account.return * 100).toFixed(1), flat = change === "0.0";
-  return [account ? `The paper account stood at ${usd(account.equity)}, ${flat ? "level with" : `${change}% ${account.return > 0 ? "above" : "below"}`} its start.` : "The desk had no account record yet.",
-    controls.emergency_stop ? "The emergency stop was on." : controls.paused ? "The agent was paused." : "",
-    controls.system_halt ? "A failed ledger check blocked new positions." : controls.drawdown_halt ? "The drawdown limit blocked new positions." :
-      controls.daily_loss ? "The daily loss limit blocked new positions." : "",
-    `${live.length ? cap(liveLabel(live.length - probes, probes)) : "Nothing"} ${live.length > 1 ? "were" : "was"} live.`].filter(Boolean).join(" ");
+  const change = account && share(account.return, 1), values = account && { money: formatMoney(account.equity), change };
+  return [!account ? t("The desk had no account record yet.") : !/[1-9]/.test(change) ? t("The paper account stood at {money}, level with its start.", values)
+    : account.return > 0 ? t("The paper account stood at {money}, {change} above its start.", values) : t("The paper account stood at {money}, {change} below its start.", values),
+    controls.emergency_stop ? t("The emergency stop was on.") : controls.paused ? t("The agent was paused.") : "",
+    controls.system_halt ? t("A failed ledger check blocked new positions.") : controls.drawdown_halt ? t("The drawdown limit blocked new positions.") :
+      controls.daily_loss ? t("The daily loss limit blocked new positions.") : "",
+    !live.length ? t("Nothing was live.") : live.length > 1 ? t("{live} were live.", { live: liveLabel(live.length - probes, probes) }) : t("{live} was live.", { live: liveLabel(live.length - probes, probes) })].filter(Boolean).join(" ");
 }
 
 // A probe on a closed market is not waiting for the next bar anywhere; name the market instead.
-const MARKET = { NASDAQ: "stock market", CRYPTO: "crypto market" };
+const VENUES = ["NASDAQ", "CRYPTO"];
 function singleLiveVenue(s) {
   const venues = new Set((s.strategies || [])
     .filter((x) => x.status === "active" || x.status === "incubating")
-    .map((x) => x.venue).filter((v) => Object.hasOwn(MARKET, v)));
+    .map((x) => x.venue).filter((v) => VENUES.includes(v)));
   return venues.size === 1 ? [...venues][0] : null;
 }
 
@@ -454,11 +464,10 @@ export function checkinSummary(s, verdict = tradingVerdict(s)) {
   const marketEvent = normal && venue && actions.find(a => a.venue === venue && ["signal", "market_open"].includes(a.kind));
   let text = verdict.text;
   if (normal && s.positions.length === 0 && s.account?.gross === 0 && Number.isFinite(s.account.cash)) {
-    const cash = s.account.cash.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 2 });
-    text = `All ${cash} is in cash. ${text}`;
-    if (s.counts?.orders === 0 && s.counts?.fills === 0) text += " No orders or fills yet.";
+    text = `${t("All {money} is in cash.", { money: `$${numberFormat({ maximumFractionDigits: 2 }).format(s.account.cash)}` })} ${text}`;
+    if (s.counts?.orders === 0 && s.counts?.fills === 0) text += ` ${t("No orders or fills yet.")}`;
   }
-  return { text, next: marketEvent || actions[0], nextLabel: marketEvent ? `Next in ${venue}` : "Next desk event" };
+  return { text, next: marketEvent || actions[0], nextLabel: marketEvent ? t("Next in {venue}", { venue: venue === "CRYPTO" ? t("Crypto") : venue }) : t("Next desk event") };
 }
 
 // One sentence that answers "why is (or isn't) the desk trading right now?".
@@ -468,46 +477,48 @@ export function tradingVerdict(s) {
   const strategies = p.live?.strategies || 0, probes = p.live?.probes || 0, live = strategies + probes;
   const liveTone = strategies ? "ok" : "probe";
   const fmt = signed;
-  if (c.emergency_stop) return { tone: "bad", text: "Emergency stop is on, so nothing trades." };
-  if (!s.worker.alive) return { tone: "bad", text: "The worker is offline, so nothing is researched or traded." };
-  if (c.drawdown_halt || c.system_halt) return { tone: "bad", text: "A risk halt blocks new positions; exits still run." };
-  const n = s.positions.filter((p) => !p.idle).length, held = `${n} open position${n === 1 ? "" : "s"}`;
+  if (c.emergency_stop) return { tone: "bad", text: t("Emergency stop is on, so nothing trades.") };
+  if (!s.worker.alive) return { tone: "bad", text: t("The worker is offline, so nothing is researched or traded.") };
+  if (c.drawdown_halt || c.system_halt) return { tone: "bad", text: t("A risk halt blocks new positions; exits still run.") };
+  const n = s.positions.filter((p) => !p.idle).length, held = plural(n, "1 open position", "{n} open positions"), who = liveLabel(strategies, probes);
   // Candidates arrive ranked by the server: current bar size, then passed-not-allocated, then probe-eligible.
   const best = (p.candidates || [])[0];
   const current = best && !best.bar_size_mismatch ? best : null;
   const idlePass = current?.passed && !current.allocated ? current : null;
-  const passNote = idlePass ? ` #${idlePass.id} passed every gate (test ${fmt(idlePass.test_return)}) but was not allocated.` : "";
+  const passNote = idlePass ? ` ${t("#{id} passed every gate (test {result}) but was not allocated.", { id: idlePass.id, result: fmt(idlePass.test_return) })}` : "";
   // Pause outranks "live": a paused desk must never read as if it is about to trade.
-  if (c.paused) return { tone: "warn", text: `Paused: no research and no new entries.${n ? ` ${held} ${n === 1 ? "is" : "are"} held; exits still run.` :
-    live ? ` ${liveLabel(strategies, probes)} keep${live === 1 ? "s" : ""} ${live === 1 ? "its" : "their"} allocation; exits still run.` : ""}` };
-  if (n) return { tone: liveTone, text: `Trading: ${held} across ${liveLabel(strategies, probes)}.` +
-    (strategies ? "" : " Probes are forward paper tests, not evidence of an edge.") + passNote };
+  if (c.paused) return { tone: "warn", text: [t("Paused: no research and no new entries."), n ? plural(n, "1 open position is held; exits still run.", "{n} open positions are held; exits still run.") :
+    live ? live === 1 ? t("{live} keeps its allocation; exits still run.", { live: who }) : t("{live} keep their allocation; exits still run.", { live: who }) : ""].filter(Boolean).join(" ") };
+  if (n) return { tone: liveTone, text: t("Trading: {held} across {live}.", { held, live: who }) +
+    (strategies ? "" : ` ${t("Probes are forward paper tests, not evidence of an edge.")}`) + passNote };
+  const trial = strategies ? "" : ` ${t("Forward test only, not evidence of an edge.")}`;
   if (live) {
     // The check-in pairs this verdict with the next desk event, which may be in another
     // market. When every live strategy is on one closed venue, say so instead of implying
     // the next bar close will fill it.
     const venue = singleLiveVenue(s), session = venue ? s.sessions?.[venue] : null;
     if (session && session.open === false) return { tone: liveTone, text:
-      `${cap(liveLabel(strategies, probes))} live, but the ${MARKET[venue]} is closed, so entries wait for the next session.` +
-      (strategies ? "" : " Forward test only, not evidence of an edge.") + passNote };
-    return { tone: liveTone, text: `${cap(liveLabel(strategies, probes))} live. Waiting for entry signals on the next bar close.` +
-      (strategies ? "" : " Forward test only, not evidence of an edge.") + passNote };
+      (venue === "NASDAQ" ? t("{live} live, but the stock market is closed, so entries wait for the next session.", { live: who })
+        : t("{live} live, but the crypto market is closed, so entries wait for the next session.", { live: who })) + trial + passNote };
+    return { tone: liveTone, text: t("{live} live. Waiting for entry signals on the next bar close.", { live: who }) + trial + passNote };
   }
-  if (!p.finished) return { tone: "info", text: "No finished experiment in the last 7 days yet. The first research cycle needs market data." };
+  if (!p.finished) return { tone: "info", text: t("No finished experiment in the last 7 days yet. The first research cycle needs market data.") };
   const top = (p.gate_failures || [])[0];
   // exp/gates point the check-in at the record behind the sentence.
-  if (idlePass) return { tone: "warn", exp: idlePass.id, gates: [], text: `Experiment #${idlePass.id} passed every gate (test ${fmt(idlePass.test_return)}, Sharpe ${Number(idlePass.sharpe ?? 0).toFixed(2)}) but was not allocated, so nothing trades.` };
+  if (idlePass) return { tone: "warn", exp: idlePass.id, gates: [], text: t("Experiment #{id} passed every gate (test {result}, Sharpe {sharpe}) but was not allocated, so nothing trades.",
+    { id: idlePass.id, result: fmt(idlePass.test_return), sharpe: numberFormat({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(idlePass.sharpe ?? 0) }) };
   if (current && current.test_return > 0) {
     const ev = { exp: current.id, gates: current.failed || [] };
-    if (current.probe_blocker) return { tone: "warn", ...ev, text: `Best idea #${current.id} made ${fmt(current.test_return)} on its sealed test, but no probe started: ${current.probe_blocker}.` };
-    return { tone: "info", ...ev, text: `Best idea #${current.id} made ${fmt(current.test_return)} on test; a probe starts after the next research decision.` };
+    if (current.probe_blocker) return { tone: "warn", ...ev, text: t("Best idea #{id} made {result} on its sealed test, but no probe started: {reason}.", { id: current.id, result: fmt(current.test_return), reason: known(current.probe_blocker) }) };
+    return { tone: "info", ...ev, text: t("Best idea #{id} made {result} on test; a probe starts after the next research decision.", { id: current.id, result: fmt(current.test_return) }) };
   }
   const stale = (p.profitable || 0) - (p.profitable_current_bar ?? p.profitable ?? 0);
+  const common = top ? ` ${t("Most common failure: {gate} ({n}×).", { gate: gateLabel(top.gate), n: top.n })}` : "";
   const topEv = top ? { exp: top.latest, gates: [top.gate] } : {};
-  if (stale > 0) return { tone: "warn", ...topEv, text: `No experiment on the current bar size made money on its sealed test. ${stale} profitable one${stale === 1 ? " was" : "s were"} tested on another bar size and cannot trade.` +
-    (top ? ` Most common failure: ${gateLabel(top.gate)} (${top.n}×).` : "") };
-  return { tone: "warn", ...topEv, text: `None of the ${p.finished} experiment${p.finished === 1 ? "" : "s"} made money on its sealed test (after costs), so nothing qualifies.` +
-    (top ? ` Most common failure: ${gateLabel(top.gate)} (${top.n}×).` : "") };
+  if (stale > 0) return { tone: "warn", ...topEv, text: plural(stale, "No experiment on the current bar size made money on its sealed test. 1 profitable one was tested on another bar size and cannot trade.",
+    "No experiment on the current bar size made money on its sealed test. {n} profitable ones were tested on another bar size and cannot trade.") + common };
+  return { tone: "warn", ...topEv, text: plural(p.finished, "None of the 1 experiment made money on its sealed test (after costs), so nothing qualifies.",
+    "None of the {n} experiments made money on its sealed test (after costs), so nothing qualifies.") + common };
 }
 
 // ---------------------------------------------------------------- research universe
@@ -523,84 +534,92 @@ export function symbolDiff(before, after) {
 // How a strategy trades, for the rules views; null for the usual kind, which only buys.
 export function directionText(spec) {
   const [bought, sold] = spec?.universe || [];
-  return spec?.direction === "short" ? "Sells short: it gains when prices fall"
-    : spec?.direction === "pair" ? `Pair: buys ${bought} and sells ${sold} short, as one trade` : null;
+  return spec?.direction === "short" ? t("Sells short: it gains when prices fall")
+    : spec?.direction === "pair" ? t("Pair: buys {bought} and sells {sold} short, as one trade", { bought, sold }) : null;
 }
 
 // ---------------------------------------------------------------- operator limits
 // Stored values are fractions; the form shows percentages. `loosens` says which direction relaxes
 // a control: +1 when raising it loosens, -1 when lowering it loosens, 0 when neither is riskier.
 export const LIMIT_FIELDS = [
-  { g: "risk", k: "max_position_pct", label: "Max position", unit: "pct", hint: "of equity, per symbol", loosens: 1 },
-  { g: "risk", k: "max_gross_pct", label: "Max gross exposure", unit: "pct", hint: "of equity", loosens: 1 },
-  { g: "risk", k: "max_crypto_pct", label: "Max crypto exposure", unit: "pct", hint: "of equity", loosens: 1 },
-  { g: "risk", k: "max_short_pct", label: "Max sold short", unit: "pct", hint: "of equity, all short sales together; 0 turns selling short off", loosens: 1 },
-  { g: "risk", k: "max_strategy_pct", label: "Max per strategy", unit: "pct", hint: "of equity", loosens: 1 },
-  { g: "risk", k: "max_total_allocation_pct", label: "Max total allocated", unit: "pct", hint: "of equity, all strategies", loosens: 1 },
-  { g: "risk", k: "idle_cash_qqq_pct", label: "Idle cash in QQQ", unit: "pct", hint: "of cash no strategy has been given; 0 turns it off", loosens: 1 },
-  { g: "risk", k: "max_order_usd", label: "Max order size", unit: "usd", loosens: 1 },
-  { g: "risk", k: "daily_loss_limit_pct", label: "Daily loss limit", unit: "pct", hint: "of equity", loosens: 1 },
-  { g: "risk", k: "max_drawdown_pct", label: "Max drawdown", unit: "pct", hint: "halts new risk when reached", loosens: 1 },
-  { g: "risk", k: "max_orders_per_hour", label: "Max orders per hour", unit: "int", loosens: 1 },
-  { g: "risk", k: "max_quote_age_sec", label: "Max quote age", unit: "sec", loosens: 1 },
-  { g: "risk", k: "max_participation", label: "Max share of daily volume", unit: "pct", hint: "per order, of average daily volume", loosens: 1 },
-  { g: "risk", k: "max_spread_bps", label: "Max usable spread", unit: "bp", loosens: 1 },
-  { g: "execution", k: "fractional_shares", label: "Fractional stock shares", unit: "bool", loosens: 0 },
-  { g: "probe", k: "enabled", label: "Probes enabled", unit: "bool", loosens: 1 },
-  { g: "probe", k: "allocation_pct", label: "Probe size", unit: "pct", hint: "of equity", loosens: 1 },
-  { g: "probe", k: "max_active", label: "Max probes at once", unit: "int", loosens: 1 },
-  { g: "probe", k: "per_venue_per_day", label: "Max new probes per venue per day", unit: "int", loosens: 1 },
-  { g: "probe", k: "min_test_trades", label: "Probe minimum closed trades", unit: "int", loosens: -1 },
-  { g: "probe", k: "min_test_return", label: "Min sealed-test return", unit: "pct", loosens: -1 },
-  { g: "probe", k: "lifetime_days", label: "Probe lifetime", unit: "days", loosens: 1 },
-  { g: "gates", k: "min_test_sharpe", label: "Min test Sharpe", unit: "num", loosens: -1 },
-  { g: "gates", k: "min_val_sharpe", label: "Min validation Sharpe", unit: "num", loosens: -1 },
-  { g: "gates", k: "min_test_trades", label: "Min test trades", unit: "int", loosens: -1 },
-  { g: "gates", k: "min_deflated_psr", label: "Min deflated PSR", unit: "num", hint: "probabilistic Sharpe, 0–1", loosens: -1 },
-  { g: "gates", k: "min_cost_stress_return", label: "Min return at 2× costs", unit: "pct", loosens: -1 },
-  { g: "gates", k: "min_delay_stress_sharpe", label: "Min Sharpe with 1-bar delay", unit: "num", loosens: -1 },
-  { g: "gates", k: "min_neighbor_positive_frac", label: "Min share of positive nearby params", unit: "pct", loosens: -1 },
-  { g: "gates", k: "min_subperiod_positive_frac", label: "Min share of positive sub-periods", unit: "pct", loosens: -1 },
-  { g: "gates", k: "require_concentration", label: "Require concentration check", unit: "bool", loosens: -1 },
-  { g: "gates", k: "max_top5_concentration", label: "Max top-5 trade concentration", unit: "pct", hint: "share of sealed-test profit", loosens: 1 },
-  { g: "research", k: "deflation_window_days", label: "Deflated PSR counts trials from the last", unit: "days", loosens: -1 },
-  { g: "budget", k: "monthly_usd", label: "AI budget per month", unit: "usd", loosens: 1 },
-  { g: "budget", k: "daily_usd", label: "AI budget per day", unit: "usd", loosens: 1 },
-  { g: "schedule", k: "crypto_research_hours", label: "Crypto research every", unit: "hours", loosens: 0 },
-  { g: "schedule", k: "nasdaq_research_hours", label: "Stock research every", unit: "hours", loosens: 0 },
-  { g: "schedule", k: "max_research_per_day", label: "Max experiments per venue per day", unit: "int", loosens: 0 },
-  { g: "schedule", k: "evolution_per_day", label: "Variants of good ideas per venue per day", unit: "int", hint: "count toward the limit above; 0 turns them off", loosens: 0 },
-  { g: "schedule", k: "review_hour_utc", label: "Daily review hour (UTC)", unit: "hour", loosens: 0 },
-];
-export const UNIT_SUFFIX = { pct: "%", usd: "$", bp: "bp", sec: "s", hours: "h", days: "d", hour: ":00 UTC" };
+  { g: "risk", k: "max_position_pct", label: en("Max position"), unit: "pct", hint: en("of equity, per symbol"), loosens: 1 },
+  { g: "risk", k: "max_gross_pct", label: en("Max gross exposure"), unit: "pct", hint: en("of equity"), loosens: 1 },
+  { g: "risk", k: "max_crypto_pct", label: en("Max crypto exposure"), unit: "pct", hint: en("of equity"), loosens: 1 },
+  { g: "risk", k: "max_short_pct", label: en("Max sold short"), unit: "pct", hint: en("of equity, all short sales together; 0 turns selling short off"), loosens: 1 },
+  { g: "risk", k: "max_strategy_pct", label: en("Max per strategy"), unit: "pct", hint: en("of equity"), loosens: 1 },
+  { g: "risk", k: "max_total_allocation_pct", label: en("Max total allocated"), unit: "pct", hint: en("of equity, all strategies"), loosens: 1 },
+  { g: "risk", k: "idle_cash_qqq_pct", label: en("Idle cash in QQQ"), unit: "pct", hint: en("of cash no strategy has been given; 0 turns it off"), loosens: 1 },
+  { g: "risk", k: "max_order_usd", label: en("Max order size"), unit: "usd", loosens: 1 },
+  { g: "risk", k: "daily_loss_limit_pct", label: en("Daily loss limit"), unit: "pct", hint: en("of equity"), loosens: 1 },
+  { g: "risk", k: "max_drawdown_pct", label: en("Max drawdown"), unit: "pct", hint: en("halts new risk when reached"), loosens: 1 },
+  { g: "risk", k: "max_orders_per_hour", label: en("Max orders per hour"), unit: "int", loosens: 1 },
+  { g: "risk", k: "max_quote_age_sec", label: en("Max quote age"), unit: "sec", loosens: 1 },
+  { g: "risk", k: "max_participation", label: en("Max share of daily volume"), unit: "pct", hint: en("per order, of average daily volume"), loosens: 1 },
+  { g: "risk", k: "max_spread_bps", label: en("Max usable spread"), unit: "bp", loosens: 1 },
+  { g: "execution", k: "fractional_shares", label: en("Fractional stock shares"), unit: "bool", loosens: 0 },
+  { g: "probe", k: "enabled", label: en("Probes enabled"), unit: "bool", loosens: 1 },
+  { g: "probe", k: "allocation_pct", label: en("Probe size"), unit: "pct", hint: en("of equity"), loosens: 1 },
+  { g: "probe", k: "max_active", label: en("Max probes at once"), unit: "int", loosens: 1 },
+  { g: "probe", k: "per_venue_per_day", label: en("Max new probes per venue per day"), unit: "int", loosens: 1 },
+  { g: "probe", k: "min_test_trades", label: en("Probe minimum closed trades"), unit: "int", loosens: -1 },
+  { g: "probe", k: "min_test_return", label: en("Min sealed-test return"), unit: "pct", loosens: -1 },
+  { g: "probe", k: "lifetime_days", label: en("Probe lifetime"), unit: "days", loosens: 1 },
+  { g: "gates", k: "min_test_sharpe", label: en("Min test Sharpe"), unit: "num", loosens: -1 },
+  { g: "gates", k: "min_val_sharpe", label: en("Min validation Sharpe"), unit: "num", loosens: -1 },
+  { g: "gates", k: "min_test_trades", label: en("Min test trades"), unit: "int", loosens: -1 },
+  { g: "gates", k: "min_deflated_psr", label: en("Min deflated PSR"), unit: "num", hint: en("probabilistic Sharpe, 0–1"), loosens: -1 },
+  { g: "gates", k: "min_cost_stress_return", label: en("Min return at 2× costs"), unit: "pct", loosens: -1 },
+  { g: "gates", k: "min_delay_stress_sharpe", label: en("Min Sharpe with 1-bar delay"), unit: "num", loosens: -1 },
+  { g: "gates", k: "min_neighbor_positive_frac", label: en("Min share of positive nearby params"), unit: "pct", loosens: -1 },
+  { g: "gates", k: "min_subperiod_positive_frac", label: en("Min share of positive sub-periods"), unit: "pct", loosens: -1 },
+  { g: "gates", k: "require_concentration", label: en("Require concentration check"), unit: "bool", loosens: -1 },
+  { g: "gates", k: "max_top5_concentration", label: en("Max top-5 trade concentration"), unit: "pct", hint: en("share of sealed-test profit"), loosens: 1 },
+  { g: "research", k: "deflation_window_days", label: en("Deflated PSR counts trials from the last"), unit: "days", loosens: -1 },
+  { g: "budget", k: "monthly_usd", label: en("AI budget per month"), unit: "usd", loosens: 1 },
+  { g: "budget", k: "daily_usd", label: en("AI budget per day"), unit: "usd", loosens: 1 },
+  { g: "schedule", k: "crypto_research_hours", label: en("Crypto research every"), unit: "hours", loosens: 0 },
+  { g: "schedule", k: "nasdaq_research_hours", label: en("Stock research every"), unit: "hours", loosens: 0 },
+  { g: "schedule", k: "max_research_per_day", label: en("Max experiments per venue per day"), unit: "int", loosens: 0 },
+  { g: "schedule", k: "evolution_per_day", label: en("Variants of good ideas per venue per day"), unit: "int", hint: en("count toward the limit above; 0 turns them off"), loosens: 0 },
+  { g: "schedule", k: "review_hour_utc", label: en("Daily review hour (UTC)"), unit: "hour", loosens: 0 },
+].map((f) => ({ ...f, en: f.label, label: marked(f.label), hint: f.hint && marked(f.hint) }));
+export const UNIT_SUFFIX = { pct: "%", usd: "$", bp: "bp", sec: t("s"), hours: t("h"), days: t("d"), hour: ":00 UTC" };
 const INTEGER_UNITS = new Set(["int", "sec", "hours", "days", "hour"]);
 const clean = (v) => Number(v.toPrecision(12));
 
+// A form field has no thousands separators, and the decimal mark of the page's language.
+const MARK = numberFormat({ minimumFractionDigits: 1 }).format(0.5).at(1);
 export function toDisplay(value, unit) {
   if (value == null || !Number.isFinite(Number(value))) return "";
-  return String(unit === "pct" ? clean(Number(value) * 100) : clean(Number(value)));
+  return String(unit === "pct" ? clean(Number(value) * 100) : clean(Number(value))).replace(".", MARK);
+}
+// "1.500,5" and "0.5" are both understood where the comma is the decimal mark: 0.5 must never be read as 5.
+function plainNumber(text) {
+  if (MARK === ".") return text.replaceAll(",", "");
+  return text.includes(",") || /^-?\d{1,3}(\.\d{3})+$/.test(text) ? text.replaceAll(".", "").replace(",", ".") : text;
 }
 // Returns { value } or { error } with a message that names the problem.
 export function fromDisplay(text, unit, bounds) {
-  const raw = String(text ?? "").trim().replace(/[%$,\s]/g, "");
-  if (!raw) return { error: "Enter a value." };
+  const raw = plainNumber(String(text ?? "").trim().replace(/[%$\s]/g, ""));
+  if (!raw) return { error: t("Enter a value.") };
   const n = Number(raw);
-  if (!Number.isFinite(n)) return { error: "Enter a number." };
-  if (INTEGER_UNITS.has(unit) && !Number.isInteger(n)) return { error: "Enter a whole number." };
+  if (!Number.isFinite(n)) return { error: t("Enter a number.") };
+  if (INTEGER_UNITS.has(unit) && !Number.isInteger(n)) return { error: t("Enter a whole number.") };
   const value = unit === "pct" ? clean(n / 100) : n;
   if (bounds) {
     const [lo, hi] = bounds;
-    if (value < lo - 1e-12 || value > hi + 1e-12) return { error: `Allowed range is ${formatLimit(lo, unit)} to ${formatLimit(hi, unit)}.` };
+    if (value < lo - 1e-12 || value > hi + 1e-12) return { error: t("Allowed range is {low} to {high}.", { low: formatLimit(lo, unit), high: formatLimit(hi, unit) }) };
   }
   return { value };
 }
 export function formatLimit(value, unit) {
-  if (unit === "bool") return value ? "on" : "off";
+  if (unit === "bool") return value ? t("on") : t("off");
   const d = toDisplay(value, unit);
   if (d === "") return "–";
-  if (unit === "usd") return "$" + Number(d).toLocaleString("en-US");
+  if (unit === "usd") return "$" + numberFormat({ maximumFractionDigits: 3 }).format(clean(Number(value)));
+  if (unit === "pct") return numberFormat({ style: "percent", maximumFractionDigits: 10, useGrouping: false }).format(clean(Number(value)));
   if (unit === "hour") return `${d.padStart(2, "0")}:00 UTC`;
-  return d + (UNIT_SUFFIX[unit] ? (unit === "pct" ? "%" : " " + UNIT_SUFFIX[unit]) : "");
+  return d + (UNIT_SUFFIX[unit] ? " " + UNIT_SUFFIX[unit] : "");
 }
 export const sameValue = (a, b) => a === b || (typeof a === "number" && typeof b === "number" && Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(b)));
 // "loosens" | "tightens" | "changes" for an edit from `before` to `after`.
@@ -620,7 +639,7 @@ export function buildingState(s, equityRows = [], research = null, { operator = 
   const league = leagueRows(s.pipeline?.forward?.baselines || [], s.account, equityRows, s.now).filter((b) => b.invested);
   const market = (m) => ({ open: m.open, change: m.move?.change ?? 0 });
   const retired = Math.max(0, (s.counts?.strategies || 0) - s.strategies.length);
-  return { alive: !!s.worker.alive, halt: !!(c.emergency_stop || c.system_halt || c.drawdown_halt), stopped: !!c.emergency_stop, paused: !!c.paused, operator,
+  return { sign: t("PAPER MONEY"), alive: !!s.worker.alive, halt: !!(c.emergency_stop || c.system_halt || c.drawdown_halt), stopped: !!c.emergency_stop, paused: !!c.paused, operator,
     hour: at.getHours(), minute: at.getMinutes(), stocks: market(markets.NASDAQ), crypto: market(markets.CRYPTO),
     analyst: cast[0], where: ROOM_OF[activity] || "journal", team: cast.filter((p) => p.role === "strategy" || p.role === "probe"),
     passed: r.passed || 0, failed: r.failed || 0, running: activity === "testing" && !!s.worker.alive, gates: (r.gate_failures || []).map(({ gate, n }) => ({ gate, n })),

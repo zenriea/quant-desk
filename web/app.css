@@ -3,6 +3,7 @@
    Values that scripts read (surface-1, text, border, live, series, fl-*) must stay plain colors.
    This file holds the tokens and the shared parts. What one page needs is in css/; css/narrow.css comes last. */
 @font-face { font-family: "Jersey 10"; src: url(/static/vendor/fonts/jersey-10.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "Jersey 10"; src: url(/static/vendor/fonts/jersey-10-turkish.woff2) format("woff2"); font-display: swap; unicode-range: U+11E-11F, U+130, U+15E-15F; }  /* the letters Jersey 10 lacks here, drawn on its own pixel grid; same licence */
 @font-face { font-family: "Atkinson Hyperlegible Next"; src: url(/static/vendor/fonts/atkinson-hyperlegible-next.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }
 
 :root {
@@ -53,6 +54,27 @@
 :root[data-room="pipeline"] { --room: #e2895a; } :root[data-room="floor"] { --room: #4fa39f; } :root[data-room="performance"] { --room: #a3bd5b; } :root[data-room="strategies"] { --room: #e6c069; }
 :root[data-room="orders"] { --room: #d59bb0; } :root[data-room="limits"] { --room: #8a9cb0; } :root[data-room="system"] { --room: #c27f56; } :root[data-room="graveyard"] { --room: #73876d; }
 :root[data-room="overview"], :root:not([data-room]) { --room: #8fcfc8; }
+
+/* ------------------------------------------------------------------ Christmas: an option in the appearance menu, day and night. ../holiday.mjs dresses the building. */
+:root[data-holiday="on"] { --page: color-mix(in srgb, var(--room) 13%, #eaf2f8); --bar: #1b4636; --snow: #b9d0e0; }
+:root[data-holiday="on"][data-theme="dark"] {
+  --page: color-mix(in srgb, var(--room) 7%, #0a1222); --surface-1: #1a2b47; --surface-2: #253b5d; --surface-3: #324c74; --border: #344e74; --border-strong: #8398b8; --edge: #0a1222;
+  --slab: #1e3454; --bar: #0a1120; --snow: #7f9abd;
+}
+:root[data-holiday="on"] .workspace { background: none; }
+:root[data-holiday="on"] .col > :is(:not(.card, .page-h), .pipeline-card) { background-color: var(--page); }  /* a flake beside a number would read as a decimal point */
+/* Two sheets of flakes fall behind the page. Only transform moves, so the browser does it without redrawing anything. */
+:root[data-holiday="on"] body::before, :root[data-holiday="on"] body::after {
+  content: ""; position: fixed; z-index: -1; inset: -300px 0 0 -150px; pointer-events: none; background-size: 150px 300px; animation: snow 18s linear infinite;
+  background-image: radial-gradient(circle 2px at 20px 30px, var(--snow) 90%, transparent), radial-gradient(circle 1px at 96px 74px, var(--snow) 90%, transparent), radial-gradient(circle 2px at 58px 148px, var(--snow) 90%, transparent),
+    radial-gradient(circle 1px at 132px 190px, var(--snow) 90%, transparent), radial-gradient(circle 2px at 104px 262px, var(--snow) 90%, transparent);
+}
+:root[data-holiday="on"] body::after { background-size: 210px 300px; animation-duration: 29s; opacity: .6; }
+:root[data-holiday="on"] .topbar::before, :root[data-holiday="on"] .topbar::after { content: ""; position: absolute; inset: 100% 0 auto; height: 7px; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='7' shape-rendering='crispEdges'%3E%3Cpath fill='%233d5a4e' d='M0 0h8v2h-8zM8 2h8v1h-8zM16 0h8v2h-8zM24 0h8v2h-8zM32 2h8v1h-8zM40 0h8v2h-8zM48 0h8v2h-8zM56 2h8v1h-8zM64 0h8v2h-8zM72 0h8v2h-8zM80 2h8v1h-8zM88 0h8v2h-8z'/%3E%3Cpath fill='%23e2523c' d='M10 3h4v4h-4z'/%3E%3Cpath fill='%23ffcf5a' d='M34 3h4v4h-4z'/%3E%3Cpath fill='%233fae5a' d='M58 3h4v4h-4z'/%3E%3Cpath fill='%236aa9e8' d='M82 3h4v4h-4z'/%3E%3C/svg%3E"); }
+:root[data-holiday="on"] .topbar::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='7' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M11 4h2v2h-2z'/%3E%3Cpath fill='%23fff' d='M59 4h2v2h-2z'/%3E%3C/svg%3E"); animation: glow 2.6s steps(1) infinite; } @keyframes glow { 50% { opacity: 0; } }
+:root[data-holiday="on"] .house .brand::before { content: ""; position: absolute; left: -7px; top: -9px; width: 20px; height: 14px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='14' shape-rendering='crispEdges'%3E%3Cpath fill='%23d23c2b' d='M8 0h4v2h2v2h2v2h2v4H2V8h2V6h2V2h2z'/%3E%3Cpath fill='%23fff' d='M0 10h20v4H0zM2 0h4v4H2z'/%3E%3C/svg%3E"); transform: rotate(-14deg); }
+@keyframes snow { to { transform: translate3d(0, 300px, 0); } }
+@media (prefers-reduced-motion: reduce) { :root[data-holiday="on"] body::before, :root[data-holiday="on"] body::after { display: none; } }
 
 /* ------------------------------------------------------------------ base */
 * { box-sizing: border-box; }
@@ -295,9 +317,14 @@ kbd { display: inline-block; min-width: 28px; padding: 1px 7px; background: var(
 .enter { animation: enter .17s var(--ease); } @keyframes enter { from { opacity: 0; transform: translateY(6px); } }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 .look { inset: auto; top: calc(var(--topbar-h, 56px) + 4px); right: var(--gutter); margin: 0; width: min(330px, calc(100vw - 24px)); max-height: calc(100vh - 80px); overflow: auto; padding: 14px var(--pad) 16px; border: 1px solid var(--border-strong); border-radius: var(--r-l); background: var(--surface-1); color: var(--text-primary); }
-.look:popover-open { animation: dropin .15s var(--ease); } @keyframes dropin { from { opacity: 0; transform: translateY(-6px); } }
+.look:popover-open, dialog[open] { animation: dropin .15s var(--ease); } dialog::backdrop { animation: fadein .15s ease-out; } @keyframes dropin { from { opacity: 0; transform: translateY(-6px); } }
 .look h2 { font: 400 26px/.9 var(--display); margin-bottom: 8px; } .look fieldset { margin: 10px 0 0; padding: 0; border: 0; } .look legend { margin-bottom: 4px; padding: 0; font-size: 14px; font-weight: 600; } .look p { margin-top: 3px; font-size: 13px; }
 .search-open { color: var(--text-secondary); } .search-open kbd { min-width: 0; padding: 0 6px; font-size: 13px; background: var(--surface-1); box-shadow: none; color: var(--text-muted); }
+/* Folded parts slide open where the browser can animate to their own height; elsewhere they open at once, as before. */
+@media (prefers-reduced-motion: no-preference) { @supports (interpolate-size: allow-keywords) {
+  :root { interpolate-size: allow-keywords; }
+  details::details-content { height: 0; overflow-y: clip; transition: height .17s var(--ease), content-visibility .17s allow-discrete; } details[open]::details-content { height: auto; }
+} }
 :where(.fchip, .nav-item > span, .tbl tr.clickable > td, .link, .house-foot > *, .floor-desk, .range-control button) { transition: background-color .14s, color .14s; }
 @media (max-width: 1500px) { .topbar .lbl-pause .lbl-long, .search-open kbd { display: none; } .topbar .lbl-pause .lbl-short { display: inline; } }
 
@@ -309,7 +336,7 @@ kbd { display: inline-block; min-width: 28px; padding: 1px 7px; background: var(
 :root[data-corners="round"] .confirm-dialog { border-radius: var(--r-l); }
 :root[data-corners="round"] :is(.fchip, .range-control button, .alert-x, .input-unit, .rejudge-box, .sym, .caveat, .confirm-warn, .replay-first) { border-radius: var(--r-m); } :root[data-corners="round"] .input-unit { overflow: clip; }
 :root[data-corners="round"] :is(.probe-chip, .strategy-chip, .status.probe, .gchip, .conf, .chip-changed, kbd, code, .bars .bar i, .metric-track, .metric-track span, .timeline div) { border-radius: var(--r-s); }
-:root[data-corners="round"] :is(.health-indicator, .badge .dot, .toast-dot, .verdict-dot, .step-mark, .kind::before) { border-radius: 50%; }
+:root[data-corners="round"] :is(.health-indicator, .badge .dot, .toast-dot, .verdict-dot, .step-mark), :root[data-corners="round"] .kind::before { border-radius: 50%; }
 
 /* ------------------------------------------------------------------ signing in: the building is dark until you do */
 #login-view { display: grid; grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); min-height: 100vh; }
