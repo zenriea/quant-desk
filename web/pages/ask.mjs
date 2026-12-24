@@ -24,7 +24,7 @@ function citeLinks(list) {
 }
 function answerHTML(a) {
   return `<div class="pre" style="margin-top:4px">${rich(a.answer)}</div>${technical([a.answer])}
-    <div class="muted" style="font-size:12px;margin-top:6px">${responder(a)} · ${dt(a.ts)} · sources: ${citeLinks(a.citations) || "none"}${a.unknowns ? ` · ${esc(a.unknowns)}` : ""}</div>`;
+    <div class="muted" style="font-size:14px;margin-top:6px">${responder(a)}, ${dt(a.ts)}, sources: ${citeLinks(a.citations) || "none"}${a.unknowns ? `, ${esc(a.unknowns)}` : ""}</div>`;
 }
 function renderSteps(steps, done) {
   return `<ol class="ask-steps" aria-label="Progress">${steps.map((st, i) => {
@@ -41,7 +41,7 @@ export async function askQuestion(q) {
   const box = $("#answer");
   const paint = (done = false, tail = "") => {
     if (run !== askRun) return;
-    box.innerHTML = `<div class="q">${esc(q)}</div>${done ? `<details class="ask-trace"><summary>${steps.length} steps · ${((performance.now() - started) / 1000).toFixed(1)}s</summary>${renderSteps(steps, true)}</details>`
+    box.innerHTML = `<div class="q">${esc(q)}</div>${done ? `<details class="ask-trace"><summary>${steps.length} steps, ${((performance.now() - started) / 1000).toFixed(1)}s</summary>${renderSteps(steps, true)}</details>`
       : `<div role="status" aria-live="polite">${renderSteps(steps, false)}<div class="muted step-elapsed">Working… ${((performance.now() - started) / 1000).toFixed(1)}s</div></div>`}${tail}`;
   };
   paint();
@@ -82,7 +82,7 @@ export async function openChats() {
     lastDay = d;
     return `${head}<article class="chat-item"><div class="chat-meta"><span class="badge ${c.author === "llm" ? "ok" : ""}">${responder(c)}</span><span class="muted num">${dt(c.ts)}</span></div>
       <div class="q">${esc(c.question)}</div><div class="pre chat-answer">${rich(c.answer || "")}</div>${technical([c.answer])}
-      <div class="muted chat-src">sources: ${citeLinks(c.citations) || "none"}${c.unknowns ? ` · ${esc(c.unknowns)}` : ""}</div>
+      <div class="muted chat-src">sources: ${citeLinks(c.citations) || "none"}${c.unknowns ? `, ${esc(c.unknowns)}` : ""}</div>
       <button class="btn small" data-reask="${esc(c.question)}">Ask again</button></article>`;
   }).join("");
   drawer("Chat history", rows.length ? `<p class="muted">${rows.length} question${rows.length === 1 ? "" : "s"}, newest first.</p><div class="chat-list">${items}</div>`

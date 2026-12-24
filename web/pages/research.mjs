@@ -1,7 +1,7 @@
 // Ideas and experiments.
 import { failureSummary, holdoutLabel } from "../ui-model.mjs";
 import { $, isOperator, state } from "../core/state.mjs";
-import { ago, authorLabel, esc, num, pct, rich, signCls } from "../core/format.mjs";
+import { ago, authorLabel, esc, num, pct, rich, signCls, venueName } from "../core/format.mjs";
 import { api } from "../core/api.mjs";
 import { emptyState, EXP_STATUS, expStatus, fail, gatesCell, toast } from "../components/ui.mjs";
 import { funnel, gateBars } from "./pipeline.mjs";
@@ -36,7 +36,7 @@ function drawIdeas({ ideas, left, limit }) {
   $("#idea-submit").disabled = !left;
   $("#idea-left").textContent = left ? `${left} of ${limit} left today` : `All ${limit} used today. Resets at 00:00 UTC.`;
   $("#idea-list").innerHTML = ideas.map((i) => `<li><span class="idea-text">${esc(i.text)}</span>
-    <div class="muted cell-sub">${i.venue === "CRYPTO" ? "Crypto" : "Stocks"} · ${ago(i.ts)} · ${i.experiment_id
+    <div class="muted cell-sub">${i.venue === "CRYPTO" ? "Crypto" : "Stocks"}, ${ago(i.ts)}, ${i.experiment_id
       ? `<a href="#" data-exp="${i.experiment_id}">Experiment #${i.experiment_id}</a>: ${esc(EXP_STATUS[i.experiment_status] || i.experiment_status)}${i.test_return == null ? "" : `, sealed test <span class="${signCls(i.test_return)}">${pct(i.test_return)}</span>`}`
       : `${esc(IDEA_STATUS[i.status] || i.status)}${i.note ? `: ${rich(i.note)}` : ""}`}</div></li>`).join("");
 }
@@ -82,8 +82,8 @@ function drawResearch(body = $("#tab-body")) {
       <button class="btn small" type="button" id="research-direction" aria-label="Reverse sort order, currently ${direction}">${direction} <span aria-hidden="true">${dir > 0 ? "↑" : "↓"}</span></button></div>
     <div class="tbl-scroll"><table class="tbl research-tbl"><thead><tr>${th("id", "#")}${th("title", "Hypothesis")}${th("status", "Status")}${th("ret", "Historical return", "r")}
     ${th("sharpe", "Sharpe", "r")}${th("trades", "Trades", "r")}${th("gates", "Gates")}</tr></thead><tbody>
-    ${sortedResearch(ex).map((e) => `<tr class="clickable" data-exp="${e.id}"><td class="num id-cell">#${e.id}</td><td class="hyp"><a href="#" data-exp="${e.id}">${esc(e.title)}</a><div class="muted cell-sub">${esc(e.venue)} · ${e.variant_of ? `variant of #${e.variant_of}` : authorLabel(e.author)} · ${ago(e.created_at)}</div></td>
-      <td data-label="Status">${expStatus(e.status)}${e.strategy_id ? `<div class="cell-sub"><span class="${e.strategy_probe ? "probe-chip" : "strategy-chip"}">${e.strategy_probe ? `probe #${e.strategy_id} · ${!e.strategy_status || e.strategy_status === "active" ? "forward test" : esc(e.strategy_status)}` : `strategy #${e.strategy_id}${e.strategy_status && e.strategy_status !== "active" ? ` · ${esc(e.strategy_status)}` : ""}`}</span></div>` : ""}</td>
+    ${sortedResearch(ex).map((e) => `<tr class="clickable" data-exp="${e.id}"><td class="num id-cell">#${e.id}</td><td class="hyp"><a href="#" data-exp="${e.id}">${esc(e.title)}</a><div class="muted cell-sub">${venueName(e.venue)}, ${e.variant_of ? `variant of #${e.variant_of}` : authorLabel(e.author)}, ${ago(e.created_at)}</div></td>
+      <td data-label="Status">${expStatus(e.status)}${e.strategy_id ? `<div class="cell-sub"><span class="${e.strategy_probe ? "probe-chip" : "strategy-chip"}">${e.strategy_probe ? `probe #${e.strategy_id}, ${!e.strategy_status || e.strategy_status === "active" ? "forward test" : esc(e.strategy_status)}` : `strategy #${e.strategy_id}${e.strategy_status && e.strategy_status !== "active" ? `, ${esc(e.strategy_status)}` : ""}`}</span></div>` : ""}</td>
       <td class="r" data-label="Historical return"><span class="num ${signCls(e.test?.total_return)}">${pct(e.test?.total_return)}</span>${e.test ? `<div class="muted cell-sub">${holdoutLabel(e.leakage?.holdout_reuse_count, e.leakage?.deflation_window_days, e.holdout_reuse_lifetime)}</div>` : ""}</td><td class="r num" data-label="Sharpe">${num(e.test?.sharpe)}</td>
       <td class="r num" data-label="Trades">${e.test?.n_trades ?? "–"}</td><td class="gates" data-label="Gates">${gatesCell(e)}</td></tr>`).join("")}</tbody></table></div>
     <div class="research-note">Open an experiment to see its hypothesis, sealed test and gates${isOperator() ? ", or to start it as a probe" : ""}.</div>`;

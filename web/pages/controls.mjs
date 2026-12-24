@@ -30,7 +30,7 @@ $("#btn-stop").addEventListener("click", async () => {
   try {
     const r = await control("emergency_stop");
     toast("Emergency stop is on", { key: "control", tone: "bad", ms: 12000,
-      detail: `${clock24(Date.now() / 1000, true)} · ${r.cancelled ?? 0} open order${r.cancelled === 1 ? "" : "s"} cancelled · positions held.` });
+      detail: `${clock24(Date.now() / 1000, true)}, ${r.cancelled ?? 0} open order${r.cancelled === 1 ? "" : "s"} cancelled, positions held.` });
     await refresh();
     window.scrollTo({ top: 0, behavior: "instant" });
   } catch (err) { fail(err, "The stop may not be active. Check the status above and try again."); }

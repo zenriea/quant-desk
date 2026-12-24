@@ -309,8 +309,8 @@ export function holdoutLabel(n, days, lifetime) {
     return Number.isSafeInteger(lifetime) && lifetime >= 0 ? `${lifetime} overlapping ${lifetime === 1 ? "test" : "tests"} overall` : "Test window overlap unknown";
   }
   const scope = Number.isSafeInteger(days) && days > 0 ? `${days}-day lookback` : "lookback not recorded";
-  const overall = Number.isSafeInteger(lifetime) && lifetime !== n ? ` · ${lifetime} overall` : "";
-  return `${n} overlapping ${n === 1 ? "test" : "tests"} · ${scope}${overall}`;
+  const overall = Number.isSafeInteger(lifetime) && lifetime !== n ? `, ${lifetime} overall` : "";
+  return `${n} overlapping ${n === 1 ? "test" : "tests"}, ${scope}${overall}`;
 }
 
 // A revision next to the experiment it revises: what changed in the rules, the dates, the costs and the gates.
@@ -419,7 +419,7 @@ export function checkinSummary(s, verdict = tradingVerdict(s)) {
     text = `All ${cash} is in cash. ${text}`;
     if (s.counts?.orders === 0 && s.counts?.fills === 0) text += " No orders or fills yet.";
   }
-  return { text, next: marketEvent || actions[0], nextLabel: marketEvent ? `Next · ${venue}` : "Next desk event" };
+  return { text, next: marketEvent || actions[0], nextLabel: marketEvent ? `Next in ${venue}` : "Next desk event" };
 }
 
 // One sentence that answers "why is (or isn't) the desk trading right now?".

@@ -261,7 +261,7 @@ export function drawWall(ctx, w, h, spans, open, c) {
     raw(x - 1, y - 1, 56, height + 2, c.frame);
     raw(x, y, 54, height, open ? c.day : c.night);
     if (open) { if (i === 0) raw(x + 6, y + 4, 5, 5, "#f0d78a"); raw(x + 25, y + 5, 12, 2, c.cloud); raw(x + 28, y + 3, 6, 2, c.cloud); }
-    else { if (i === 0) { raw(x + 6, y + 4, 5, 5, "#d9dde6"); raw(x + 8, y + 3, 4, 4, c.night); } for (let k = 0; k < 7; k++) raw(x + (k * 23 + i * 11) % 52, y + (k * 7 + i * 3) % 10, 1, 1, "#aeb9cc"); }
+    else { if (i === 0) for (const [dy, dx, w] of [[0, 2, 2], [1, 1, 2], [2, 0, 3], [3, 0, 3], [4, 1, 5], [5, 2, 3]]) raw(x + 6 + dx, y + 3 + dy, w, 1, "#f3ead0"); for (let k = 0; k < 7; k++) raw(x + (k * 23 + i * 11) % 52, y + (k * 7 + i * 3) % 10, 1, 1, "#aeb9cc"); }
     for (let b = 0, bx = 0; bx < 54; b++) {
       const bw = 6 + (b * 5 + i * 3) % 6, bh = 8 + (b * 11 + i * 7) % (height - 14), width = Math.min(bw, 54 - bx);
       raw(x + bx, y + height - bh, width, bh, open ? c.cityDay : c.cityNight);

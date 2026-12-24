@@ -123,10 +123,10 @@ function entryHTML(j, fresh) {
   // A "no experiment" entry leads with its reason; the recorded trade counts behind it are one click away.
   const long = !next && (j.body || "").length > 420;
   const evidence = next ? `<div class="entry-evidence"><b>Recorded test result</b>
-    <p>Historical return after costs: ${pct(decision.test_return)} · Trades: ${esc(decision.test_trades ?? "–")}.
+    <p>Historical return after costs: ${pct(decision.test_return)}, Trades: ${esc(decision.test_trades ?? "–")}.
     ${decision.gates_passed ? "All gates passed." : `Missed gates: ${decision.failed_gates.map((g) => esc(gateLabel(g))).join(", ")}.`}</p>
     <p><b>Next:</b> ${next}</p></div>` : "";
-  const counts = hasChecks ? `<details class="entry-details"><summary>View evidence · ${checks.length} trade count${checks.length === 1 ? "" : "s"}</summary><ul>${checks.map((c) =>
+  const counts = hasChecks ? `<details class="entry-details"><summary>View evidence, ${checks.length} trade count${checks.length === 1 ? "" : "s"}</summary><ul>${checks.map((c) =>
     `<li><a href="#" data-exp="${esc(c.experiment_id)}">Experiment #${esc(c.experiment_id)}</a>: ${esc(c.trades)} trades; ${c.trades >= c.minimum ? "met" : "below"} the minimum of ${esc(c.minimum)}.</li>`).join("")}</ul></details>` : "";
   return `<div class="entry k-${esc(kind)} ${fresh ? "fresh" : ""}" data-jid="${j.id}">
     <time class="entry-time" datetime="${esc(new Date(j.ts * 1000).toISOString())}" title="${esc(dt(j.ts))}">${esc(clock24(j.ts))}</time>
@@ -172,8 +172,8 @@ function renderFeed(freshIds = new Set()) {
   }
   const items = groupJournal(shown);
   const results = $("#journal-results");
-  const more = matches.length > shown.length ? ` · showing ${shown.length}` : "";
-  const summary = query ? `${matches.length}${searched && state.search.capped ? "+" : ""} ${matches.length === 1 ? "match" : "matches"} ${searched ? "in the full history" : "in loaded entries · searching the full history…"}${more}` :
+  const more = matches.length > shown.length ? `, showing ${shown.length}` : "";
+  const summary = query ? `${matches.length}${searched && state.search.capped ? "+" : ""} ${matches.length === 1 ? "match" : "matches"} ${searched ? "in the full history" : "in loaded entries, searching the full history…"}${more}` :
     matches.length > shown.length ? `Showing ${shown.length} of ${matches.length} loaded entries` : "";
   if (results.textContent !== summary) results.textContent = summary;
   // Journal records are immutable. Leave retained nodes attached (including their
@@ -195,7 +195,7 @@ function renderFeed(freshIds = new Set()) {
       let heading = previous.get(key);
       if (!heading) {
         heading = document.createElement("div"); heading.className = "log-day"; heading.dataset.dayStart = key;
-        heading.setAttribute("role", "separator"); heading.textContent = `${day(j.ts)} · ${zone(j.ts)}`;
+        heading.setAttribute("role", "separator"); heading.textContent = `${day(j.ts)}, ${zone(j.ts)}`;
       }
       desired.push(heading); previous.delete(key); lastDay = d;
     }

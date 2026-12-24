@@ -1,7 +1,7 @@
 // Limits and controls, and the records of how the desk itself runs.
 import { changeDirection, formatLimit, formatMoney as money, fromDisplay, LIMIT_FIELDS, parseSymbols, sameValue, symbolDiff, toDisplay, UNIT_SUFFIX } from "../ui-model.mjs";
 import { $, state } from "../core/state.mjs";
-import { ago, dt, esc, kv, num, pct } from "../core/format.mjs";
+import { ago, cap, dt, esc, kv, num, pct } from "../core/format.mjs";
 import { api } from "../core/api.mjs";
 import { refresh } from "../core/boot.mjs";
 import { confirmDialog, fail, toast } from "../components/ui.mjs";
@@ -24,7 +24,7 @@ function limitField(f, value, bounds) {
     <div class="hint" id="${id}-hint">Currently ${value ? "on" : "off"}</div></div>`;
   const [lo, hi] = bounds || [];
   const range = bounds ? `${formatLimit(lo, f.unit)} – ${formatLimit(hi, f.unit)}` : "";
-  const hint = [f.hint, range && `allowed ${range}`, f.unit === "hour" && `${localReviewHour(value)} your time`].filter(Boolean).join(" · ");
+  const hint = [f.hint, range && `allowed ${range}`, f.unit === "hour" && `${localReviewHour(value)} your time`].filter(Boolean).map(cap).join(". ");
   const suffix = f.unit === "usd" ? "" : f.unit === "hour" ? "UTC" : UNIT_SUFFIX[f.unit] || "";
   return `<div class="field" data-field="${f.g}.${f.k}"><label for="${id}">${esc(f.label)}</label>
     <div class="input-unit${f.unit === "usd" ? " prefix" : ""}">${f.unit === "usd" ? '<span class="unit" aria-hidden="true">$</span>' : ""}
@@ -97,7 +97,7 @@ export async function renderSystem(body, version) {
       Off-platform backups ${state.s.backups?.enabled ? esc(state.s.backups.result || "scheduled") : "disabled"}${state.s.backups?.last_verified ? `, last verified ${dt(state.s.backups.last_verified)}` : ""}.
       Research-code sandbox: ${esc(sys.sandbox.mode)}, env ${esc(sys.sandbox.env)}, network namespace ${sys.sandbox.network_namespace ? "yes" : "no"},
       ${sys.sandbox.mode === "local" && !sys.sandbox.local_supported ? "<b>Python sandbox unavailable: requires Linux/Docker.</b>" : ""}
-      ${sys.sandbox.cpu_seconds}s CPU / ${sys.sandbox.memory_mb} MB. LLM: ${esc(sys.llm.demo ? "demo (no key)" : sys.llm.model + " · effort " + sys.llm.effort)},
+      ${sys.sandbox.cpu_seconds}s CPU / ${sys.sandbox.memory_mb} MB. LLM: ${esc(sys.llm.demo ? "demo (no key)" : sys.llm.model + ", effort " + sys.llm.effort)},
       knowledge cutoff assumed ${esc(sys.llm.knowledge_cutoff)}.</div></div>
     <div class="section"><h3>Recent LLM calls (audit)</h3>${calls.length ? `<div class="tbl-scroll"><table class="tbl"><thead><tr><th>#</th><th>When</th><th>Purpose</th><th>Model</th><th class="r">Tokens in/out</th><th class="r">Cost</th><th>Status</th></tr></thead><tbody>
       ${calls.map((c) => `<tr class="clickable" data-llm="${c.id}"><td class="num"><a href="#" data-llm="${c.id}">${c.id}</a></td><td class="muted">${ago(c.ts)}</td><td>${esc(c.purpose)}</td><td>${esc(c.served_model || c.model)}</td>
@@ -105,7 +105,7 @@ export async function renderSystem(body, version) {
     <div class="section"><h3>Jobs</h3><div class="tbl-scroll"><table class="tbl"><thead><tr><th>Job</th><th>Last run</th><th>Status</th><th class="r">Runs</th><th>Error</th></tr></thead><tbody>
       ${sys.jobs.filter((j) => !j.name.includes(":behind") && !j.name.startsWith("closed_quotes")).map((j) => `<tr><td>${esc(j.name)}</td><td class="muted">${ago(j.last_started_at)}</td><td>${esc(j.last_status || "")}</td><td class="r num">${j.run_count}</td>
       <td class="secondary small-text">${esc(j.last_error || "")}</td></tr>`).join("")}</tbody></table></div></div>
-    <div class="section"><h3>Audit log</h3><ul class="audit">${sys.audit.slice(0, 15).map((a) => `<li><span class="muted num">${dt(a.ts)}</span> <span>${esc(a.actor)} · ${esc(a.action)}</span> ${auditDetail(a.detail)}</li>`).join("") || `<li class="muted">Empty.</li>`}</ul></div>`;
+    <div class="section"><h3>Audit log</h3><ul class="audit">${sys.audit.slice(0, 15).map((a) => `<li><span class="muted num">${dt(a.ts)}</span> <span>${esc(a.actor)}, ${esc(a.action)}</span> ${auditDetail(a.detail)}</li>`).join("") || `<li class="muted">Empty.</li>`}</ul></div>`;
 }
 const UNIVERSE_VENUES = [["NASDAQ", "US stocks and ETFs"], ["CRYPTO", "Crypto (SYMBOL-USD)"]];
 function readUniverse() {
@@ -125,7 +125,7 @@ function updateUniverseDraft() {
   $("#universe-save").disabled = !changed.length || empty;
   $("#universe-reset").disabled = !changed.length;
   $("#universe-status").textContent = !changed.length ? "No unsaved changes." :
-    changed.map((r) => `${r.venue}: +${r.added.length} −${r.removed.length}`).join(" · ");
+    changed.map((r) => `${r.venue}: +${r.added.length} −${r.removed.length}`).join(", ");
 }
 async function saveUniverse() {
   const changed = readUniverse().filter((r) => r.added.length || r.removed.length);
@@ -138,7 +138,7 @@ async function saveUniverse() {
   $("#universe-save").disabled = true;
   try {
     await api("/api/settings/universe", { body: Object.fromEntries(changed.map((r) => [r.venue, r.after])) });
-    toast("Research universe saved", { tone: "good", detail: changed.map((r) => `${r.venue}: ${r.after.length} symbols`).join(" · ") });
+    toast("Research universe saved", { tone: "good", detail: changed.map((r) => `${r.venue}: ${r.after.length} symbols`).join(", ") });
     renderTab();
   } catch (err) {
     const venue = UNIVERSE_VENUES.find(([v]) => err.message.includes(v))?.[0];
@@ -178,7 +178,7 @@ function updateLimitDraft(form) {
   for (const c of changes) {
     const field = form.querySelector(`[data-field="${c.f.g}.${c.f.k}"]`), hint = field.querySelector(".hint");
     field.classList.add("changed"); if (c.dir === "loosens") field.classList.add("loosens");
-    hint.textContent = `was ${formatLimit(c.before, c.f.unit)}${c.dir === "loosens" ? " · loosens a control" : ""}`;
+    hint.textContent = `was ${formatLimit(c.before, c.f.unit)}${c.dir === "loosens" ? ", loosens a control" : ""}`;
   }
   form.querySelectorAll(".field:not(.changed) .hint").forEach((h) => {
     if (h.dataset.base != null) h.textContent = h.dataset.base;
@@ -215,7 +215,7 @@ async function saveLimits(form) {
   $("#limits-save").disabled = true;
   try {
     await api("/api/settings", { body });
-    toast(`Saved ${changes.length} limit change${changes.length > 1 ? "s" : ""}`, { tone: "good", detail: changes.map((c) => `${c.f.label} ${formatLimit(c.after, c.f.unit)}`).join(" · ") });
+    toast(`Saved ${changes.length} limit change${changes.length > 1 ? "s" : ""}`, { tone: "good", detail: changes.map((c) => `${c.f.label} ${formatLimit(c.after, c.f.unit)}`).join(", ") });
     refresh(); renderTab();
   } catch (err) {
     // Server messages name the setting ("risk.max_gross_pct=3 outside …"); put the message on that field.
