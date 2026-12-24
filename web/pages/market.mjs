@@ -95,7 +95,7 @@ export async function renderMarket(body, version) {
   // Direction is not state: up candles are ink, down candles muted grey (the State-Only Colour Rule).
   const candleColors = () => { const up = cssVar("--text-primary"), dn = cssVar("--text-muted");
     return { upColor: up, downColor: dn, wickUpColor: up, wickDownColor: dn }; };
-  const ser = chart.addCandlestickSeries({ ...candleColors(), borderVisible: false });
+  const ser = chart.addSeries(LightweightCharts.CandlestickSeries, { ...candleColors(), borderVisible: false });
   state.charts.px = { chart, theme: () => { chart.applyOptions(themedChartOptions()); ser.applyOptions(candleColors()); } };
   const [c, fills] = await Promise.all([api(`/api/candles?symbol=${encodeURIComponent(state.symbol)}&limit=500`), api(`/api/fills?symbol=${encodeURIComponent(state.symbol)}&limit=200`)]);
   if (version !== state.tabVersion) return;
@@ -108,7 +108,7 @@ export async function renderMarket(body, version) {
   const times = c.bars.map((b) => b.time);
   const snap = (t) => { let lo = 0; for (let i = 0; i < times.length; i++) if (times[i] <= t) lo = i; return times[lo]; };
   const buys = (f) => f.side === "buy" || f.side === "cover";
-  ser.setMarkers(fills.filter((f) => f.ts >= times[0]).map((f) => ({ time: snap(f.ts), position: buys(f) ? "belowBar" : "aboveBar",
+  LightweightCharts.createSeriesMarkers(ser, fills.filter((f) => f.ts >= times[0]).map((f) => ({ time: snap(f.ts), position: buys(f) ? "belowBar" : "aboveBar",
     color: buys(f) ? cssVar("--series-1") : cssVar("--series-2"), shape: buys(f) ? "arrowUp" : "arrowDown", text: `${f.side} ${qty(f.qty)}` }))
     .sort((a, b) => a.time - b.time));
   chart.timeScale().fitContent();

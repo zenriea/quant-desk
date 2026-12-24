@@ -326,8 +326,8 @@ DEFAULT_SETTINGS: dict = {
         "NASDAQ": {
             "commission_per_share": 0.0,
             "sec_fee_per_million": 20.60,   # on sells; SEC Section 31 rate from 2026-04-04 - verify yearly
-            "finra_taf_per_share": 0.000166,  # on sells
-            "finra_taf_max": 8.30,
+            "finra_taf_per_share": 0.000195,  # on sells; FINRA rate through 2028 (paused at $0 until 2026-12-31)
+            "finra_taf_max": 9.79,
             "base_slippage_bps": 1.0,
             "unknown_liquidity_bps": 10.0,  # extra slippage when ADV/vol is unknown
             "impact_coef": 0.6,             # square-root impact coefficient
@@ -450,6 +450,8 @@ for _venue, _costs in DEFAULT_SETTINGS["costs"].items():
 # Prices per 1M tokens (input, output, cache_write, cache_read). Editable here if pricing
 # changes; unknown models fall back to the most expensive row so budgets stay conservative.
 MODEL_PRICING = {
+    "claude-opus-5-6": (4.00, 20.00, 5.00, 0.20),
+    "claude-sonnet-5-6": (2.00, 10.00, 2.50, 0.10),
     "claude-opus-5-5": (4.00, 20.00, 5.00, 0.20),
     "claude-sonnet-5-5": (2.00, 10.00, 2.50, 0.10),
     "claude-haiku-5-5": (0.10, 0.50, 0.125, 0.01),

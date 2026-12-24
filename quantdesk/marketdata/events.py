@@ -29,7 +29,8 @@ NEWS_SEC = 3600
 NEWS_DAYS = 7
 
 # Second day of each scheduled meeting; the decision comes at 14:00 New York time.
-# From federalreserve.gov/monetarypolicy/fomccalendars.htm, read 2026-12-22.
+# From federalreserve.gov/monetarypolicy/fomccalendars.htm, read 2026-12-24. The October 2027 meeting is left out:
+# it is about long-run strategy, with no rate decision (Fed press release, 2026-11-12).
 # shortcut: typed in through 2027. After the last date the Fed series are empty; add 2028 once it is published.
 FED_DAYS = (
     "2022-01-26 2022-03-16 2022-05-04 2022-06-15 2022-07-27 2022-09-21 2022-11-02 2022-12-14 "
@@ -37,7 +38,7 @@ FED_DAYS = (
     "2024-01-31 2024-03-20 2024-05-01 2024-06-12 2024-07-31 2024-09-18 2024-11-07 2024-12-18 "
     "2025-01-29 2025-03-19 2025-05-07 2025-06-18 2025-07-30 2025-09-17 2025-10-29 2025-12-10 "
     "2026-01-28 2026-03-18 2026-04-29 2026-06-17 2026-07-29 2026-09-16 2026-10-28 2026-12-09 "
-    "2027-01-27 2027-03-17 2027-04-28 2027-06-09 2027-07-28 2027-09-15 2027-10-27 2027-11-17").split()
+    "2027-01-27 2027-03-17 2027-04-28 2027-06-09 2027-07-28 2027-09-15 2027-11-17").split()
 FED = np.array([dt.datetime.fromisoformat(d + "T14:00").replace(tzinfo=ZoneInfo("America/New_York")).timestamp()
                 for d in FED_DAYS])
 
