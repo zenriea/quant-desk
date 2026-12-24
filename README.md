@@ -88,13 +88,14 @@ end, and treat paper results as the only evidence that counts.
 
 ## What you see
 
-| Panel | Shows |
+| Room or panel | Shows |
 |---|---|
+| The building | The menu. One room per page, drawn from the desk's records: people at their desks are live strategies and probes, heaps at the gates are ideas each gate stopped, stones are ideas that failed. **What the rooms show**, under it, says what each room counts |
 | Top bar | PAPER badge, analyst mode (AI model and provider, or **DEMO rules engine**), data mode, worker health, NASDAQ session and countdown, API spend vs. budget, Pause / Emergency stop |
-| Overview | One sentence on why the desk is or is not trading (naming a closed market when every live strategy is on it) with a Listen button for the briefing, the account figures, the equity chart, open positions and the five latest events |
+| Lobby | One sentence on why the desk is or is not trading (naming a closed market when every live strategy is on it) with a Listen button for the briefing, the account figures, the equity chart, open positions and the five latest events |
 | KPIs | Equity, P&L **after costs**, exposure and drawdown vs. their limits. With idle cash in QQQ, the strategies' own P&L is shown apart from it, and the equity chart gets a line without it |
-| Trading pipeline | Research over the last 7 days (tested → profitable on test → passed gates) next to trading now (funded strategies, probes, open positions), the ideas closest to trading with a **Start manual probe** button, and which gates block ideas most often |
-| Performance | The equity chart, forward paper results of every strategy and probe, and the benchmark comparisons: your desk beside six rule-based $100,000 books per market, which use no AI, with the period and exposure of each. A book is ranked only after 30 days and once it has invested |
+| Gates | Research over the last 7 days (tested → profitable on test → passed gates) next to trading now (funded strategies, probes, open positions), the ideas closest to trading with a **Start manual probe** button, and which gates block ideas most often |
+| Scoreboard | The equity chart, forward paper results of every strategy and probe, and the benchmark comparisons: your desk beside six rule-based $100,000 books per market, which use no AI, with the period and exposure of each. A book is ranked only after 30 days and once it has invested |
 | Positions | Click a row to see why it entered (written *before* the fill), the exact exit rules, and the exit plan; probe sleeves are labelled |
 | Equity chart | Account vs. QQQ and BTC buy-and-hold of the same $100k, plus the difference from benchmarks held at the account's own exposure (its stock share in QQQ, its crypto share in BTC, the rest in cash, from the previous snapshot; not shown when a needed benchmark price is missing), then from a fully invested benchmark, and fees |
 | Agent activity | Current activity, open orders and scheduled next actions |
@@ -107,7 +108,7 @@ end, and treat paper results as the only evidence that counts.
 | Orders & fills | Intents (with rationale and risk-engine checks) kept separate from simulated fills (with the quote they hit), and why each closed trade was bought and sold, its result and its costs, built from records without an AI call |
 | Market | Candles with your fills marked, plus the live quote. The market regime (rising or falling, calm or volatile) with each strategy's live and backtest results by regime. A crash test: what the worst day, week and month since 2016, the Covid crash, the 2022 fall or your own numbers would do to today's holdings, and which limits they would reach. The next Fed decision, the latest earnings reports and, for the operator, recent headlines |
 | Time machine | Drag back to any moment since the desk's first day, or step from one journal entry to the next, to see the account, holdings, strategies, open orders, test verdicts, beliefs and journal as they were recorded then. Later changes are taken back out. It also says what was never kept: live quotes, price charts as they looked then, headlines, the rivals' books |
-| Limits & controls | Operator-only limits grouped as risk, probes, gates and AI budget/schedule, the research universe, controls |
+| Limits | Operator-only limits grouped as risk, probes, gates and AI budget/schedule, the research universe, controls |
 | System | Operator-only: ledger integrity, database size and backups, sandbox isolation, LLM call audit (prompt and response), jobs, audit log |
 | Journal + Ask | Live feed (server-sent events) in four sections (Decisions, Trading, Research, System) or all together, searchable across the full history (words, names or `#ID`); repeated waits for one bar collapse into one row; questions are answered only from records, with citations |
 
@@ -439,11 +440,11 @@ Both launchers use the project's existing `.venv`; development dependencies are 
 The equivalent command for other platforms is `python -m quantdesk.preview`. Use `--no-browser`
 to keep the browser closed, or `--port 8128` if the default port is occupied.
 
-The refreshed dashboard has a workspace navigation rail, account/risk summary cards, an equity
-chart with **1D / 1W / 1M / All** views, and a live analyst journal. Chart ranges filter recorded
+The dashboard is drawn as a building: pick a room to open its page. The lobby has the account and risk
+figures, an equity chart with **1D / 1W / 1M / All** views, and the latest events. Chart ranges filter recorded
 snapshots, not backtest history; a new preview can legitimately have only a short, flat account
 history. Fees and benchmark-relative results are shown below the chart and remain since-inception
-metrics regardless of the selected chart range. Dark/light theme preferences are saved locally.
+metrics regardless of the selected chart range. The day/night choice is saved locally.
 
 ### 3. Always-on server (Docker)
 

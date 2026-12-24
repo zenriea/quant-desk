@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { behaviorRows, dayMove, deskHealth, displayedActivity, equityComparison, equityInRange, failureSummary, floorCast, journalMatches, journalPresentation, leagueRows, limitUsage, recentEvents, showAnnualizedReturn } from "../web/ui-model.mjs";
+import { behaviorRows, buildingState, dayMove, deskHealth, displayedActivity, equityComparison, equityInRange, failureSummary, floorCast, journalMatches, journalPresentation, leagueRows, limitUsage, recentEvents, showAnnualizedReturn } from "../web/ui-model.mjs";
 import { drawPerson } from "../web/floor.mjs";
 
 const normal = () => ({
@@ -788,4 +788,34 @@ test("intended and actual behavior never estimates a missing record", () => {
   assert.match(early[0], /No time limit.*\| No closed trade yet/);
   assert.equal(early[1], "Not recorded | 1 closed trade in 2 days, too early for a rate");
   assert.match(early[2], /\| No exits yet$/); assert.match(early[3], /\| No fills yet$/);
+});
+
+// ---------------------------------------------------------------- the building
+const house = (over = {}) => floorState({ strategies: [strategy, { ...strategy, id: 8, probe: 0 }], positions: [{}, {}, {}], open_orders: [{ strategy_id: 7, side: "buy", symbol: "AAPL" }],
+  account: { exposure: 0.4, drawdown: -0.05, equity: 1e5 }, limits: { max_gross_pct: 0.8, max_drawdown_pct: 0.1 }, budget: { month_spent: 10, monthly_cap: 40, day_remaining: 5, month_remaining: 30 },
+  counts: { strategies: 5 }, ...over });
+
+test("the building only draws what the desk recorded", () => {
+  const b = buildingState(house(), snapshots(), { passed: 2, failed: 9, probes_ever: 3, gate_failures: [{ gate: "min_trades", n: 6, label: "x" }] });
+  assert.equal(b.alive, true); assert.equal(b.halt, false);
+  assert.deepEqual([b.strategies, b.probes, b.team.length, b.positions, b.orders], [1, 1, 2, 3, 1]);
+  assert.deepEqual([b.passed, b.failed, b.gates], [2, 9, [{ gate: "min_trades", n: 6 }]]);
+  assert.equal(b.graves, 6 + 3);  // 9 failed, 3 of them became probes; 5 strategies ever, 2 still here
+  assert.equal(b.curve.length, snapshots().length);
+});
+
+test("an empty desk has empty rooms, not invented ones", () => {
+  const b = buildingState(house({ strategies: [], positions: [], open_orders: [], counts: {} }), [], null);
+  assert.deepEqual([b.strategies, b.probes, b.team.length, b.positions, b.orders, b.passed, b.failed, b.graves], Array(8).fill(0));
+  assert.deepEqual([b.gates, b.books, b.curve], [[], [], []]);
+});
+
+test("a stop, a halt or a dead worker always shows on the building", () => {
+  for (const flag of ["emergency_stop", "system_halt", "drawdown_halt"]) {
+    const s = house(); s.controls[flag] = true;
+    assert.equal(buildingState(s, snapshots()).halt, true, flag);
+  }
+  const s = house(); s.worker.alive = false;
+  const b = buildingState(s, snapshots());
+  assert.equal(b.alive, false); assert.equal(b.running, false);
 });
