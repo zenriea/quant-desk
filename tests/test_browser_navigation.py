@@ -26,20 +26,20 @@ def test_workspace_navigation(env, monkeypatch):
         page = browser.new_page(viewport={"width": 320, "height": 740})
         page.route("**/*", serve)
         page.goto("http://desk.test/")
-        toggle = page.get_by_role("button", name="Menu", exact=True)
+        toggle = page.get_by_role("button", name="Lift", exact=True)
         menu = page.locator("#desk-menu")
-        journal = menu.get_by_role("link", name="Analyst journal", include_hidden=True)
+        journal = menu.get_by_role("link", name="Journal", include_hidden=True)
         pw.expect(toggle).to_be_visible()
-        pw.expect(menu).to_be_hidden()
+        pw.expect(page.locator("#house.open")).to_have_count(0)
         pw.expect(page.get_by_role("button", name="Emergency stop", exact=True)).to_be_visible()
         toggle.focus()
         toggle.press("Enter")
         pw.expect(toggle).to_have_attribute("aria-expanded", "true")
-        page.keyboard.press("Tab")
-        pw.expect(menu.get_by_role("link", name="Overview")).to_be_focused()
+        pw.expect(menu.get_by_role("link", name="Lobby")).to_be_focused()  # the room you are in
+        pw.expect(page.locator(".workspace")).to_have_attribute("inert", "")  # the page behind takes no keys
         page.keyboard.press("Escape")
         pw.expect(toggle).to_be_focused()
-        pw.expect(menu).to_be_hidden()
+        pw.expect(page.locator("#house.open")).to_have_count(0)  # the lobby still shows it further down
 
         toggle.click()
         journal.click()
@@ -55,7 +55,7 @@ def test_workspace_navigation(env, monkeypatch):
         research.click()
         pw.expect(research).to_have_attribute("aria-current", "location")
         pw.expect(page.locator("#records")).to_be_focused()
-        pw.expect(page.get_by_role("tablist")).to_be_hidden()  # the sidebar does its job
+        pw.expect(page.get_by_role("tablist")).to_be_hidden()  # the building does its job
         assert page.evaluate("document.documentElement.scrollWidth") == 1440
 
         page.get_by_role("button", name="About QuantDesk").click()

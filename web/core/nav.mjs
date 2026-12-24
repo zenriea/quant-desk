@@ -4,6 +4,7 @@ import { fail } from "../components/ui.mjs";
 import { closeDrawer, dismissDrawer, drawerOrigin, recordRoute } from "../components/drawer.mjs";
 import { renderEquity } from "../pages/equity.mjs";
 import { animateFloor, renderFloor } from "../pages/floor.mjs";
+import { compact, placeHouse, renderHouse } from "../pages/house.mjs";
 import { stopBriefing } from "../pages/briefing.mjs";
 import { timeAt, travel } from "../pages/time.mjs";
 import { renderTab } from "../pages/records.mjs";
@@ -12,41 +13,46 @@ import { openChats } from "../pages/ask.mjs";
 
 // Navigation jumps to the existing live records, not a second copy of the data.
 function markNavigation(key) {
-  document.querySelectorAll(".nav-item").forEach((item) => {
+  document.documentElement.dataset.room = key;  // each page takes the color of its room
+  document.querySelectorAll(".nav-item, a.lift-link").forEach((item) => {
     const active = item.dataset.nav === key;
     item.classList.toggle("active", active);
     if (active) item.setAttribute("aria-current", "location"); else item.removeAttribute("aria-current");
   });
 }
 const menuToggle = $("#desk-menu-toggle");
-const compactNav = matchMedia("(max-width: 900px)");
+const menuOpen = () => menuToggle.getAttribute("aria-expanded") === "true";
+let menuScroll = 0;
+// On a phone the building opens over the page, and the page behind it cannot be reached until it closes.
 function setDeskMenu(open) {
+  if (open === menuOpen()) return;
+  if (open) menuScroll = scrollY;
   menuToggle.setAttribute("aria-expanded", String(open));
+  $(".workspace").inert = open;
+  placeHouse(open);
+  if (open) $("#rooms .active")?.focus({ preventScroll: true });
+  else window.scrollTo({ top: menuScroll, behavior: "instant" });
 }
-menuToggle.addEventListener("click", () => setDeskMenu(menuToggle.getAttribute("aria-expanded") !== "true"));
-$(".sidebar").addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || menuToggle.getAttribute("aria-expanded") !== "true") return;
+menuToggle.addEventListener("click", () => setDeskMenu(!menuOpen()));
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !menuOpen() || document.querySelector("dialog[open]")) return;
   event.preventDefault();
-  event.stopPropagation();
   setDeskMenu(false);
   menuToggle.focus();
-});
-compactNav.addEventListener("change", () => {
-  if (compactNav.matches && $("#desk-menu").contains(document.activeElement)) menuToggle.focus();
+}, true);
+compact.addEventListener("change", () => {
+  if (compact.matches && $("#house").contains(document.activeElement)) menuToggle.focus();
   setDeskMenu(false);
 });
-// Move the same status elements, so reading and focus order match the phone layout.
+// Move the same status line, so reading and focus order match the phone layout. Warnings stay under the top bar on every page.
 const phone = matchMedia("(max-width: 640px)");
-const statusbar = $("#statusbar"), warnings = [$("#alerts"), $("#connection-alert")];
+const statusbar = $("#statusbar");
 function placeStatusPanels() {
   const active = document.activeElement;
-  // On a phone the badges stay on the overview; the warnings go above whichever other page is open.
-  const badgesAfter = phone.matches ? $("#checkin") : $(".topbar");
-  const warningsAfter = phone.matches && $("#dashboard").dataset.view !== "overview" ? $(".topbar") : statusbar;
-  // Moving a live region can repeat or drop its announcement, so leave panels that are already in place.
-  if (badgesAfter.nextElementSibling !== statusbar) badgesAfter.after(statusbar);
-  if (warningsAfter.nextElementSibling !== warnings[0]) warningsAfter.after(...warnings);
-  if ([statusbar, ...warnings].some((panel) => panel.contains(active))) active.focus({ preventScroll: true });
+  const after = phone.matches ? $("#kpis") : $("#room-banner");  // on a phone they stay in the lobby
+  if (after.nextElementSibling === statusbar) return;
+  after.after(statusbar);
+  if (statusbar.contains(active)) active.focus({ preventScroll: true });
 }
 phone.addEventListener("change", placeStatusPanels);
 placeStatusPanels();
@@ -54,6 +60,15 @@ placeStatusPanels();
 const PAGES = ["overview", "journal", "performance", "pipeline", "floor", "time"];
 // Every records tab has its own address (#limits opens Limits & controls), so a tab can be bookmarked or sent.
 const TABS = ["research", "strategies", "graveyard", "orders", "market", "limits", "system"];
+const RECORDS = {
+  research: ["Research", "Every idea the analyst has tested, and how each one did on data it had never seen."],
+  strategies: ["Strategies", "The rules trading paper money, and the ones that were retired."],
+  graveyard: ["Graveyard", "Ideas that failed and strategies that were retired. Nothing is deleted."],
+  orders: ["Orders", "Every simulated order and fill, and why each closed trade was made."],
+  market: ["Market", "Prices, the state of each market, and what a crash would do to this account."],
+  limits: ["Limits and controls", "The rules the analyst has to obey. Only you can change them."],
+  system: ["System", "The machinery: the ledger, scheduled jobs, AI calls and the audit log."],
+};
 export const operatorTab = (key) => key === "limits" || key === "system";
 function setHash(hash, replace = false) {
   const url = hash ? `#${hash}` : location.pathname + location.search;
@@ -72,9 +87,10 @@ export function selectTab(key, { hash = true } = {}) {
     item.classList.toggle("active", active); item.setAttribute("aria-selected", String(active)); item.tabIndex = active ? 0 : -1;
   });
   $("#tab-body").setAttribute("aria-labelledby", tab.id);
-  $("#records-heading").textContent = tab.textContent;
+  [$("#records-heading").textContent, $("#records-lead").textContent] = RECORDS[key];
   $("#idea-box").classList.toggle("hidden", key !== "research");
   $("#research-lead").hidden = key !== "research";
+  if (key !== state.tab) $("#tab-body").replaceChildren();  // never the last room's records under this room's name
   state.tab = key; markNavigation(key); renderTab();
 }
 document.addEventListener("click", (event) => {
@@ -94,13 +110,14 @@ export function goTo(key, { hash = true } = {}) {
   // Sidebar items are views: the panel of the chosen one shows, the others hide.
   const view = $("#dashboard").dataset.view = page ? key : "records";
   for (const panel of document.querySelectorAll("[data-panel]")) panel.hidden = panel.dataset.panel !== view;
+  // One account chart, shown on both pages that need it. It moves first: on a phone the building stands under it.
+  if (view === "overview") $("#kpis").after($("#performance-card"));
+  if (view === "performance") $("#performance .page-h").after($("#performance-card"));
   placeStatusPanels();
+  placeHouse(); renderHouse();
   if (key === "floor") renderFloor();
   animateFloor();
   if (key === "time") travel(timeAt ?? Date.now() / 1000 - 86400);
-  // One account chart, shown on both pages that need it.
-  if (view === "overview") $("#kpis").after($("#performance-card"));
-  if (view === "performance") $("#performance h1").after($("#performance-card"));
   if (["overview", "performance"].includes(view) && state.equityRows.length) renderEquity();
   if (view !== "overview") stopBriefing();  // its Stop button is on the overview
   window.scrollTo({ top: 0, behavior: "instant" });

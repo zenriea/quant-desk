@@ -204,14 +204,14 @@ export function deskHealth(s) {
   if (c.system_halt) return { tone: "bad", label: "Ledger integrity halt" };
   if (c.drawdown_halt) return { tone: "bad", label: "Drawdown limit reached" };
   if (!s.worker.alive) return { tone: "bad", label: "Worker offline" };
-  if (c.paused) return { tone: "warn", label: "Agent paused · exits monitored" };
+  if (c.paused) return { tone: "warn", label: "Agent paused, exits still watched" };
   if (s.data.problems.length || (!s.mode.alpaca_configured && s.mode.market_data !== "synthetic")) {
     return { tone: "warn", label: "Market data needs attention" };
   }
   if (s.mode.llm !== "demo" && (s.budget.day_remaining <= 0 || s.budget.month_remaining <= 0)) {
     return { tone: "warn", label: "AI budget exhausted" };
   }
-  return { tone: "ok", label: "Desk online · paper mode" };
+  return { tone: "ok", label: "Desk online, paper mode" };
 }
 
 // Worker schedules are snapshots and may predate an operator action. Both dashboard
@@ -309,8 +309,8 @@ export function holdoutLabel(n, days, lifetime) {
     return Number.isSafeInteger(lifetime) && lifetime >= 0 ? `${lifetime} overlapping ${lifetime === 1 ? "test" : "tests"} overall` : "Test window overlap unknown";
   }
   const scope = Number.isSafeInteger(days) && days > 0 ? `${days}-day lookback` : "lookback not recorded";
-  const overall = Number.isSafeInteger(lifetime) && lifetime !== n ? ` · ${lifetime} overall` : "";
-  return `${n} overlapping ${n === 1 ? "test" : "tests"} · ${scope}${overall}`;
+  const overall = Number.isSafeInteger(lifetime) && lifetime !== n ? `, ${lifetime} overall` : "";
+  return `${n} overlapping ${n === 1 ? "test" : "tests"}, ${scope}${overall}`;
 }
 
 // A revision next to the experiment it revises: what changed in the rules, the dates, the costs and the gates.
@@ -419,7 +419,7 @@ export function checkinSummary(s, verdict = tradingVerdict(s)) {
     text = `All ${cash} is in cash. ${text}`;
     if (s.counts?.orders === 0 && s.counts?.fills === 0) text += " No orders or fills yet.";
   }
-  return { text, next: marketEvent || actions[0], nextLabel: marketEvent ? `Next · ${venue}` : "Next desk event" };
+  return { text, next: marketEvent || actions[0], nextLabel: marketEvent ? `Next in ${venue}` : "Next desk event" };
 }
 
 // One sentence that answers "why is (or isn't) the desk trading right now?".
@@ -635,4 +635,26 @@ export function englishVoice(voices) {
   const english = voices.filter((v) => /^en\b/i.test(v.lang)), local = english.filter((v) => v.localService);
   const best = (list) => list.find((v) => v.default) || list.find((v) => /^en[-_]US/i.test(v.lang)) || list[0];
   return best(local) || best(english) || null;
+}
+
+// ---------------------------------------------------------------- the building
+// What the rooms of the building show, read only from stored records. `research` is /api/research/summary, which
+// loads a little later than the state; until then the lab, the gates and the graveyard are empty.
+const ROOM_OF = { researching: "journal", deciding: "journal", reviewing: "journal", testing: "research", trading: "floor" };
+export function buildingState(s, equityRows = [], research = null, { operator = true, at = new Date() } = {}) {
+  const cast = floorCast(s, equityRows), markets = floorMarkets(s, equityRows), c = s.controls, r = research || {};
+  const rows = equityRows.filter((e) => e.equity > 0), activity = displayedActivity(s).activity;
+  const league = leagueRows(s.pipeline?.forward?.baselines || [], s.account, equityRows, s.now).filter((b) => b.invested);
+  const market = (m) => ({ open: m.open, change: m.move?.change ?? 0 });
+  const retired = Math.max(0, (s.counts?.strategies || 0) - s.strategies.length);
+  return { alive: !!s.worker.alive, halt: !!(c.emergency_stop || c.system_halt || c.drawdown_halt), stopped: !!c.emergency_stop, paused: !!c.paused, operator,
+    hour: at.getHours(), minute: at.getMinutes(), stocks: market(markets.NASDAQ), crypto: market(markets.CRYPTO),
+    analyst: cast[0], where: ROOM_OF[activity] || "journal", team: cast.filter((p) => p.role === "strategy" || p.role === "probe"),
+    passed: r.passed || 0, failed: r.failed || 0, running: activity === "testing" && !!s.worker.alive, gates: (r.gate_failures || []).map(({ gate, n }) => ({ gate, n })),
+    books: league.map((b) => ({ excess: b.excess ?? null, desk: !!b.desk })), curve: rows.map((e) => e.equity),
+    strategies: s.strategies.filter((x) => !x.probe).length, probes: s.strategies.filter((x) => x.probe).length,
+    positions: s.positions.length, orders: s.open_orders.length,
+    exposure: limitUsage(s.account.exposure, s.limits.max_gross_pct), drawdown: limitUsage(s.account.drawdown, s.limits.max_drawdown_pct),
+    spend: limitUsage(s.budget.month_spent, s.budget.monthly_cap),
+    graves: Math.max(0, (r.failed || 0) - (r.probes_ever || 0)) + retired };
 }

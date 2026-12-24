@@ -50,6 +50,8 @@ export function until(ts) {
 }
 export const authorLabel = (a) => esc(({ llm: "AI analyst", rules: "Rules engine", system: "System", operator: "Operator" }[a] || a));
 
+export const venueName = (v) => v === "CRYPTO" ? "Crypto" : esc(v);
+
 export const clock24 = (ts, seconds = false) => new Date(ts * 1000).toLocaleTimeString(undefined,
   { hour: "2-digit", minute: "2-digit", ...(seconds ? { second: "2-digit" } : {}), hourCycle: "h23" }) + (seconds ? ` ${zone(ts)}` : "");
 

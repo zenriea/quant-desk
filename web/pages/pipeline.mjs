@@ -2,7 +2,7 @@
 import { checkinSummary, formatMoney as money, gateCount, gateLabel, holdoutLabel, journalPresentation, LEAGUE_DAYS, leagueRows,
   readable, strategyName, tradingVerdict } from "../ui-model.mjs";
 import { $, isOperator, state } from "../core/state.mjs";
-import { ago, day, dt, esc, kv, num, pct, pp, rich, signCls } from "../core/format.mjs";
+import { ago, day, dt, esc, kv, num, pct, pp, rich, signCls, venueName } from "../core/format.mjs";
 import { spark } from "../components/ui.mjs";
 import { actionTime } from "./overview.mjs";
 
@@ -35,14 +35,14 @@ function forwardTables(s) {
   const heads = ["Name", "Since start", "Period", "Exposure", "Return", "Vs. benchmark", "Worst drawdown", "Costs", "Closed trades"];
   const share = (v) => v == null ? "–" : pct(v, v < 0.1 ? 1 : 0, false), life = (b) => b.days >= 1 ? `${Math.floor(b.days)} d` : "under 1 d";
   const books = (rows) => rows.map((b) => { const place = b.rank ? `${b.rank}. ` : "";
-    return b.desk ? row(`${place}<b>Your desk</b>`, `The AI analyst's account${s.account.idle.pnl ? ", without idle cash in QQQ" : ""}${b.started ? ` · since ${day(b.started)}` : ""}`, b.curve, b.name,
+    return b.desk ? row(`${place}<b>Your desk</b>`, `The AI analyst's account${s.account.idle.pnl ? ", without idle cash in QQQ" : ""}${b.started ? `, since ${day(b.started)}` : ""}`, b.curve, b.name,
       [life(b), share(b.exposure), ret(b.total_return), b.excess == null ? "–" : pp(b.excess), pct(b.drawdown), "–", "–"])
-      : row(`${place}${esc(b.name)}`, `${esc(RIVAL_STYLE[b.name] || "")}<br>${esc(b.venue)} · ${b.symbols.length} symbols${b.speculative?.length ? ` (${b.speculative.length} speculative)` : ""} · since ${day(b.started)}`,
+      : row(`${place}${esc(b.name)}`, `${esc(RIVAL_STYLE[b.name] || "")}<br>${venueName(b.venue)}, ${b.symbols.length} symbols${b.speculative?.length ? ` (${b.speculative.length} speculative)` : ""}, since ${day(b.started)}`,
         b.curve, `${b.venue} ${b.name}`, [life(b), share(b.exposure), ret(b.total_return), pp(b.excess), pct(b.drawdown), money(b.fees + b.slippage), b.completed]); });
   const cash = league.filter((b) => !b.invested);
   return { rank: !baselines.length ? "not started" : desk.rank ? `your desk is ${desk.rank} of ${ranked}` : why,
     sleeves: sleeves.length ? table("Strategies and probes", ["Name", "Since start", "Return", "P&amp;L"], sleeves.map((b) => row(
-      `<a href="#" data-strat="${b.id}">${esc(strategyName(b.name))}</a>`, `${b.probe ? "Probe" : "Validated"} · ${esc(b.venue)} · since ${dt(b.started_at)}`,
+      `<a href="#" data-strat="${b.id}">${esc(strategyName(b.name))}</a>`, `${b.probe ? "Probe" : "Validated"}, ${venueName(b.venue)}, since ${dt(b.started_at)}`,
       b.curve, strategyName(b.name), b.unit_return == null ? ["waiting", "–"] : [ret(b.unit_return), money(b.pnl)]))) : `<p class="muted">No strategy or probe has started yet.</p>`,
     league: baselines.length ? `<p class="secondary section-lead">Return minus each book's own benchmark over its own period. Periods and exposure differ, so read them together. A book is ranked once it has ${LEAGUE_DAYS} days of records and has invested.</p>
       ${cash.length < league.length ? table("Benchmark comparisons", heads, books(league.filter((b) => b.invested))) : ""}
@@ -53,15 +53,15 @@ function marketAdmission(venue, d) {
   const failures = Object.entries(d.failures);
   return `<section>
     <h3>${esc(venue)}</h3>
-    <p>${d.proposals}&nbsp;proposed · ${d.tested}&nbsp;tested · ${d.waiting}&nbsp;waiting<br>
-      ${d.funded}&nbsp;funded · ${d.ordered}&nbsp;ordered · ${d.filled}&nbsp;filled</p>
+    <p>${d.proposals}&nbsp;proposed, ${d.tested}&nbsp;tested, ${d.waiting}&nbsp;waiting<br>
+      ${d.funded}&nbsp;funded, ${d.ordered}&nbsp;ordered, ${d.filled}&nbsp;filled</p>
     ${failures.length ? `<table>
       <caption class="sr-only">${esc(venue)} admission checks</caption>
       <thead><tr><th scope="col">Gate</th><th scope="col">Failures</th><th scope="col">Sole blockers</th></tr></thead>
       <tbody>${failures.map(([key, n]) => `<tr><th scope="row">${esc(gateLabel(key))}</th>
         <td class="num">${n}</td><td class="num">${d.sole_blockers[key] || 0}</td></tr>`).join("")}</tbody>
     </table>` : `<p class="muted">No gate failures recorded.</p>`}
-    <p><b>Probe blockers</b> · ${Object.entries(d.probe_blockers).map(([k,n]) => esc(k)+" ("+n+")").join(" · ") || "none"}</p>
+    <p><b>Probe blockers:</b> ${Object.entries(d.probe_blockers).map(([k,n]) => esc(k)+" ("+n+")").join(", ") || "none"}</p>
   </section>`;
 }
 
@@ -97,7 +97,7 @@ export function renderPipeline(s) {
   const review = p.review_candidates ?? p.candidates.filter((c) => !c.operator_blocker);
   renderCheckin(s, v);
   updatePipelineSection("#pipeline-totals", `
-    <div class="funnels">${funnel(`Research · last ${p.window_days} days`, research)}${funnel("Trading · now", trading, true)}</div>`);
+    <div class="funnels">${funnel(`Research in the last ${p.window_days} days`, research)}${funnel("Trading now", trading, true)}</div>`);
   const forward = forwardTables(s);
   updatePipelineSection("#pipeline-forward", `<p class="muted">Each series starts on its own date.</p>${forward.sleeves}`);
   $("#league-rank").textContent = forward.rank;
@@ -110,20 +110,20 @@ export function renderPipeline(s) {
       <p>A sole blocker is the only gate an experiment failed.</p>
       <div class="admission-markets">${Object.entries(p.venues || {}).map(([venue, d]) => marketAdmission(venue, d)).join("")}</div>
       <p class="muted">Top five wins divided by net closed profit can exceed 100%. Concentration is informational for probes.</p>
-      ${p.candidates.map(c => `<p><a href="#" data-exp="${c.id}">Experiment #${c.id}</a> · execution ${esc(String(c.execution_version || "legacy"))} · ${c.deployment ?
-        money(c.deployment.capital) + " replay · " + (c.deployment.reason ? esc(c.deployment.reason) :
-        c.deployment.entries + " entries · exposure " + pct(c.deployment.exposure) + " · net " + pct(c.deployment.metrics.total_return)) +
-        " · skips " + kv(c.deployment.skips) : "size unchecked"}</p>`).join("")}`);
+      ${p.candidates.map(c => `<p><a href="#" data-exp="${c.id}">Experiment #${c.id}</a>, execution ${esc(String(c.execution_version || "legacy"))}, ${c.deployment ?
+        money(c.deployment.capital) + " replay, " + (c.deployment.reason ? esc(c.deployment.reason) :
+        c.deployment.entries + " entries, exposure " + pct(c.deployment.exposure) + ", net " + pct(c.deployment.metrics.total_return)) +
+        ", skips " + kv(c.deployment.skips) : "size unchecked"}</p>`).join("")}`);
   updatePipelineSection("#pipeline-body .pipeline-grid", `
       <div><h3>Active paper probes</h3>
         ${activeProbes.length ? `<ul class="cands">${activeProbes.map((s) => `<li><div class="cand-main">
           <a href="#" data-strat="${s.id}">${esc(strategyName(s.name))}</a>
-          <small>${esc(s.venue)} · Forward paper test · ${esc(s.status)}</small></div></li>`).join("")}</ul>`
+          <small>${venueName(s.venue)}, Forward paper test, ${esc(s.status)}</small></div></li>`).join("")}</ul>`
           : `<p class="muted">No paper probes running.</p>`}
         <h3>Candidates for review</h3>
         ${review.length ? `<ul class="cands review-candidates">${review.map((c) => `<li>
           <div class="cand-main"><a href="#" data-exp="${c.id}">#${c.id} ${esc(c.title)}</a>
-            <small>${esc(c.venue)} · Sharpe ${num(c.sharpe)} · ${c.trades ?? "–"} trades · gates ${gateCount(c.n_checks, c.failed.length)}${c.passed && !c.allocated ? " · not allocated" : ""}</small></div>
+            <small>${venueName(c.venue)}, Sharpe ${num(c.sharpe)}, ${c.trades ?? "–"} trades, gates ${gateCount(c.n_checks, c.failed.length)}${c.passed && !c.allocated ? ", not allocated" : ""}</small></div>
            <div class="cand-result"><span class="cand-ret num ${signCls(c.test_return)}">Historical ${pct(c.test_return, 1)}</span>
             <small>${holdoutLabel(c.holdout_reuse_count, c.deflation_window_days, c.holdout_reuse_lifetime)}</small></div>
            ${c.failed.length ? `<span class="muted cand-gates">Failed: ${c.failed.map((g) => esc(gateLabel(g))).join(", ")}</span>` : ""}
@@ -148,7 +148,7 @@ export function renderCheckin(s = state.s, v = s && tradingVerdict(s)) {
     <dl class="checkin-rows">
       ${last ? `<div><dt>Latest</dt><dd><a href="#journal" data-nav="journal">${rich(journalPresentation(last).title)}</a> <span class="muted num">${ago(last.ts)}</span></dd></div>` : ""}
       ${v.exp ? `<div><dt>Evidence</dt><dd><a href="#" data-exp="${esc(v.exp)}">Experiment #${esc(v.exp)}</a>${v.gates?.length ?
-        ` <span class="muted">· failed ${v.gates.map((g) => esc(gateLabel(g))).join(", ")}</span>` : ""}</dd></div>` : ""}
+        ` <span class="muted">failed ${v.gates.map((g) => esc(gateLabel(g))).join(", ")}</span>` : ""}</dd></div>` : ""}
       ${next ? `<div><dt>${esc(nextLabel)}</dt><dd>${esc(readable(next.what))} ${actionTime(next)}</dd></div>` : ""}
     </dl>`;
 }

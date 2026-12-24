@@ -5,6 +5,7 @@ import { boot } from "../core/boot.mjs";
 import { fail } from "../components/ui.mjs";
 import { dismissDrawer } from "../components/drawer.mjs";
 import { stopBriefing } from "./briefing.mjs";
+import { drawGate } from "./house.mjs";
 
 export function stopUpdates() {
   state.timers.forEach(clearInterval); state.timers = [];
@@ -16,6 +17,7 @@ export function showLogin() {
   stopBriefing(); $("#briefing").hidden = true; $("#briefing-text").replaceChildren(); state.events = [];
   $("#app").classList.add("hidden"); $("#login-view").classList.remove("hidden");
   $("#login-back").classList.toggle("hidden", !state.publicView);
+  drawGate();
 }
 $("#login-form").addEventListener("submit", async (e) => {
   e.preventDefault();

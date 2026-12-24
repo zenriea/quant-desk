@@ -1,7 +1,7 @@
 // Market regimes, events and the crash test.
 import { formatMoney as money, formatQty as qty, fromDisplay, LIMIT_FIELDS, strategyName, toDisplay } from "../ui-model.mjs";
 import { $, isOperator, state } from "../core/state.mjs";
-import { ago, cap, day, dt, esc, LOCALE, pct, px, signCls, zone } from "../core/format.mjs";
+import { ago, cap, day, dt, esc, LOCALE, pct, px, signCls, zone, venueName } from "../core/format.mjs";
 import { api } from "../core/api.mjs";
 import { cssVar, fail } from "../components/ui.mjs";
 import { dateSpan, themedChartOptions } from "./equity.mjs";
@@ -18,7 +18,7 @@ async function loadRegimes(version) {
     <details class="gate-more"><summary>How this is decided</summary><p class="secondary section-lead">Rising means the last close is above its 50-day average. Volatile means the daily moves of the last 20 days are larger than the past year's median.
       A day is labelled only from days that had already ended. Labels are for reading: they change no trade, and the analyst does not see this table.</p></details>
     ${r.strategies.length ? `<div class="tbl-scroll"><table class="tbl forward-tbl"><caption>Strategy results by regime of their own market</caption><thead><tr><th scope="col">Strategy</th>${r.names.map((n) => `<th scope="col">${esc(cap(n))}</th>`).join("")}</tr></thead>
-      <tbody>${r.strategies.map((s) => `<tr><th scope="row"><a href="#" data-strat="${s.id}">${esc(strategyName(s.name))}</a><div class="muted cell-sub">${s.probe ? "Probe" : "Strategy"} · ${esc(s.venue)}${s.status === "retired" ? " · retired" : ""}</div></th>
+      <tbody>${r.strategies.map((s) => `<tr><th scope="row"><a href="#" data-strat="${s.id}">${esc(strategyName(s.name))}</a><div class="muted cell-sub">${s.probe ? "Probe" : "Strategy"}, ${venueName(s.venue)}${s.status === "retired" ? ", retired" : ""}</div></th>
         ${r.names.map((n) => `<td class="num">Live ${cell(s.live[n])}<div class="cell-sub">Backtest ${cell(s.test[n])}</div></td>`).join("")}</tr>`).join("")}</tbody></table></div>
       <p class="muted cell-sub">d = days with a result. Backtest is the sealed test the strategy was picked on, so it looks better than live trading usually does.</p>` : `<p class="muted">No strategy has traded yet, so there are no results to split.</p>`}`;
 }
@@ -33,7 +33,7 @@ async function loadEvents(version) {
       ${c.fed_last ? `<span class="secondary">The last one was ${usDay(c.fed_last)}.</span>` : ""}</p>
     <p><b>Latest earnings:</b> ${c.earnings.length ? c.earnings.map((e) => `${esc(e.symbol)} <span class="muted">${usDay(e.ts)}</span>`).join(", ") : `<span class="muted">none stored yet</span>`}</p>
     ${news.length ? `<ul class="notes">${news.map((n) => `<li>${/^https:\/\//.test(n.url || "") ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.headline)}</a>` : esc(n.headline)}
-      <div class="muted cell-sub">${esc(n.symbols.join(", "))} · ${ago(n.ts)}${n.source ? ` · ${esc(n.source)}` : ""}</div></li>`).join("")}</ul>` : isOperator() ? `<p class="muted">No headlines stored yet.</p>` : ""}
+      <div class="muted cell-sub">${esc(n.symbols.join(", "))}, ${ago(n.ts)}${n.source ? `, ${esc(n.source)}` : ""}</div></li>`).join("")}</ul>` : isOperator() ? `<p class="muted">No headlines stored yet.</p>` : ""}
     <p class="muted cell-sub">Strategies can use earnings reports and Fed days in their rules. Only the operator and the daily strategy review read headlines.</p>`;
 }
 const CRASH_FIELDS = [["stocks", "Stocks fall by"], ["crypto", "Crypto falls by"], ["idle_share", "Idle cash in QQQ"]];
@@ -63,7 +63,7 @@ async function loadCrash(form, version = state.tabVersion) {
   const label = (k) => LIMIT_FIELDS.find((f) => f.k === k).label;
   $("#crash-result").innerHTML = `<p class="secondary">${money(r.invested)} of ${money(r.equity)} is invested${r.idle_value ? `, ${money(r.idle_value)} of it idle cash in QQQ` : ""}.</p>
     <div class="tbl-scroll"><table class="tbl forward-tbl crash-tbl"><caption class="sr-only">Estimated loss per scenario</caption><thead><tr><th scope="col">Scenario</th><th scope="col" class="r">Loss</th><th scope="col">Limits reached</th></tr></thead>
-    <tbody>${r.scenarios.map((s) => `<tr><th scope="row">${esc(s.name)}<div class="muted cell-sub">${s.start ? `${dateSpan(s.start, s.end)}<br>` : ""}QQQ ${pct(s.stocks, 1)} · BTC ${pct(s.crypto, 1)}</div></th>
+    <tbody>${r.scenarios.map((s) => `<tr><th scope="row">${esc(s.name)}<div class="muted cell-sub">${s.start ? `${dateSpan(s.start, s.end)}<br>` : ""}QQQ ${pct(s.stocks, 1)}, BTC ${pct(s.crypto, 1)}</div></th>
       <td class="r num"><span class="${s.loss > 0 ? "down" : ""}">${s.loss < 0 ? "gain " : ""}${money(Math.abs(s.loss))}</span><div class="muted cell-sub">${pct(Math.abs(s.loss_pct), 1, false)}</div>${s.idle_loss > 0 ? `<div class="muted cell-sub"><span class="idle-part">idle QQQ </span>${money(s.idle_loss)}</div>` : ""}</td>
       <td>${s.limits.length ? `<div class="chips">${s.limits.map((k) => `<span class="gchip">${esc(label(k))}</span>`).join("")}</div>` : `<span class="muted">None</span>`}</td></tr>`).join("")}</tbody></table></div>
     <p class="muted cell-sub">Past crashes and the worst stretches replay daily prices${r.since ? ` since ${day(r.since)}` : ""}, each holding with its own moves. Your own numbers count as one sudden fall that hits every holding equally.
@@ -76,11 +76,11 @@ export async function renderMarket(body, version) {
   if (version !== state.tabVersion) return;
   const all = [...u.NASDAQ, ...u.CRYPTO];
   state.symbol = state.symbol || all[0];
-  body.innerHTML = `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+  body.innerHTML = `<div class="section"><div class="market-pick">
     <label class="muted" for="sym">Symbol</label><select class="sel" id="sym">${all.map((s) => `<option ${s === state.symbol ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
-    <span id="quote" class="num secondary" style="font-size:13px"></span></div>
-    <div class="chart-tip" id="px-tip" style="padding-left:0"></div><div class="chart-wrap" id="px-chart" style="height:340px"></div>
-    <div class="muted cell-sub" style="margin-top:6px">Markers show this account's simulated fills. Times are in ${zone(Date.now() / 1000)}. ${state.s?.mode.market_data === "synthetic" ? "Synthetic 15-minute bars for local/demo testing; these are not live market prices." : "Stocks: split/dividend-adjusted 15-minute bars (regular session). Crypto: Coinbase 15-minute bars."}</div>
+    <span id="quote" class="num secondary" ></span></div>
+    <div class="chart-tip" id="px-tip"></div><div class="chart-wrap" id="px-chart"></div>
+    <div class="muted cell-sub" style="margin-top:6px">Markers show this account's simulated fills. Times are in ${zone(Date.now() / 1000)}. ${state.s?.mode.market_data === "synthetic" ? "Synthetic 15-minute bars for local/demo testing; these are not live market prices." : "Stocks: split/dividend-adjusted 15-minute bars (regular session). Crypto: Coinbase 15-minute bars."}</div></div>
     <div class="section market-section" id="regimes"><h3>Market regime</h3><p class="muted">Loading…</p></div>
     <div class="section market-section" id="events"><h3>Earnings, Fed days and news</h3><p class="muted">Loading…</p></div>
     <div class="section" id="crash"><h3>Crash test</h3>${crashForm()}<div id="crash-result"><p class="muted">Loading…</p></div></div>`;
@@ -117,5 +117,5 @@ export async function renderMarket(body, version) {
     $("#px-tip").textContent = d ? `${dt(p.time)}  O ${px(d.open)}  H ${px(d.high)}  L ${px(d.low)}  C ${px(d.close)}` : "";
   });
   const q = c.quote;
-  $("#quote").textContent = q ? `bid ${px(q.bid)} · ask ${px(q.ask)} · last ${px(q.last)} · ${esc(q.source)} · ${ago(q.ts)}` : "no live quote";
+  $("#quote").textContent = q ? `bid ${px(q.bid)}, ask ${px(q.ask)}, last ${px(q.last)}, ${esc(q.source)}, ${ago(q.ts)}` : "no live quote";
 }

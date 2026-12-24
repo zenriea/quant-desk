@@ -12,6 +12,7 @@ import "./pages/overview.mjs";
 import "./pages/equity.mjs";
 import "./pages/pipeline.mjs";
 import "./pages/floor.mjs";
+import { ROOM_RULES } from "./pages/house.mjs";
 import "./pages/briefing.mjs";
 import "./pages/time.mjs";
 import "./pages/positions.mjs";
@@ -37,33 +38,15 @@ function edgeCue(el) {
   update();
 }
 edgeCue($("#tabs"));
-// The journal pane sticks flush under the top bar, whose height changes with its content and the viewport.
+// The building and page jumps line up under the top bar, whose height changes with its content and the viewport.
 new ResizeObserver(([e]) => document.documentElement.style.setProperty("--topbar-h", `${Math.round(e.target.getBoundingClientRect().height)}px`))
   .observe($(".topbar"));
-// Figures inside prose (counts, money, times, percentages) render in the mono face; words stay in the UI face.
-// Tokens touching a slash ("24/7") are names, not measurements, and stay in the UI face.
-const FIGURE = /(^|[\s(·,:])([−+-]?[#$]?\d[\d,.:]*(?:%| ?bp|[hmsd×])?)(?=$|[\s),·;.:]|,\s)/g;
-const SKIP = "code, pre, script, style, svg, input, textarea, select, .num, .badge, .kpi .value, .funnel-n, .entry-title, .verdict, h2, h3, h4";
-function monoFigures(root) {
-  if (!root || root.nodeType !== 1 || root.closest?.(SKIP)) return;
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) =>
-    !/\d/.test(n.nodeValue) || n.parentElement?.closest(SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
-  const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
-  for (const n of nodes) {
-    const html = esc(n.nodeValue).replace(FIGURE, (m, lead, fig) => `${lead}<span class="num">${fig}</span>`);
-    if (html === esc(n.nodeValue)) continue;
-    const span = document.createElement("span"); span.innerHTML = html; n.replaceWith(...span.childNodes);
-  }
-}
-new MutationObserver((records) => records.forEach((r) => r.addedNodes.forEach((n) => monoFigures(n.nodeType === 3 ? n.parentElement : n))))
-  .observe(document.body, { childList: true, subtree: true });
-
 // Shortcuts navigate or change presentation only. Desk controls are explicit buttons.
 const TAB_KEYS = ["research", "strategies", "graveyard", "orders", "market", "limits", "system"];
 const shortcutList = () => [
-  ["?", "Show this list"], ["/", isOperator() ? "Ask the desk" : null], ["O", "Overview"], ["P", "Performance"], ["J", "Analyst journal"], ["F", "Trading floor"],
+  ["?", "Show this list"], ["/", isOperator() ? "Ask the desk" : null], ["O", "Lobby"], ["P", "Scoreboard"], ["J", "Journal"], ["F", "Trading floor"],
   [`1–${isOperator() ? 7 : 5}`, `Views: ${TAB_KEYS.filter((k) => !operatorTab(k) || isOperator()).map((k) => $(`#tabs [data-tab="${k}"]`).textContent).join(", ")}`],
-  ["T", "Switch light / dark theme"], ["Esc", "Close a drawer or dialog"],
+  ["T", "Switch between day and night"], ["Esc", "Close a drawer or dialog"],
 ].filter(([, what]) => what);
 function infoDialog(name, title, html) {
   if ($(`.confirm-dialog.${name}`)) return;
@@ -79,6 +62,8 @@ const showShortcuts = () => infoDialog("keys", "Keyboard shortcuts", `<dl class=
   `<div><dt><kbd>${esc(k)}</kbd></dt><dd>${esc(what)}</dd></div>`).join("")}</dl>
   ${isOperator() ? '<p class="muted key-note">Use the top-bar buttons to pause, resume or open the Emergency stop confirmation. None has a keyboard shortcut.</p>' : ""}`);
 $("#btn-keys").addEventListener("click", showShortcuts);
+$("#btn-house").addEventListener("click", () => infoDialog("glossary", "What the rooms show", `<p>The building is drawn from the desk's own records. It decides nothing.</p>
+  <dl tabindex="0">${ROOM_RULES.map(([room, what]) => `<dt>${esc(room)}</dt><dd>${esc(what)}</dd>`).join("")}</dl>`));
 $("#btn-about").addEventListener("click", () => infoDialog("about", "About QuantDesk", `
   <p>QuantDesk is a paper-trading desk run by an AI analyst. The analyst proposes strategy ideas, and fixed statistical gates backtest them on data the idea never saw. Only ideas that pass get a small paper probe.</p>
   <p>Every trade is simulated. No real money is involved, and nothing here is investment advice.</p>
@@ -95,7 +80,7 @@ const GLOSSARY = [
   ["Basis point (bp)", "One hundredth of a percent. 10 bp on a $1,000 order is $1."],
 ];
 document.addEventListener("click", (e) => { if (e.target.closest("[data-glossary]")) infoDialog("glossary", "Glossary",
-  `<dl>${GLOSSARY.map(([term, what]) => `<dt>${term}</dt><dd>${what}</dd>`).join("")}</dl>`); });
+  `<dl tabindex="0">${GLOSSARY.map(([term, what]) => `<dt>${term}</dt><dd>${what}</dd>`).join("")}</dl>`); });
 document.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || $("#app").classList.contains("hidden")) return;
   const t = e.target;

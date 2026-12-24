@@ -79,7 +79,7 @@ def test_floor_follows_new_records_without_losing_focus(floor):
     page.goto("http://desk.test/#floor", wait_until="networkidle")
     desk = page.locator(f'.floor-desk[data-strat="{probe}"]')
     note = page.locator("#floor-note")
-    pw.expect(note).to_have_text("1 testing · 2 celebrating · 7 panicking · 5 watching")
+    pw.expect(note).to_have_text("1 testing, 2 celebrating, 7 panicking, 5 watching")
     desk.focus()
     pw.expect(note).to_contain_text("The stock market moved −2.4% in a day.")
 

@@ -70,11 +70,11 @@ function floorNote() {
   const p = floorDesks.get(floorNoted)?.person;
   if (!p) {
     const moods = [...floorDesks.values()].map((desk) => desk.person.mood);
-    $("#floor-note").textContent = Object.entries(MOOD).map(([k, label]) => [moods.filter((m) => m === k).length, label.toLowerCase()]).filter(([n]) => n).map(([n, label]) => `${n} ${label}`).join(" · ");
+    $("#floor-note").textContent = Object.entries(MOOD).map(([k, label]) => [moods.filter((m) => m === k).length, label.toLowerCase()]).filter(([n]) => n).map(([n, label]) => `${n} ${label}`).join(", ");
     return;
   }
   const opens = p.id ? "the strategy record" : p.role === "rival" ? "the benchmark comparisons" : p.experiment ? `experiment #${p.experiment}` : "the journal";
-  $("#floor-note").innerHTML = `<b>${esc(p.name)}</b> · ${esc(MOOD[p.mood])}. ${esc(p.why)} <span class="muted">Opens ${opens}.</span>`;
+  $("#floor-note").innerHTML = `<b>${esc(p.name)}</b>: ${esc(MOOD[p.mood])}. ${esc(p.why)} <span class="muted">Opens ${opens}.</span>`;
 }
 function paintFloor() {
   const wall = $("#floor-wall"), h = 44, scale = wall.clientHeight / h, w = Math.ceil(wall.clientWidth / scale);

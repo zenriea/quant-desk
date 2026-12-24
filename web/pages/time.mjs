@@ -54,12 +54,12 @@ function renderTime(r) {
   const live = r.strategies.filter((s) => s.status !== "retired"), retired = r.strategies.length - live.length;
   $("#time-grid").innerHTML = panel("Account", a ? [timeRow("Account value", `recorded ${dt(a.at)}`, money(a.equity)), timeRow("Cash", "", money(a.cash)), timeRow("Invested", "", money(a.gross)),
       timeRow("Since the start", a.benchmark_return == null ? "" : `${esc(a.benchmark)} ${pct(a.benchmark_return)}`, pct(a.return))] : [], "No account record yet.") +
-    panel("Holdings", r.positions.map((p) => timeRow(esc(p.symbol), `${qty(p.qty)} at ${p.mark == null ? "no recorded price yet" : "$" + px(p.mark)} · ${esc(strategyName(p.strategy))}`, money(p.value))), "Nothing was held.") +
-    panel("Strategies and probes", [...live.map((s) => timeRow(esc(strategyName(s.name)), `${s.probe ? "Probe" : "Strategy"} #${s.id} · ${TIME_STATUS[s.status]}${s.allocation ? ` with ${money(s.allocation)}` : ""}`, s.pnl == null ? "" : money(s.pnl, 2))),
+    panel("Holdings", r.positions.map((p) => timeRow(esc(p.symbol), `${qty(p.qty)} at ${p.mark == null ? "no recorded price yet" : "$" + px(p.mark)}, ${esc(strategyName(p.strategy))}`, money(p.value))), "Nothing was held.") +
+    panel("Strategies and probes", [...live.map((s) => timeRow(esc(strategyName(s.name)), `${s.probe ? "Probe" : "Strategy"} #${s.id}, ${TIME_STATUS[s.status]}${s.allocation ? ` with ${money(s.allocation)}` : ""}`, s.pnl == null ? "" : money(s.pnl, 2))),
       ...(retired ? [timeRow(`${retired} retired by then`, "")] : [])], "None had been approved yet.") +
     panel("Open orders", r.orders.map((o) => timeRow(`${cap(esc(o.side))} ${esc(o.symbol)}`, `Order #${o.id}`, `${qty(o.filled)} of ${qty(o.qty)} filled`)), "No order was waiting.") +
-    panel(`Research <small>${r.research.tested} tested, ${r.research.passed} passed</small>`, r.research.latest.map((e) => timeRow(esc(e.title), `#${e.id} · ${esc(EXP_STATUS[e.status] || cap(e.status))}`, e.test_return == null ? "" : pct(e.test_return))), "Nothing had been tested yet.") +
-    panel("What the analyst believed", r.beliefs.map((b) => timeRow(esc(b.statement), `${MARKET_NAME[b.venue] || "Both markets"} · ${esc(b.confidence)} confidence`)), "No beliefs yet.") +
+    panel(`Research <small>${r.research.tested} tested, ${r.research.passed} passed</small>`, r.research.latest.map((e) => timeRow(esc(e.title), `#${e.id}, ${esc(EXP_STATUS[e.status] || cap(e.status))}`, e.test_return == null ? "" : pct(e.test_return))), "Nothing had been tested yet.") +
+    panel("What the analyst believed", r.beliefs.map((b) => timeRow(esc(b.statement), `${MARKET_NAME[b.venue] || "Both markets"}, ${esc(b.confidence)} confidence`)), "No beliefs yet.") +
     `<section class="time-journal"><h3>Latest in the journal</h3>${r.journal.length ? `<ul>${r.journal.map((j) => `<li><time class="num">${dt(j.ts)}</time><details><summary>${rich(journalPresentation(j).title)}</summary><p>${rich(j.body) || "No more was written."}</p>${technical([j.title, j.body])}</details></li>`).join("")}</ul>` : '<p class="muted">Nothing had been written yet.</p>'}</section>`;
 }
 $("#time-slider").addEventListener("input", (e) => {

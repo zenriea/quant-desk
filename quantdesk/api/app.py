@@ -134,8 +134,8 @@ async def security_headers(request: Request, call_next):
     elif request.url.path == "/" or request.url.path.endswith((".js", ".mjs", ".css")):  # revalidate, so all modules come from one release
         resp.headers["Cache-Control"] = "no-cache"
     resp.headers["Content-Security-Policy"] = (
-        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "font-src https://fonts.gstatic.com; script-src 'self'; connect-src 'self'")
+        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+        "font-src 'self'; script-src 'self'; connect-src 'self'")
     return resp
 
 

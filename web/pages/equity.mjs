@@ -6,6 +6,7 @@ import { api } from "../core/api.mjs";
 import { cssVar } from "../components/ui.mjs";
 import { renderPipeline } from "./pipeline.mjs";
 import { renderFloor } from "./floor.mjs";
+import { renderHouse } from "./house.mjs";
 import { renderTimeLine, timeView } from "./time.mjs";
 
 export function themedChartOptions() {
@@ -53,7 +54,7 @@ export async function loadEquity() {
   // A hidden chart is 0 px wide, which breaks its time range. goTo draws it when its page opens.
   if (["overview", "performance"].includes($("#dashboard").dataset.view)) renderEquity();
   if (state.s) renderPipeline(state.s);  // the benchmark comparisons show the desk's own line
-  renderFloor();
+  renderFloor(); renderHouse();
   if (timeView) renderTimeLine(timeView);
 }
 export function renderEquityComparison(rows) {
@@ -63,14 +64,14 @@ export function renderEquityComparison(rows) {
   $("#equity-difference").textContent = !comparison ? "–" : comparison.uninvested ? "Uninvested" : pct(comparison.difference).replace("%", " pp");
   $("#equity-comparison").textContent = !comparison ? "Needs two chart snapshots with benchmark values." : comparison.uninvested
     ? `Account held cash ${since || "all range"} (no positions, no fills); ${state.s?.account.benchmark_symbol || "QQQ"} ${pct(comparison.benchmark)}.`
-    : `${cap(since) || "Chart range"} · Account ${pct(comparison.account)} · Benchmark ${pct(comparison.benchmark)}`;
+    : `${cap(since) || "Chart range"}, Account ${pct(comparison.account)}, Benchmark ${pct(comparison.benchmark)}`;
   // How much of the gap is just sitting in cash: the benchmark scaled to the desk's own exposure.
   const bs = state.s?.account.benchmark_symbol || "QQQ";
   $("#equity-matched").textContent = !comparison || comparison.matchedDifference == null ? "–" : pct(comparison.matchedDifference).replace("%", " pp");
   const mix = comparison ? `Average exposure ${pct(comparison.avgExposure, 1, false)}${comparison.cryptoExposure > 0 ? ` (stocks ${pct(comparison.stockExposure, 1, false)}, crypto ${pct(comparison.cryptoExposure, 1, false)})` : ""}` : "";
   $("#equity-matched-note").textContent = !comparison ? "" : comparison.matched == null
-    ? `${mix} · not shown: no ${comparison.matchedMissing.map((m) => m === "stock" ? bs : "BTC-USD").join(" or ")} price for part of the range while the account held that asset`
-    : `${mix} · matched benchmark ${pct(comparison.matched)}`;
+    ? `${mix}, not shown: no ${comparison.matchedMissing.map((m) => m === "stock" ? bs : "BTC-USD").join(" or ")} price for part of the range while the account held that asset`
+    : `${mix}, matched benchmark ${pct(comparison.matched)}`;
   $("#equity-matched-note").title = `Between chart snapshots, the account's stock share of equity is held in ${bs}, its crypto share in BTC-USD, and the rest in cash, using the earlier snapshot's exposure. Approximate: it uses the snapshots shown in the chart range.`;
 }
 export function dateSpan(start, end) {
@@ -116,8 +117,8 @@ export function renderEquity() {
   $("#equity-legend").innerHTML = [[live ? "--live" : "--text-primary", "Account (net of costs)", ""], ["--series-2", `${bs} buy & hold`, "dashed"], ["--series-3", "BTC-USD buy & hold", "dotted"], ...(idle ? [["--series-1", "Account without idle cash in QQQ", ""]] : [])]
     .map(([v, l, k]) => `<span><span class="sw ${k}" style="--sw:var(${v})"></span>${esc(l)}</span>`).join("") +
     `<a class="chart-credit" href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">Charts: TradingView Lightweight Charts</a>`;
-  $("#equity-since").textContent = rows.length ? `${dateSpan(rows[0].ts, rows.at(-1).ts)} · times in ${zone(rows.at(-1).ts)}` : "No recorded marks in this period";
-  $("#equity-chart").setAttribute("aria-label", `Account equity, ${bs} and BTC-USD benchmarks · ${$("#equity-since").textContent}`);
+  $("#equity-since").textContent = rows.length ? `${dateSpan(rows[0].ts, rows.at(-1).ts)}, times in ${zone(rows.at(-1).ts)}` : "No recorded marks in this period";
+  $("#equity-chart").setAttribute("aria-label", `Account equity, ${bs} and BTC-USD benchmarks, ${$("#equity-since").textContent}`);
   renderEquityComparison(rows);
 }
 $("#equity-ranges").addEventListener("click", (event) => {

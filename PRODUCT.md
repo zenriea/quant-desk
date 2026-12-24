@@ -35,13 +35,13 @@ The AI proposes, but deterministic machinery decides: a frozen spec before the o
 - Operator-only actions behind authentication with CSRF: limits and gates (clamped to hard ceilings in `config.py`), probes, re-judge, pause, emergency stop, flatten.
 - Default exploratory gates admit paper experiments but **do not establish a statistically validated edge**; strict gates are available. Probes collect forward records and are not evidence of an edge. The UI must keep these distinctions visible.
 - Costs are always shown: P&L is after simulated costs; AI spend is shown against a budget.
-- Stack: Python API (`quantdesk/api/app.py`) serving a static vanilla HTML/CSS/JS frontend (`web/`), vendored Lightweight Charts, Hanken Grotesk and JetBrains Mono from Google Fonts (colours, type and spacing are the variables at the top of `web/app.css`; nothing smaller than 12px, probes are always violet). Light and dark themes exist, with the preference saved locally.
+- Stack: Python API (`quantdesk/api/app.py`) serving a static vanilla HTML/CSS/JS frontend (`web/`), vendored Lightweight Charts, two open-licensed fonts served from `web/vendor/fonts/`. The design is a building: every page is a room, and the picture is drawn from the desk's own data (`web/building.mjs`, facts from `buildingState` in `web/ui-model.mjs`). Colours, type and spacing are the variables at the top of `web/app.css`. Day and night themes exist, with the preference saved locally.
 - Times shown in 24-hour format.
 - Terminology: intent vs. fill, sleeve, probe, incubation, sealed test window, gates, venue (NASDAQ / crypto), benchmark (QQQ, BTC-USD).
 
 ## Brand Commitments
 
-- Name: **QuantDesk**, subtitle "Paper desk" / "AI research & paper trading". Existing rising-line logo mark.
+- Name: **QuantDesk**, subtitle "Paper desk" / "AI research & paper trading". The name is set in the pixel display font on the building's sky.
 - Voice: plain, precise and candid. It states what is *not* proven (e.g. "Probes are not evidence of an edge"), labels demo and synthetic modes explicitly, and does not hype.
 
 ## Evidence on Hand
