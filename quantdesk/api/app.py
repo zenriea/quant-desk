@@ -147,6 +147,10 @@ class AskBody(BaseModel):
     question: str = Field(min_length=1, max_length=1000, strict=True)
 
 
+class SummaryBody(BaseModel):
+    lang: Literal["en", "tr"]
+
+
 class IdeaBody(BaseModel):
     venue: Literal["NASDAQ", "CRYPTO"]
     text: str = Field(min_length=10, max_length=1000, strict=True)
@@ -257,14 +261,6 @@ def _state() -> dict:
     hb = db.q1("SELECT * FROM worker_lock WHERE id=1")
     bench_name, benchmark = mtm.benchmark_names(), settings.get("benchmarks")["account"]
     bench = snap["benchmark_equity"] if snap and bench_name(snap["ts"]) == benchmark else None
-    data_status = store.status_all()
-    uni = settings.get("universe")
-    from ..worker import market_symbols
-    tracked = {s for syms in market_symbols().values() for s in syms}
-    bad = [d for d in data_status if not d["ok"] and d["key"].split(":", 1)[-1] in tracked]
-    if cfg.market_data_mode != "synthetic" and not cfg.alpaca_configured:
-        nasdaq = set(uni["NASDAQ"])   # already covered by the "not configured" alert
-        bad = [d for d in bad if d["key"].split(":", 1)[-1] not in nasdaq]
     llm_info = llm_status(cfg)
     return {
         "now": now,
@@ -293,7 +289,7 @@ def _state() -> dict:
         "positions": sorted(pos_rows, key=lambda r: -abs(r["value"])),
         "agent": agent_status,
         "sessions": venues.describe_session(now),
-        "data": {"problems": bad, "count": len(data_status)},
+        "data": {"problems": alerts.failing_sources(), "count": db.q1("SELECT COUNT(*) n FROM data_status")["n"]},
         "budget": budget_status(),
         "limits": settings.get("risk"),
         "pipeline": _pipeline(now), "storage": db.storage(), "backups": offsite.status(),
@@ -316,9 +312,10 @@ async def state():
     return await run_in_threadpool(_state)
 
 
-@app.get("/api/briefing", dependencies=[Depends(require_auth)])
-async def briefing():
-    return await run_in_threadpool(lambda: alerts.briefing(clock.now()))
+@app.get("/api/summary")
+async def get_summary(lang: Literal["en", "tr"] = "en", role: str = Depends(require_auth)):
+    from ..agent import summary
+    return await run_in_threadpool(summary.view, lang, role == OPERATOR)
 
 
 @app.get("/api/rewind", dependencies=[Depends(require_auth)])
@@ -765,6 +762,22 @@ async def ask_stream(body: AskBody):
     if not q:
         raise HTTPException(400, "empty question")
     from ..agent.qa import ask as do_ask
+    return _stream(lambda progress: do_ask(q, progress))
+
+
+@app.post("/api/summary", dependencies=[Depends(require_write)])
+async def write_summary(body: SummaryBody):
+    """Let the AI write a summary. Streams each step as one JSON line, then the new view of GET /api/summary."""
+    from ..agent import summary
+
+    def write(progress):
+        _audit("summary.write", {"lang": body.lang})
+        return summary.write(body.lang, progress)
+    return _stream(write)
+
+
+def _stream(job) -> StreamingResponse:
+    """Run ``job(progress)`` in a thread and send its steps, then its result or its error, as JSON lines."""
     loop = asyncio.get_running_loop()
     events: asyncio.Queue = asyncio.Queue()
     t0 = time.monotonic()
@@ -775,11 +788,13 @@ async def ask_stream(body: AskBody):
 
     async def work():
         try:
-            result = await run_in_threadpool(do_ask, q, progress)
+            result = await run_in_threadpool(job, progress)
             await events.put({"type": "answer", **result})
         except Exception as e:  # noqa: BLE001 - surfaced to the operator, not swallowed
-            log.exception("ask failed")
-            await events.put({"type": "error", "detail": str(e)[:300] or e.__class__.__name__})
+            code = getattr(e, "code", None)  # a refusal the page can word (agent/summary.py)
+            if not code:
+                log.exception("AI job failed")
+            await events.put({"type": "error", "detail": str(e)[:300] or e.__class__.__name__, "code": code})
         await events.put(None)
 
     task = asyncio.create_task(work())

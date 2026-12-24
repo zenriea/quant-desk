@@ -109,9 +109,9 @@ def recover(prev_heartbeat: float | None) -> dict:
                       "The idea can be re-tested as a new experiment.", refs={"experiment_id": e["id"]}, author="system",
                       dedupe_key=f"interrupted:{e['id']}")
     db.ex("UPDATE ideas SET status='failed', note='The worker restarted during the test. Send it again.' WHERE status='testing'")
-    # Close worker-owned LLM calls and jobs killed mid-flight; leave API-owned 'question' calls untouched.
+    # Close worker-owned LLM calls and jobs killed mid-flight; leave API-owned calls untouched.
     db.ex("UPDATE llm_calls SET status='interrupted', error='worker restarted during the call' "
-          "WHERE status='pending' AND purpose!='question'")
+          "WHERE status='pending' AND purpose NOT IN ('question','summary')")
     for j in db.q("SELECT name, last_finished_at FROM jobs "
                   "WHERE last_started_at IS NOT NULL AND (last_finished_at IS NULL OR last_started_at > last_finished_at)"):
         db.ex("UPDATE jobs SET last_started_at=?, last_finished_at=?, last_status='interrupted', "
@@ -569,7 +569,7 @@ def next_actions() -> list[dict]:
     out = []
     for v in RESEARCH_VENUES:
         what, at = _next_research_at(v, now)
-        out.append({"what": what, "at": at})
+        out.append({"what": what, "at": at, "venue": v, "kind": "research"})
     out.append({"what": "Next crypto 15-minute bar, then signal evaluation", "at": _next_bar_at("CRYPTO", now),
                 "venue": "CRYPTO", "kind": "signal"})
     try:
