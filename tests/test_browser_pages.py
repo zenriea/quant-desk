@@ -32,6 +32,34 @@ def test_performance_borrows_the_account_chart_and_gives_it_back(desk):  # noqa:
     assert chart.evaluate("el => el.getBoundingClientRect().bottom") <= 900
 
 
+def test_a_phone_finds_the_building_in_the_lobby_after_the_scoreboard(desk):  # noqa: F811
+    page, pw = desk
+    from quantdesk.trading import mtm
+    mtm.snapshot()
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto("http://desk.test/")
+    house, chart = page.locator("#overview #house"), page.locator("#equity-chart")
+
+    def in_the_lobby():
+        pw.expect(house).to_be_visible(timeout=30000)
+        pw.expect(chart).to_be_visible()
+        assert page.locator("#kpis, #statusbar, #performance-card, #house").evaluate_all("els => els.map(el => el.id)") == [
+            "kpis", "statusbar", "performance-card", "house"]
+
+    in_the_lobby()
+    for use_the_lift in (False, True):
+        page.evaluate("location.hash = '#performance'")
+        pw.expect(page.locator("#performance #equity-chart")).to_be_visible()
+        pw.expect(page.locator("#house")).to_be_hidden()
+        if use_the_lift:
+            page.get_by_role("button", name="Lift", exact=True).click()
+            pw.expect(page.locator("#house.open")).to_be_visible()
+            page.locator("#rooms").get_by_role("link", name="Lobby").click()
+        else:
+            page.evaluate("location.hash = '#overview'")
+        in_the_lobby()
+
+
 def test_settings_and_logs_are_separate_pages(desk):  # noqa: F811
     page, pw = desk
     page.goto("http://desk.test/#limits")

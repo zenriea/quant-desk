@@ -110,14 +110,14 @@ export function goTo(key, { hash = true } = {}) {
   // Sidebar items are views: the panel of the chosen one shows, the others hide.
   const view = $("#dashboard").dataset.view = page ? key : "records";
   for (const panel of document.querySelectorAll("[data-panel]")) panel.hidden = panel.dataset.panel !== view;
+  // One account chart, shown on both pages that need it. It moves first: on a phone the building stands under it.
+  if (view === "overview") $("#kpis").after($("#performance-card"));
+  if (view === "performance") $("#performance .page-h").after($("#performance-card"));
   placeStatusPanels();
   placeHouse(); renderHouse();
   if (key === "floor") renderFloor();
   animateFloor();
   if (key === "time") travel(timeAt ?? Date.now() / 1000 - 86400);
-  // One account chart, shown on both pages that need it.
-  if (view === "overview") $("#kpis").after($("#performance-card"));
-  if (view === "performance") $("#performance .page-h").after($("#performance-card"));
   if (["overview", "performance"].includes(view) && state.equityRows.length) renderEquity();
   if (view !== "overview") stopBriefing();  // its Stop button is on the overview
   window.scrollTo({ top: 0, behavior: "instant" });
