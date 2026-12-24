@@ -1,6 +1,8 @@
 """Static UI contracts plus the dependency-free JavaScript display-model suite."""
+import ast
 from html.parser import HTMLParser
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
@@ -62,3 +64,23 @@ def test_display_models():
     result = subprocess.run([node, "--test", *map(str, sorted((ROOT / "tests").glob("*.test.mjs")))],
                             cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_every_api_error_has_a_turkish_text():
+    """The interface shows these as they come. The ones named here only ever reach someone calling the API by hand."""
+    by_hand = {"login required", "missing X-QD header", "cross-origin writes are not allowed", "body must map settings groups to objects",
+               "use /api/control for pause/stop", "unknown action"}
+    server = (ROOT / "web" / "i18n" / "tr" / "server.mjs").read_text(encoding="utf-8")
+    shapes = [re.compile(re.sub(r"\\\{\w+\\\}", ".+", re.escape(key))) for key in re.findall(r'^\s*"((?:[^"\\]|\\.)*)":', server, re.M)]
+    messages = set()
+    for path in (ROOT / "quantdesk").rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "HTTPException":
+                for text in [*node.args[1:], *(k.value for k in node.keywords if k.arg == "detail")]:
+                    for part in (text.body, text.orelse) if isinstance(text, ast.IfExp) else (text,):
+                        if isinstance(part, ast.Constant):
+                            messages.add(part.value)
+                        elif isinstance(part, ast.JoinedStr):
+                            messages.add("".join(v.value if isinstance(v, ast.Constant) else "X" for v in part.values))
+    assert len(messages) > 15
+    assert sorted(m for m in messages - by_hand if not any(shape.fullmatch(m) for shape in shapes)) == []
