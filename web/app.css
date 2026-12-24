@@ -117,7 +117,8 @@ summary { cursor: pointer; }
 .operator-actions, .kill-cell { display: flex; align-items: center; gap: 10px; }
 .kill-cell { margin-left: 14px; }
 .statusbar { padding: 6px var(--gutter) 0; }
-.badges { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.badges { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.detail-row .btn.small { margin: 8px 12px 8px 0; }
 .badge { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: var(--text-secondary); white-space: nowrap; }
 .badge.ok .dot { background: var(--good-mark); }
 .badge.warn { color: var(--warning); font-weight: 600; } .badge.warn .dot { background: var(--warning-mark); }
@@ -126,7 +127,7 @@ summary { cursor: pointer; }
 :root[data-theme="dark"] .page-h .badge.warn { color: var(--warning); }
 .badge-more { display: none; padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .room-banner { overflow: hidden; margin-bottom: 4px; }
-:root[data-room="floor"] .room-banner { display: none; }  /* these two show their room at full size already */
+:root[data-room="floor"] .room-banner { display: none; }  /* the page is the room */
 @media (min-width: 1200px) { :root[data-room="overview"] .room-banner { display: none; } }
 .layout { max-width: 1480px; }
 .col { display: flex; flex-direction: column; gap: 22px; padding: 26px var(--gutter) 72px; min-width: 0; container: desk / inline-size; }
@@ -325,6 +326,8 @@ kbd { display: inline-block; min-width: 28px; padding: 1px 7px; background: var(
 #tabs { display: none; }  /* the building opens the records */
 #tab-body { padding: 0; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); } #tab-body:focus-visible { outline-offset: 6px; }
 #tab-body[aria-busy="true"]:empty { min-height: 40vh; }
+#tab-body[aria-busy="true"]:empty::before { content: "Fetching the records\2026"; color: var(--text-muted); animation: late .3s .4s both; }
+@keyframes late { from { opacity: 0; } }
 #tab-body > p, #tab-body > .secondary { max-width: 90ch; }
 .sym-list { max-width: 300px; font-size: 14px; color: var(--text-secondary); }
 .story-list { padding: 0; list-style: none; overflow-wrap: anywhere; }

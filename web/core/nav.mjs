@@ -90,6 +90,7 @@ export function selectTab(key, { hash = true } = {}) {
   [$("#records-heading").textContent, $("#records-lead").textContent] = RECORDS[key];
   $("#idea-box").classList.toggle("hidden", key !== "research");
   $("#research-lead").hidden = key !== "research";
+  if (key !== state.tab) $("#tab-body").replaceChildren();  // never the last room's records under this room's name
   state.tab = key; markNavigation(key); renderTab();
 }
 document.addEventListener("click", (event) => {
