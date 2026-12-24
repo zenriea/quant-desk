@@ -1,0 +1,47 @@
+"""In Turkish, nothing of the interface stays English. Records keep the language they were written in, so an English text
+is only right when the server sent it as a record."""
+from test_browser_quick_fixes import desk  # noqa: F401  (fixture)
+from test_browser_screens import PAGES
+from test_probes import _experiment
+
+# Remembers every string the API answered with.
+LISTEN = """(() => {
+  const real = window.fetch, strings = window.fromServer = new Set();
+  const keep = (v) => typeof v === "string" ? strings.add(v.replace(/\\s+/g, " ")) : v && typeof v === "object" ? Object.values(v).forEach(keep) : 0;
+  window.fetch = async (...args) => { const r = await real(...args); r.clone().json().then(keep, () => {}); return r; };
+})()"""
+
+# Words an English sentence hardly does without and Turkish does not have.
+ENGLISH = r"\b(the|and|are|with|for|from|this|that|was|were|by|your|you|than|each|when|what|which|have|it|its|been|shows?|open|only)\b"
+LEFT = """async (english) => {
+  const { default: words } = await import("/static/i18n/tr.mjs"), looks = new RegExp(english, "i"), records = [...window.fromServer].join("\\n"), left = new Set();
+  const look = (text, where) => {
+    text = text.replace(/\\s+/g, " ").trim();
+    if (Object.hasOwn(words, text) ? words[text] !== text && !window.fromServer.has(text) : looks.test(text) && !records.includes(text)) left.add(`${where}: ${text.slice(0, 120)}`);
+  };
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) { const el = walk.currentNode.parentElement; if (!el.closest("script, [lang]:not(html)") && el.getClientRects().length) look(walk.currentNode.data, el.tagName); }
+  for (const name of ["title", "aria-label", "placeholder"]) for (const el of document.querySelectorAll(`[${name}]`)) if (el.getClientRects().length) look(el.getAttribute(name), name);
+  return [...left];
+}"""
+
+
+def test_no_page_keeps_english_in_turkish(desk):  # noqa: F811
+    page, pw = desk
+    for missed in (("deflated_psr",), ("deflated_psr", "test_sharpe")):
+        _experiment(ret=.012, failed=missed, venue="NASDAQ")
+    page.add_init_script(LISTEN)
+    page.add_init_script("localStorage.setItem('qd-lang', 'tr'); localStorage.setItem('qd-journal-section', '')")
+    page.goto("http://desk.test/")
+    pw.expect(page.locator("#positions [data-pos]")).not_to_have_count(0, timeout=30000)
+    left = []
+    for name in (*PAGES, "strategy-1", "strategy-4", "experiment-1", "order-1"):
+        page.evaluate("hash => { location.hash = hash; }", "" if name == "overview" else name)
+        if "-" in name:
+            pw.expect(page.get_by_role("dialog")).to_be_visible()
+        page.wait_for_load_state("networkidle")
+        pw.expect(page.locator("[aria-busy=true]")).to_have_count(0)
+        page.evaluate("document.querySelectorAll('details').forEach((d) => { d.open = true; })")
+        page.wait_for_load_state("networkidle")
+        left += [f"{name}: {x}" for x in page.evaluate(LEFT, ENGLISH)]
+    assert not left, "\n".join(left)
