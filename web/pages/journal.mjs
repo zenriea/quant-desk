@@ -145,7 +145,7 @@ function groupHTML(g) {
   return `<div class="entry k-data entry-group" data-jid="${esc(groupKey(g))}">
     <time class="entry-time" datetime="${esc(new Date(last.ts * 1000).toISOString())}" title="${esc(dt(first.ts))} – ${esc(dt(last.ts))}">${esc(clock24(last.ts))}</time>
     <span class="kind data">Data</span>
-    <div class="entry-title">${g.entries.length} strategies waiting for the ${esc(g.bar)}</div>
+    <div class="entry-title">${g.entries.length} strategies waiting for the ${esc(readable(g.bar))}</div>
     <div class="entry-main"><details class="entry-details"><summary>Show strategies</summary><ul>${links.join("")}</ul></details>
       <div class="entry-meta"><span class="author">${authorLabel(last.author)}</span></div></div></div>`;
 }

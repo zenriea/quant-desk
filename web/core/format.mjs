@@ -1,5 +1,5 @@
 // Text for numbers, times and records. Every server string is escaped before it touches the DOM.
-import { formatQty as qty, readable } from "../ui-model.mjs";
+import { dt, formatQty as qty, readable } from "../ui-model.mjs";
 
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const rich = (v) => esc(readable(v)).replace(/`([^`\n]{1,300})`/g, "<code>$1</code>");
@@ -28,8 +28,7 @@ export const num = (v, d = 2) => v == null || isNaN(v) ? "–" : Number(v).toLoc
 export const px = (v) => v == null ? "–" : Number(v).toLocaleString(LOCALE, { maximumFractionDigits: v < 0.01 ? 10 : v < 1 ? 6 : v < 100 ? 4 : 2, minimumFractionDigits: 2 });
 export const signCls = (v) => (v > 0 ? "up" : v < 0 ? "down" : "");
 
-// Times are the browser's own, while the desk's written explanations use UTC: every clock names its zone.
-export const dt = (ts) => ts ? new Date(ts * 1000).toLocaleString(LOCALE, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "short" }) : "–";
+export { dt };
 export const zone = (ts) => new Intl.DateTimeFormat(LOCALE, { timeZoneName: "short" }).formatToParts(ts * 1000).find((part) => part.type === "timeZoneName").value;
 export const day = (ts) => ts ? new Date(ts * 1000).toLocaleDateString(LOCALE, { year: "numeric", month: "short", day: "numeric" }) : "–";
 export function ago(ts) {

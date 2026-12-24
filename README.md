@@ -97,7 +97,7 @@ end, and treat paper results as the only evidence that counts.
 | Gates | Research over the last 7 days (tested → profitable on test → passed gates) next to trading now (funded strategies, probes, open positions), the ideas closest to trading with a **Start manual probe** button, and which gates block ideas most often |
 | Scoreboard | The equity chart, forward paper results of every strategy and probe, and the benchmark comparisons: your desk beside six rule-based $100,000 books per market, which use no AI, with the period and exposure of each. A book is ranked only after 30 days and once it has invested |
 | Positions | Click a row to see why it entered (written *before* the fill), the exact exit rules, and the exit plan; probe sleeves are labelled |
-| Equity chart | Account vs. QQQ and BTC buy-and-hold of the same $100k, plus the difference from benchmarks held at the account's own exposure (its stock share in QQQ, its crypto share in BTC, the rest in cash, from the previous snapshot; not shown when a needed benchmark price is missing), then from a fully invested benchmark, and fees |
+| Equity chart | Account vs. QQQ buy-and-hold of the same $100k (**Show Bitcoin** adds BTC, which is off at first because its swings flatten every other line), plus the difference from benchmarks held at the account's own exposure (its stock share in QQQ, its crypto share in BTC, the rest in cash, from the previous snapshot; not shown when a needed benchmark price is missing), then from a fully invested benchmark, and fees |
 | Agent activity | Current activity, open orders and scheduled next actions |
 | Beliefs | Current views, each linked to the experiments or trades that support it (beliefs without verifiable evidence are discarded) |
 | Trading floor | A pixel-art view of the desk: the analyst, each strategy and probe, and the rivals act out what the records say (researching, trading, celebrating, panicking on a drop, asleep while their market is closed, stopped on a halt). Each person opens their record |
@@ -559,7 +559,7 @@ runs.
 These notes come from the original build, when research ran on hourly bars (and daily bars for
 NASDAQ). Research and live decisions now use 15-minute bars; see [US stocks vs. crypto](#us-stocks-vs-crypto).
 
-* **Automated tests: 669 pass** as of December 24, 2026 (103 at the original build), plus 50 Playwright
+* **Automated tests: 669 pass** as of December 24, 2026 (103 at the original build), plus 52 Playwright
   browser tests that skip locally without Playwright and run in their own CI job. They cover:
   * ledger math and integrity checks, including split replay
   * split, dividend and unexplained re-adjustment of price history

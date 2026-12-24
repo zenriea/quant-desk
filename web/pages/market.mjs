@@ -1,5 +1,5 @@
 // Market regimes, events and the crash test.
-import { formatMoney as money, formatQty as qty, fromDisplay, LIMIT_FIELDS, strategyName, toDisplay } from "../ui-model.mjs";
+import { formatMoney as money, formatQty as qty, fromDisplay, LIMIT_FIELDS, strategyName, toDisplay, tradeMarkers } from "../ui-model.mjs";
 import { $, isOperator, state } from "../core/state.mjs";
 import { ago, cap, day, dt, esc, LOCALE, pct, px, signCls, zone, venueName } from "../core/format.mjs";
 import { api } from "../core/api.mjs";
@@ -106,12 +106,20 @@ export async function renderMarket(body, version) {
   const prec = lo > 0 && lo < 1 ? Math.min(12, 3 - Math.floor(Math.log10(lo))) : 2;
   ser.applyOptions({ priceFormat: { type: "price", precision: prec, minMove: 10 ** -prec } });
   const times = c.bars.map((b) => b.time);
-  const snap = (t) => { let lo = 0; for (let i = 0; i < times.length; i++) if (times[i] <= t) lo = i; return times[lo]; };
-  const buys = (f) => f.side === "buy" || f.side === "cover";
-  LightweightCharts.createSeriesMarkers(ser, fills.filter((f) => f.ts >= times[0]).map((f) => ({ time: snap(f.ts), position: buys(f) ? "belowBar" : "aboveBar",
-    color: buys(f) ? cssVar("--series-1") : cssVar("--series-2"), shape: buys(f) ? "arrowUp" : "arrowDown", text: `${f.side} ${qty(f.qty)}` }))
-    .sort((a, b) => a.time - b.time));
+  const markers = LightweightCharts.createSeriesMarkers(ser, []);
+  let drawn = "";
+  const drawMarkers = () => {
+    const range = chart.timeScale().getVisibleLogicalRange(), width = chart.timeScale().width();
+    if (!range || !width) return;
+    const marks = tradeMarkers(fills, times, Math.ceil(110 * (range.to - range.from) / width))  // a label is up to about 110 px wide
+      .map((m) => ({ time: m.time, text: m.text, position: m.up ? "belowBar" : "aboveBar", shape: m.up ? "arrowUp" : "arrowDown", color: cssVar(m.up ? "--series-1" : "--series-2") }));
+    const key = JSON.stringify(marks);
+    if (key !== drawn) { drawn = key; markers.setMarkers(marks); }
+  };
+  state.charts.px.theme = () => { chart.applyOptions(themedChartOptions()); ser.applyOptions(candleColors()); drawMarkers(); };
+  chart.timeScale().subscribeVisibleLogicalRangeChange(drawMarkers);
   chart.timeScale().fitContent();
+  drawMarkers();
   chart.subscribeCrosshairMove((p) => {
     const d = p && p.time ? p.seriesData.get(ser) : null;
     $("#px-tip").textContent = d ? `${dt(p.time)}  O ${px(d.open)}  H ${px(d.high)}  L ${px(d.low)}  C ${px(d.close)}` : "";

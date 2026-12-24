@@ -65,7 +65,8 @@ SPEC_SCHEMA = {
     "required": ["name", "universe", "direction", "kind", "entry", "exit", "code", "rank_by", "top_k", "sizing",
                  "stop_loss_pct", "take_profit_pct", "max_hold_bars", "params"],
     "properties": {
-        "name": {"type": "string"},
+        "name": {"type": "string", "description": "A short plain title of two to five everyday words, such as 'Calm stocks in an "
+                 "uptrend'. No underscores, abbreviations, experiment numbers or versions, and not a name already in use."},
         "universe": {"type": "array", "items": {"type": "string"}},
         "direction": {"type": "string", "enum": ["long", "short", "pair"]},
         "kind": {"type": "string", "enum": ["dsl", "code"]},

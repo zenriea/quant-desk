@@ -363,7 +363,33 @@ export function formatQty(v) {
   const digits = v ? Math.min(10, Math.max(0, 4 - Math.floor(Math.log10(Math.abs(v))))) : 0;
   return Number(v).toLocaleString("en-US", { maximumFractionDigits: digits });
 }
-export const strategyName = (name) => /_/.test(name ?? "") ? cap(name.replaceAll("_", " ")) : String(name ?? "");
+// The analyst's older names read like file names: "exp2_rel_strength_vs_qqq_2to4w" becomes "Relative strength vs QQQ 2 to 4 weeks".
+const NAME_WORDS = { qqq: "QQQ", spy: "SPY", btc: "BTC", eth: "ETH", sol: "SOL", etf: "ETF", etfs: "ETFs", lowvol: "low-volatility", highvol: "high-volatility", vol: "volatility", rel: "relative", mom: "momentum" };
+const NAME_SPANS = { h: "hours", d: "days", w: "weeks" };
+export const strategyName = (name) => /_/.test(name ?? "") ? cap(name.replace(/^exp\d*_(?=\w)/, "").replaceAll("_", " ")
+  .replace(/\b(\d+)to(\d+)([hdw])\b/g, (_, from, to, unit) => `${from} to ${to} ${NAME_SPANS[unit]}`)
+  .replace(/\b[a-z]+\b/g, (word) => Object.hasOwn(NAME_WORDS, word) ? NAME_WORDS[word] : word)) : String(name ?? "");
+
+// Times on the page are the browser's own, and every clock names its zone.
+export const dt = (ts) => ts ? new Date(ts * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "short" }) : "–";
+
+// One marker per group of same-direction trades that would print over each other. `gap` is the room a label needs,
+// in bars, so zooming in separates them. `times` are the bar times, oldest first.
+export function tradeMarkers(fills, times, gap) {
+  const groups = { up: [], down: [] };
+  for (const f of fills.filter((x) => x.ts >= times[0]).sort((a, b) => a.ts - b.ts)) {
+    let bar = times.findIndex((t) => t > f.ts);
+    bar = (bar < 0 ? times.length : bar) - 1;
+    const list = groups[f.side === "buy" || f.side === "cover" ? "up" : "down"], last = list.at(-1);
+    if (last && bar - last.bar < gap) last.fills.push(f);
+    else list.push({ bar, fills: [f] });
+  }
+  return Object.entries(groups).flatMap(([direction, list]) => list.map(({ bar, fills: group }) => {
+    const total = formatQty(group.reduce((sum, f) => sum + f.qty, 0)), side = group[0].side;
+    return { time: times[bar], up: direction === "up", text: group.length === 1 ? `${side} ${total}`
+      : group.every((f) => f.side === side) ? `${group.length} ${side}s, ${total}` : `${group.length} trades` };
+  })).sort((a, b) => a.time - b.time);
+}
 
 // Stored text names things the way the code does. This rewords it for reading; the page keeps the original
 // one click away. Code in backticks and the rules on a "Rule:" line stay as written.
@@ -371,6 +397,7 @@ const IDENTIFIER = /(?<![\w./:-])[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?![\w(]|\.\w)/g;
 const settingLabel = (key) => key === "strategy_allocation" ? "Strategy allocation limit" : LIMIT_FIELDS.find((f) => f.k === key)?.label;
 function readableLine(line) {
   const text = friendlyGates(line).replace(/ with \{\}/g, "").replace(/->/g, "→")
+    .replace(/\b(\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC\b/g, (_, date, time) => dt(Date.parse(`${date}T${time}Z`) / 1000))
     .replace(/(?:(with )|([\w)] ))?\{\s*((?:'\w+'|"\w+")\s*:[^{}]*)\}/g, (_, joined = "", after, pairs) => (after ? `${after}with ` : joined) + pairs.replace(/(['"])(\w+)\1\s*:\s*/g, (_m, _q, key) => `${settingLabel(key) || key.replaceAll("_", " ")} = `))
     .replace(/\b(exp|experiment|strategy|order|hypothesis):(\d+)\b/g, (_, kind, id) => `${kind === "exp" ? "experiment" : kind} #${id}`);
   return /^Rule( values)?: /.test(line) ? text : text

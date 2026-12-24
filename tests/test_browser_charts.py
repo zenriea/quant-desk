@@ -56,3 +56,33 @@ def test_experiment_drawer_draws_both_lines(desk):  # noqa: F811
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     pw.expect(page.locator("#exp-tip")).to_contain_text("benchmark 1.0")
     shoot(page, "experiment-chart")
+
+
+def test_bitcoin_is_off_the_account_chart_until_asked_for(desk):  # noqa: F811
+    page, pw = desk
+    rows = [{"ts": T0 + i * 900, "equity": 100_000 + i, "benchmark_equity": 100_000 - i, "crypto_benchmark_equity": 100_000 + 200 * i} for i in range(60)]
+    page.route("**/api/equity", lambda r: _json(r, rows))
+    page.goto("http://desk.test/#performance")
+    legend, toggle = page.locator("#equity-legend"), page.locator("#btc-toggle")
+    pw.expect(legend).to_contain_text("Account (net of costs)", timeout=30000)
+    pw.expect(legend).not_to_contain_text("BTC-USD")
+    shoot(page, "account-without-bitcoin")
+    toggle.click()
+    pw.expect(legend).to_contain_text("BTC-USD buy & hold")
+    shoot(page, "account-with-bitcoin")
+    page.reload()
+    pw.expect(toggle).to_have_text("Hide Bitcoin", timeout=30000)  # the choice is remembered
+    toggle.click()
+    pw.expect(legend).not_to_contain_text("BTC-USD")
+
+
+def test_close_trades_share_one_label(desk):  # noqa: F811
+    page, pw = desk
+    mtm.snapshot()
+    page.route("**/api/candles?*", lambda r: _json(r, {"bars": BARS, "quote": None}))
+    page.route("**/api/fills?symbol=*", lambda r: _json(r, [{"ts": T0 + i * 900 + 60, "side": "buy", "qty": q} for i, q in ((30, 24.566), (31, 29.65))]))
+    page.goto("http://desk.test/#market")
+    pw.expect(page.locator("#quote")).to_have_text("no live quote", timeout=30000)
+    page.wait_for_timeout(300)
+    shoot(page, "market-close-trades")
+    assert page.evaluate(MARKER_PIXELS)[0] > 20
