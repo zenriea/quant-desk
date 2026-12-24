@@ -54,3 +54,16 @@ test("texts are written out, so this test can find them", () => {
     assert.equal(textsOfModule(path).length - (code.match(new RegExp(`(?<![\\w.$])(?:t|en)\\(\\s*${STRING}`, "g"))?.length || 0), calls * 2, `${path}: a plural() this test cannot read`);
   }
 });
+
+test("sentences the server writes are found by their shape", async () => {
+  globalThis.document = { documentElement: { lang: "tr" } };
+  const { known } = await import(new URL("core/i18n.mjs?tr", web));  // its own copy, in Turkish
+  delete globalThis.document;
+  const { server } = await import(new URL("i18n/tr.mjs", web));
+  assert.equal(known("Monitoring 1 live strategy and the markets between research cycles"), "Araştırma turları arasında 1 canlı strateji ve piyasalar izleniyor");  // the parts too
+  assert.equal(known("A sentence nobody planned"), "A sentence nobody planned");
+  assert.equal(known(null), null);
+  // A wider shape above a more exact one would answer for it.
+  const filled = (s) => s.replace(/\{(\w+)\}/g, "‹$1›");
+  for (const [key, value] of Object.entries(server)) assert.equal(known(filled(key)), filled(value), key);
+});
