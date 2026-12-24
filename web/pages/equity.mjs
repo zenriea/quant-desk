@@ -44,7 +44,7 @@ function ensureEquityChart() {
   chart.subscribeCrosshairMove((p) => {
     if (!p || !p.time) { $("#equity-tip").textContent = ""; return; }
     const g = (ser) => { const d = p.seriesData.get(ser); return d ? money(d.value) : "–"; };
-    $("#equity-tip").textContent = `${dt(p.time)}   Account ${g(c.acct)}   ${state.s?.account.benchmark_symbol || "QQQ"} ${g(c.bench)}   BTC ${g(c.btc)}${p.seriesData.get(c.own) ? `   Without idle QQQ ${g(c.own)}` : ""}`;
+    $("#equity-tip").textContent = `${dt(p.time)}   Account ${g(c.acct)}   ${state.s?.account.benchmark_symbol || "QQQ"} ${g(c.bench)}   ${state.showBtc ? `BTC ${g(c.btc)}` : ""}${p.seriesData.get(c.own) ? `   Without idle QQQ ${g(c.own)}` : ""}`;
   });
   state.charts.equity = c;
   return c;
@@ -81,7 +81,7 @@ export function renderEquity() {
   const rows = equityInRange(state.equityRows, state.equityRange, Date.now() / 1000);
   const idle = rows.some((r) => r.idle_pnl);
   if (idle) for (const r of rows) r.own = r.equity - (r.idle_pnl || 0);
-  const values = rows.flatMap((r) => [r.equity, r.benchmark_equity, r.crypto_benchmark_equity]).filter((v) => v != null);
+  const values = rows.flatMap((r) => [r.equity, r.benchmark_equity, state.showBtc ? r.crypto_benchmark_equity : null]).filter((v) => v != null);
   const spread = values.length ? Math.max(...values) - Math.min(...values) : 0;
   const decimals = spread < 20 ? 2 : spread < 200 ? 1 : 0;
   if (decimals !== state.equityDecimals) { state.equityDecimals = decimals; state.charts.equity?.chart.applyOptions(themedChartOptions()); }
@@ -96,7 +96,7 @@ export function renderEquity() {
     }
     return out;
   };
-  c.acct.setData(ser("equity")); c.bench.setData(ser("benchmark_equity")); c.btc.setData(ser("crypto_benchmark_equity")); c.own.setData(idle ? ser("own") : []);
+  c.acct.setData(ser("equity")); c.bench.setData(ser("benchmark_equity")); c.btc.setData(state.showBtc ? ser("crypto_benchmark_equity") : []); c.own.setData(idle ? ser("own") : []);
   $("#equity-tip").textContent = "";
   const note = $("#equity-range-note");
   note.classList.toggle("hidden", rows.length > 0);
@@ -114,11 +114,11 @@ export function renderEquity() {
   const bs = state.s?.account.benchmark_symbol || "QQQ";
   const live = (state.s?.positions.length || 0) > 0;
   c.acct.applyOptions({ lineColor: cssVar(live ? "--live" : "--text-primary"), topColor: live ? cssVar("--live-soft") : "rgba(0,0,0,0)" });
-  $("#equity-legend").innerHTML = [[live ? "--live" : "--text-primary", "Account (net of costs)", ""], ["--series-2", `${bs} buy & hold`, "dashed"], ["--series-3", "BTC-USD buy & hold", "dotted"], ...(idle ? [["--series-1", "Account without idle cash in QQQ", ""]] : [])]
-    .map(([v, l, k]) => `<span><span class="sw ${k}" style="--sw:var(${v})"></span>${esc(l)}</span>`).join("") +
-    `<a class="chart-credit" href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">Charts: TradingView Lightweight Charts</a>`;
+  $("#equity-keys").innerHTML = [[live ? "--live" : "--text-primary", "Account (net of costs)", ""], ["--series-2", `${bs} buy & hold`, "dashed"], ...(state.showBtc ? [["--series-3", "BTC-USD buy & hold", "dotted"]] : []), ...(idle ? [["--series-1", "Account without idle cash in QQQ", ""]] : [])]
+    .map(([v, l, k]) => `<span><span class="sw ${k}" style="--sw:var(${v})"></span>${esc(l)}</span>`).join("");
+  $("#btc-toggle").textContent = `${state.showBtc ? "Hide" : "Show"} Bitcoin`;
   $("#equity-since").textContent = rows.length ? `${dateSpan(rows[0].ts, rows.at(-1).ts)}, times in ${zone(rows.at(-1).ts)}` : "No recorded marks in this period";
-  $("#equity-chart").setAttribute("aria-label", `Account equity, ${bs} and BTC-USD benchmarks, ${$("#equity-since").textContent}`);
+  $("#equity-chart").setAttribute("aria-label", `Account equity, ${bs}${state.showBtc ? " and BTC-USD benchmarks" : " benchmark"}, ${$("#equity-since").textContent}`);
   renderEquityComparison(rows);
 }
 $("#equity-ranges").addEventListener("click", (event) => {
@@ -128,5 +128,11 @@ $("#equity-ranges").addEventListener("click", (event) => {
   $("#equity-ranges").querySelectorAll("button").forEach((item) => {
     item.classList.toggle("active", item === button); item.setAttribute("aria-pressed", String(item === button));
   });
+  renderEquity();
+});
+// Bitcoin moves so much more than the account that it flattens every other line, so it is off until asked for.
+$("#btc-toggle").addEventListener("click", () => {
+  state.showBtc = !state.showBtc;
+  try { localStorage.setItem("qd-show-btc", state.showBtc ? "1" : "0"); } catch {}
   renderEquity();
 });

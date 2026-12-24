@@ -712,10 +712,10 @@ test("quantities keep five significant digits and never lose a whole unit", asyn
 
 test("stored text reads in words, while rules and code stay as written", async () => {
   const { readable, strategyName } = await import("../web/ui-model.mjs");
-  assert.equal(strategyName("defensive_lowvol_rotation_trend v2"), "Defensive lowvol rotation trend v2");
+  assert.equal(strategyName("defensive_lowvol_rotation_trend v2"), "Defensive low-volatility rotation trend v2");
   assert.equal(strategyName("Pullback in big tech v1"), "Pullback in big tech v1");
-  assert.equal(readable("Probe started: defensive_lowvol v1"), "Probe started: Defensive lowvol v1");
-  assert.equal(readable("defensive_lowvol: waiting"), "Defensive lowvol: waiting");
+  assert.equal(readable("Probe started: defensive_lowvol v1"), "Probe started: Defensive low-volatility v1");
+  assert.equal(readable("defensive_lowvol: waiting"), "Defensive low-volatility: waiting");
   assert.equal(readable("resized from 4.782152 to 1.594051 by strategy_allocation"), "resized from 4.7822 to 1.5941 by Strategy allocation limit");
   assert.equal(readable("no room under max_gross_pct (room $0.00)"), "no room under Max gross exposure (room $0.00)");
   assert.equal(readable("see exp:1 and strategy:12 -> weak"), "see experiment #1 and strategy #12 → weak");
@@ -725,7 +725,7 @@ test("stored text reads in words, while rules and code stay as written", async (
   // A rule is code even without backticks: only its result arrow and its settings are reworded.
   assert.equal(readable("Rule values: rolling_max(close, fast_len) = 3 > my_level = 2 -> true"), "Rule values: rolling_max(close, fast_len) = 3 > my_level = 2 → true");
   assert.equal(readable("Rule: close < my_level {'thr': 84}"), "Rule: close < my_level with thr = 84");
-  assert.equal(readable("defensive_lowvol: bought 1,017.211538 SOL-USD at 124.80."), "Defensive lowvol: bought 1,017.2 SOL-USD at 124.80.");
+  assert.equal(readable("defensive_lowvol: bought 1,017.211538 SOL-USD at 124.80."), "Defensive low-volatility: bought 1,017.2 SOL-USD at 124.80.");
   assert.equal(readable("bought 0.010315 BTC-USD at 87250.123456"), "bought 0.010315 BTC-USD at 87250.123456");
   assert.equal(readable("Failed gates: deflated_psr"), "Failed gates: Deflated PSR");
   assert.equal(readable("at https://x.test/a_b and QD_LLM_KEY"), "at https://x.test/a_b and QD_LLM_KEY");
@@ -818,4 +818,30 @@ test("a stop, a halt or a dead worker always shows on the building", () => {
   const s = house(); s.worker.alive = false;
   const b = buildingState(s, snapshots());
   assert.equal(b.alive, false); assert.equal(b.running, false);
+});
+
+test("file-like strategy names read as words", async () => {
+  const { strategyName } = await import("../web/ui-model.mjs");
+  assert.equal(strategyName("rel_strength_vs_qqq_2to4w"), "Relative strength vs QQQ 2 to 4 weeks");
+  assert.equal(strategyName("exp2_rotation_trend_persistence_monthly"), "Rotation trend persistence monthly");
+  assert.equal(strategyName("exp2"), "exp2");
+  assert.equal(strategyName("Calm stocks in an uptrend"), "Calm stocks in an uptrend");
+});
+
+test("UTC times in stored text are shown on the reader's clock", async () => {
+  const { readable } = await import("../web/ui-model.mjs");
+  const before = process.env.TZ;
+  process.env.TZ = "Europe/Istanbul";
+  try {
+    assert.equal(readable("Entry signal at the 2026-12-22 22:30 UTC 15-minute bar close"), "Entry signal at the Dec 23, 01:30 GMT+3 15-minute bar close");
+    assert.equal(readable("code `2026-12-22 22:30 UTC` stays"), "code `2026-12-22 22:30 UTC` stays");
+  } finally { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; }
+});
+
+test("trade labels that would overlap become one, and part again with room", async () => {
+  const { tradeMarkers } = await import("../web/ui-model.mjs");
+  const times = [0, 100, 200, 300, 400], fills = [{ ts: 210, side: "buy", qty: 2 }, { ts: 110, side: "buy", qty: 1.5 }, { ts: 220, side: "sell", qty: 1 }, { ts: 450, side: "cover", qty: 1 }, { ts: -5, side: "buy", qty: 9 }];
+  assert.deepEqual(tradeMarkers(fills, times, 2).map((m) => [m.time, m.up, m.text]), [[100, true, "2 buys, 3.5"], [200, false, "sell 1"], [400, true, "cover 1"]]);
+  assert.deepEqual(tradeMarkers(fills, times, 1).map((m) => m.text), ["buy 1.5", "buy 2", "sell 1", "cover 1"]);
+  assert.equal(tradeMarkers(fills, times, 10)[0].text, "3 trades");
 });

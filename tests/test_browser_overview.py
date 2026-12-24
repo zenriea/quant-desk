@@ -45,7 +45,7 @@ def test_a_phone_shows_symbol_value_and_pnl_without_scrolling_sideways(desk, wid
         assert max(boxes[".row-toggle b"][3], boxes[".pos-pnl"][3]) <= min(boxes[".pos-value"][1], boxes[".probe-chip"][1]) + 2
         assert row.evaluate("el => el.getBoundingClientRect().height") >= 44
     rows.filter(has_text="PEP").click()
-    pw.expect(page.locator("#positions .detail-row")).to_contain_text("Defensive lowvol rotation trend filter monthly")
+    pw.expect(page.locator("#positions .detail-row")).to_contain_text("Defensive low-volatility rotation trend filter monthly")
     assert page.evaluate("document.documentElement.scrollWidth") == width
 
 
