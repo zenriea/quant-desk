@@ -18,7 +18,7 @@ function textsOfPage(html) {
 }
 function textsOfModule(path) {
   const code = read(path), found = [];
-  for (const [, literal] of code.matchAll(new RegExp(`(?<![\\w.$])t\\(\\s*(${STRING})`, "g"))) found.push(text(literal));
+  for (const [, literal] of code.matchAll(new RegExp(`(?<![\\w.$])(?:t|en)\\(\\s*(${STRING})`, "g"))) found.push(text(literal));
   for (const [, one, many] of code.matchAll(new RegExp(`(?<![\\w.$])plural\\([^"\`;]*?,\\s*(${STRING}),\\s*(${STRING})`, "g"))) found.push(text(one), text(many));
   return found;
 }
@@ -27,7 +27,7 @@ const used = new Set([...textsOfPage(read("index.html")), ...sources.flatMap(tex
 // Words that are the same everywhere: names, symbols and units.
 const SAME = new Set(["QuantDesk", "1D", "1W", "1M"]);
 for (const file of readdirSync(new URL("i18n/", web)).filter((name) => name.endsWith(".mjs"))) {
-  const words = (await import(new URL(`i18n/${file}`, web))).default;
+  const { default: words, server } = await import(new URL(`i18n/${file}`, web));
   test(`${file} has every text of the interface`, () => {
     const missing = [...used].filter((key) => !SAME.has(key) && !Object.hasOwn(words, key));
     assert.deepEqual(missing, [], `${missing.length} texts have no translation`);
@@ -44,7 +44,6 @@ for (const file of readdirSync(new URL("i18n/", web)).filter((name) => name.ends
     assert.deepEqual(all.filter((key, i) => all.indexOf(key) !== i), [], "the same text in two files");
   });
 }
-const server = await import(new URL("i18n/tr/server.mjs", web)).then((m) => m.default, () => ({}));
 
 test("texts are written out, so this test can find them", () => {
   // A variable called t would hide the function, and only fail once that line runs.
@@ -52,6 +51,19 @@ test("texts are written out, so this test can find them", () => {
   for (const path of sources) for (const [call] of read(path).matchAll(/(?<![\w.$])t\((?!\s*["`)])[^)]{0,60}/g)) assert.fail(`${path}: ${call}`);
   for (const path of sources) {
     const code = read(path), calls = code.match(/(?<![\w.$])plural\(/g)?.length || 0;
-    assert.equal(textsOfModule(path).length - (code.match(new RegExp(`(?<![\\w.$])t\\(\\s*${STRING}`, "g"))?.length || 0), calls * 2, `${path}: a plural() this test cannot read`);
+    assert.equal(textsOfModule(path).length - (code.match(new RegExp(`(?<![\\w.$])(?:t|en)\\(\\s*${STRING}`, "g"))?.length || 0), calls * 2, `${path}: a plural() this test cannot read`);
   }
+});
+
+test("sentences the server writes are found by their shape", async () => {
+  globalThis.document = { documentElement: { lang: "tr" } };
+  const { known } = await import(new URL("core/i18n.mjs?tr", web));  // its own copy, in Turkish
+  delete globalThis.document;
+  const { server } = await import(new URL("i18n/tr.mjs", web));
+  assert.equal(known("Monitoring 1 live strategy and the markets between research cycles"), "Araştırma turları arasında 1 canlı strateji ve piyasalar izleniyor");  // the parts too
+  assert.equal(known("A sentence nobody planned"), "A sentence nobody planned");
+  assert.equal(known(null), null);
+  // A wider shape above a more exact one would answer for it.
+  const filled = (s) => s.replace(/\{(\w+)\}/g, "‹$1›");
+  for (const [key, value] of Object.entries(server)) assert.equal(known(filled(key)), filled(value), key);
 });

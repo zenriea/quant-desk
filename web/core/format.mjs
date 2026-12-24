@@ -55,6 +55,6 @@ export const venueName = (v) => v === "CRYPTO" ? t("Crypto") : esc(v);
 export const clock24 = (ts, seconds = false) => dateFormat(
   { hour: "2-digit", minute: "2-digit", ...(seconds ? { second: "2-digit" } : {}), hourCycle: "h23" }, null).format(ts * 1000) + (seconds ? ` ${zone(ts)}` : "");
 
-export const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+export const cap = (x) => x.charAt(0).toLocaleUpperCase(LOCALE) + x.slice(1);
 
 export const pp = (v) => t("{n} pp", { n: pct(v).replace("%", "") });

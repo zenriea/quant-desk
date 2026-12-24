@@ -1,8 +1,16 @@
 /* Trading floor, time machine, limits and system. Tokens and shared parts are in ../app.css. */
 .audit { padding: 0; list-style: none; font-size: 15px; } .audit li { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 8px 0; border-top: 1px solid var(--border); } .kv { display: inline-flex; flex-wrap: wrap; gap: 2px 12px; } .kv-k { color: var(--text-muted); } .kv > span { overflow-wrap: anywhere; }
-.limit-group { margin: 0 0 24px; padding: 0; border: 0; min-width: 0; } .limit-group legend { padding: 0; font: 400 26px/1 var(--display); } .limit-note { margin: 4px 0 14px; } .limit-group input { scroll-margin-bottom: 120px; }
-.form-bar { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 0 16px; background: var(--surface-1); border-top: 2px solid var(--border-strong); } .ceilings { margin-top: 6px; font-size: 14px; }
-.control-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px 28px; } .control-label { margin-bottom: 8px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; } .controls > * { margin: 0; }
+.limits-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin-bottom: 10px; } .limits-h h3 { margin: 0; font: 400 26px/1 var(--display); } .seg-n:empty { display: none; }
+.limit-group { margin: 0; padding: 0; border: 0; min-width: 0; } .limit-group input { scroll-margin-bottom: 120px; }
+.limit-group .hint { min-height: 1.5em; } .input-unit .range { align-self: center; padding: 0 8px; color: var(--text-muted); font-size: 14px; white-space: nowrap; }
+.gate-profile { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 20px; margin-bottom: 8px; } .gate-profile details { grid-column: 1 / -1; } .gate-profile .button-row { margin: 0; }
+.form-grid.wide { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+.form-bar:has(.primary:enabled) { position: sticky; bottom: 0; z-index: 3; }
+.form-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; padding: 10px 0 12px; background: var(--surface-1); border-top: 2px solid var(--border-strong); } .ceilings { margin-top: 6px; font-size: 14px; }
+#tab-body:has(> .sys-facts) { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; } .sys-facts { grid-column: 1 / -1; } .sys-logs { display: grid; gap: var(--gap); }
+.sys-logs > .section { margin: 0; padding: 12px var(--pad) 14px; background: var(--surface-1); clip-path: var(--notch); border-radius: var(--r-l); }
+.sys-facts dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 8px 22px; font-size: 15px; } .sys-facts dt { color: var(--text-muted); font-size: 14px; } .sys-facts dd { margin: 0; } .sys-facts dd .muted { display: block; font-size: 14px; }
 /* ------------------------------------------------------------------ trading floor: pixel people on one shared floor */
 .floor-scene { --px: 3px; container: floor / inline-size; background: var(--fl-floor); clip-path: var(--notch); }
 .floor-wall { position: relative; display: grid; place-items: center; height: calc(var(--px) * 44); } .floor-wall canvas { position: absolute; inset: 0; width: 100%; height: 100%; }

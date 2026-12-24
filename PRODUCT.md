@@ -35,8 +35,10 @@ The AI proposes, but deterministic machinery decides: a frozen spec before the o
 - Operator-only actions behind authentication with CSRF: limits and gates (clamped to hard ceilings in `config.py`), probes, re-judge, pause, emergency stop, flatten.
 - Default exploratory gates admit paper experiments but **do not establish a statistically validated edge**; strict gates are available. Probes collect forward records and are not evidence of an edge. The UI must keep these distinctions visible.
 - Costs are always shown: P&L is after simulated costs; AI spend is shown against a budget.
-- Stack: Python API (`quantdesk/api/app.py`) serving a static vanilla HTML/CSS/JS frontend (`web/`), vendored Lightweight Charts, two open-licensed fonts served from `web/vendor/fonts/`. The design is a building: every page is a room, and the picture is drawn from the desk's own data (`web/building.mjs`, facts from `buildingState` in `web/ui-model.mjs`). Colours, type and spacing are the variables at the top of `web/app.css`. Day and night themes exist, with the preference saved locally.
+- Stack: Python API (`quantdesk/api/app.py`) serving a static vanilla HTML/CSS/JS frontend (`web/`), vendored Lightweight Charts, two open-licensed fonts served from `web/vendor/fonts/`. The design is a building: every page is a room, and the picture is drawn from the desk's own data (`web/building.mjs`, facts from `buildingState` in `web/ui-model.mjs`). Colours, type, spacing and corner sizes are the variables at the top of `web/app.css`, which also holds the shared parts; `web/css/` has one stylesheet per group of pages, and `narrow.css` comes last. Day and night themes exist. Rounded corners (an experiment beside the notched ones) and a Christmas look are options. Every choice is saved in the browser.
 - Times shown in 24-hour format.
+- English and Turkish (`web/i18n/`), with numbers, dates and money written the way each language does. Texts the desk recorded stay in the language they were written in.
+- Room is scarce: at 1366×768 a page aims for two screens or fewer, and what leaves the first view is one click away, never gone.
 - Terminology: intent vs. fill, sleeve, probe, incubation, sealed test window, gates, venue (NASDAQ / crypto), benchmark (QQQ, BTC-USD).
 
 ## Brand Commitments
@@ -60,4 +62,4 @@ The AI proposes, but deterministic machinery decides: a frozen spec before the o
 
 ## Accessibility & Inclusion
 
-No product-specific standard has been set. Existing practice to keep: skip link, labelled navigation, light/dark themes, no horizontal scroll at 390 px.
+No product-specific standard has been set. Existing practice to keep: skip link, labelled navigation, light/dark themes, no horizontal scroll at 390 px, no text under 13 px, motion under 200 ms that stops with the reduced-motion setting, and no decoration behind or over a figure.
