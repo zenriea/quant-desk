@@ -70,7 +70,7 @@ def test_static_ui_served(client):
 def test_refreshed_ui_assets_and_module_are_served(client):
     import re
     page = client.get("/")
-    assert 'class="sidebar"' in page.text and 'id="equity-ranges"' in page.text and 'id="pipeline-body"' in page.text
+    assert 'class="house"' in page.text and 'id="equity-ranges"' in page.text and 'id="pipeline-body"' in page.text
     assets = dict(re.findall(r'"/static/(app\.(?:css|js))\?v=([\w-]+)"', page.text))
     assert assets.keys() == {"app.css", "app.js"} and assets["app.css"] == assets["app.js"]
     from posixpath import join, normpath
