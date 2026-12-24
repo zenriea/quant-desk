@@ -15,7 +15,7 @@ export function showLogin() {
   stopUpdates(); dismissDrawer({ keepHash: true, restoreFocus: false });
   $("#feed").replaceChildren(); state.journal = [];
   stopBriefing(); $("#briefing").hidden = true; $("#briefing-text").replaceChildren(); state.events = [];
-  $("#app").classList.add("hidden"); $("#login-view").classList.remove("hidden");
+  $("#app").classList.add("hidden"); $("#loading").hidden = true; $("#login-view").classList.remove("hidden");
   $("#login-back").classList.toggle("hidden", !state.publicView);
   drawGate();
 }

@@ -51,8 +51,8 @@ export async function boot() {
   $("#login-view").classList.add("hidden");
   $("#app").classList.remove("hidden");
   // Shown once the first figures are in, so nothing jumps. A slow desk still shows the page, without them.
-  const show = () => { $("#app").style.visibility = ""; }, late = new Promise((done) => setTimeout(done, 2000)).then(show);
-  $("#app").style.visibility = "hidden";
+  const show = () => { $("#app").style.visibility = ""; $("#loading").hidden = true; }, late = new Promise((done) => setTimeout(done, 2000)).then(show);
+  $("#app").style.visibility = "hidden"; $("#loading").hidden = false;
   placeHouse();
   restoreJournalFilters(); renderFilters();
   await refresh();

@@ -69,6 +69,7 @@ summary { cursor: pointer; }
 .muted { color: var(--text-muted); }
 .secondary { color: var(--text-secondary); }
 .hidden, [hidden] { display: none !important; }
+#loading { position: fixed; inset: 0; margin: 0; display: grid; place-items: center; color: var(--text-secondary); font-size: 18px; }
 .err, .down-bad { color: var(--critical); }
 .passed-text { color: var(--good); }
 .spacer { flex: 1; }

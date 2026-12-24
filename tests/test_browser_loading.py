@@ -41,6 +41,7 @@ def test_the_first_requests_do_not_wait_for_each_other(desk):  # noqa: F811
             break
         page.wait_for_timeout(50)
     assert held and FIRST <= set(seen)
+    pw.expect(page.get_by_text("Loading the desk")).to_be_visible()  # from the very start, not a blank screen
     held[0].fallback()
     _loaded(page, pw)
     assert [seen.count(path) for path in ("/api/state", "/api/equity")] == [1, 1]  # each early answer is used, not asked for again
@@ -64,6 +65,7 @@ def test_signing_in_never_uses_an_answer_from_before(desk):  # noqa: F811
     page.route("**/api/**", gate)
     page.goto(URL)
     page.locator("#login-pw").fill("test")
+    pw.expect(page.get_by_text("Loading the desk")).to_be_hidden()
     page.get_by_role("button", name="Sign in", exact=True).click()
     _loaded(page, pw)
     pw.expect(page.locator("#login-view")).to_be_hidden()
@@ -83,11 +85,13 @@ def test_the_page_shows_once_its_figures_are_in_and_does_not_jump(desk, width, a
     pw.expect(page.locator("#app")).not_to_have_class("hidden")
     page.wait_for_timeout(500)
     assert held and not page.locator("#btn-theme").is_visible()
+    pw.expect(page.get_by_text("Loading the desk")).to_be_visible()
     page.unroute(pattern)
     for route in held:
         route.fallback()
     _loaded(page, pw)
     pw.expect(page.locator("#kpis")).to_be_visible()
+    pw.expect(page.get_by_text("Loading the desk")).to_be_hidden()
     assert page.evaluate("jump") < 0.1
 
 
