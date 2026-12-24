@@ -1,7 +1,7 @@
 // The equity chart and its comparison with benchmarks.
-import { benchmarkRows, equityComparison, equityInRange, formatMoney as money } from "../ui-model.mjs";
+import { benchmarkRows, dateFormat, equityComparison, equityInRange, formatMoney as money, numberFormat } from "../ui-model.mjs";
 import { $, state } from "../core/state.mjs";
-import { cap, day, dt, esc, LOCALE, pct, zone } from "../core/format.mjs";
+import { cap, day, dt, esc, pct, zone } from "../core/format.mjs";
 import { api } from "../core/api.mjs";
 import { cssVar } from "../components/ui.mjs";
 import { renderPipeline } from "./pipeline.mjs";
@@ -16,14 +16,12 @@ export function themedChartOptions() {
     rightPriceScale: { borderVisible: false },
     timeScale: { borderVisible: false, timeVisible: true,
       // 24-hour times; a day change reads "Nov 19", never a bare day number
-      tickMarkFormatter: (t, type) => { const d = new Date(t * 1000);
-        return type <= 1 ? d.toLocaleDateString(LOCALE, { month: "short", year: "numeric" })
-          : type === 2 ? d.toLocaleDateString(LOCALE, { month: "short", day: "numeric" })
-          : d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); } },
+      tickMarkFormatter: (t, type) => dateFormat(type <= 1 ? { month: "short", year: "numeric" } : type === 2 ? { month: "short", day: "numeric" }
+        : { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(t * 1000) },
     crosshair: { mode: 0 },
     // Enough decimals for the visible range: a flat $100,000 account must not show "$100,000" four times.
     localization: { timeFormatter: dt, priceFormatter: (v) => Math.abs(v) >= 1000
-      ? "$" + v.toLocaleString(LOCALE, { minimumFractionDigits: state.equityDecimals, maximumFractionDigits: state.equityDecimals })
+      ? "$" + numberFormat({ minimumFractionDigits: state.equityDecimals, maximumFractionDigits: state.equityDecimals }).format(v)
       : Math.abs(v) < 1 ? String(Number(v.toPrecision(4))) : v.toFixed(Math.abs(v) < 10 ? 3 : 2) },
   };
 }

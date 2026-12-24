@@ -26,6 +26,8 @@ $("#tabs").addEventListener("keydown", (e) => {
     (index + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
   tabs[next].focus(); tabs[next].click();
 });
+// Opening a records page always loads it, so nothing is kept up to date behind the other pages.
+export const recordsOpen = () => $("#dashboard").dataset.view === "records";
 export async function renderTab({ quiet = false } = {}) {
   const body = $("#tab-body");
   const version = ++state.tabVersion;

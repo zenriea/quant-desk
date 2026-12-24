@@ -23,9 +23,13 @@ export function placeHouse(sheet = open) {
   house.classList.toggle("open", open && compact.matches);
   measure();
 }
+let measured = "";
 function measure() {
-  measureHouse(house.clientWidth);
-  const wide = banner.parentElement.clientWidth;
+  const width = house.clientWidth, wide = banner.parentElement.clientWidth;
+  const size = () => [width, wide, $("#desk-menu").offsetHeight, compact.matches].join();
+  if (size() === measured) return;  // resizing a canvas clears it, so every room would be drawn again
+  measureHouse(width);
+  measured = size();  // the menu is as tall as the building just made it
   if (wide) {
     const k = wide < 700 ? 2 : 3;
     banner.width = Math.ceil(wide / k); banner.height = ROOM_H;

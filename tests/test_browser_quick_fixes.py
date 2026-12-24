@@ -197,10 +197,9 @@ def test_a_reworded_entry_outside_the_loaded_page_is_found(desk):
 def test_load_more_shows_entries_already_loaded_without_asking_the_server(desk):
     page, pw = desk
     page.add_init_script("window.EventSource = class { constructor() { window.stream = this; this.on = {}; } "
-                         "addEventListener(type, run) { this.on[type] = run; } close() {} };")
+                         "addEventListener(type, run) { this.on[type] = run; } close() {} }; localStorage.setItem('qd-journal-section', '');")  # opens on All
     page.goto("http://desk.test/#journal")
     entries, more = page.locator("#feed .entry"), page.get_by_role("button", name="Load more", exact=True)
-    page.locator("#filters").get_by_role("button", name="All", exact=True).click()
     for count in (20, 40, 60):
         pw.expect(entries).to_have_count(count, timeout=30000)
         more.click()

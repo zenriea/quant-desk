@@ -1,5 +1,5 @@
 // Text for numbers, times and records. Every server string is escaped before it touches the DOM.
-import { dt, formatQty as qty, readable } from "../ui-model.mjs";
+import { dateFormat, dt, formatQty as qty, numberFormat, readable } from "../ui-model.mjs";
 
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const rich = (v) => esc(readable(v)).replace(/`([^`\n]{1,300})`/g, "<code>$1</code>");
@@ -24,13 +24,13 @@ export const pct = (v, d = 2, sign = true) => {
   const magnitude = Math.abs(v * 100).toFixed(d);
   return (Number(magnitude) === 0 ? "" : v < 0 ? "−" : sign ? "+" : "") + magnitude + "%";
 };
-export const num = (v, d = 2) => v == null || isNaN(v) ? "–" : Number(v).toLocaleString(LOCALE, { maximumFractionDigits: d, minimumFractionDigits: Math.min(d, 2) > 0 && Math.abs(v) < 1000 ? Math.min(d, 2) : 0 });
-export const px = (v) => v == null ? "–" : Number(v).toLocaleString(LOCALE, { maximumFractionDigits: v < 0.01 ? 10 : v < 1 ? 6 : v < 100 ? 4 : 2, minimumFractionDigits: 2 });
+export const num = (v, d = 2) => v == null || isNaN(v) ? "–" : numberFormat({ maximumFractionDigits: d, minimumFractionDigits: Math.min(d, 2) > 0 && Math.abs(v) < 1000 ? Math.min(d, 2) : 0 }).format(v);
+export const px = (v) => v == null ? "–" : numberFormat({ maximumFractionDigits: v < 0.01 ? 10 : v < 1 ? 6 : v < 100 ? 4 : 2, minimumFractionDigits: 2 }).format(v);
 export const signCls = (v) => (v > 0 ? "up" : v < 0 ? "down" : "");
 
 export { dt };
-export const zone = (ts) => new Intl.DateTimeFormat(LOCALE, { timeZoneName: "short" }).formatToParts(ts * 1000).find((part) => part.type === "timeZoneName").value;
-export const day = (ts) => ts ? new Date(ts * 1000).toLocaleDateString(LOCALE, { year: "numeric", month: "short", day: "numeric" }) : "–";
+export const zone = (ts) => dateFormat({ timeZoneName: "short" }).formatToParts(ts * 1000).find((part) => part.type === "timeZoneName").value;
+export const day = (ts) => ts ? dateFormat({ year: "numeric", month: "short", day: "numeric" }).format(ts * 1000) : "–";
 export function ago(ts) {
   if (!ts) return "–";
   const s = Date.now() / 1000 - ts;
@@ -51,8 +51,8 @@ export const authorLabel = (a) => esc(({ llm: "AI analyst", rules: "Rules engine
 
 export const venueName = (v) => v === "CRYPTO" ? "Crypto" : esc(v);
 
-export const clock24 = (ts, seconds = false) => new Date(ts * 1000).toLocaleTimeString(undefined,
-  { hour: "2-digit", minute: "2-digit", ...(seconds ? { second: "2-digit" } : {}), hourCycle: "h23" }) + (seconds ? ` ${zone(ts)}` : "");
+export const clock24 = (ts, seconds = false) => dateFormat(
+  { hour: "2-digit", minute: "2-digit", ...(seconds ? { second: "2-digit" } : {}), hourCycle: "h23" }, null).format(ts * 1000) + (seconds ? ` ${zone(ts)}` : "");
 
 export const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
 

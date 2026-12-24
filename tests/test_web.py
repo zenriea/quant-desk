@@ -15,6 +15,7 @@ class Page(HTMLParser):
         self.ids = []
         self.targets = []
         self.tabs = []
+        self.preloads = []
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -22,6 +23,8 @@ class Page(HTMLParser):
             self.ids.append(a["id"])
         if tag == "a" and a.get("href", "").startswith("#"):
             self.targets.append(a["href"][1:])
+        if a.get("rel") == "modulepreload":
+            self.preloads.append(a["href"])
         if a.get("role") == "tab":
             self.tabs.append(a)
 
@@ -38,6 +41,13 @@ def test_workspace_has_unique_targets_and_preserves_accessible_record_tabs():
     assert sum(tab.get("aria-selected") == "true" for tab in page.tabs) == 1
     assert all(tab["aria-controls"] == "tab-body" for tab in page.tabs)
     assert {"btn-pause", "btn-stop", "connection-alert", "desk-health", "equity-ranges", "feed", "ask-form"} <= set(page.ids)
+
+
+def test_every_module_is_preloaded():
+    """Without its preload, a module is only found once the file that imports it has arrived."""
+    page = Page()
+    page.feed((ROOT / "web" / "index.html").read_text(encoding="utf-8"))
+    assert sorted(page.preloads) == sorted(f"/static/{f.relative_to(ROOT / 'web').as_posix()}" for f in (ROOT / "web").rglob("*.mjs"))
 
 
 def test_display_models():
