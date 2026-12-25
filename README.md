@@ -35,7 +35,8 @@ a strategy graveyard, an idea box for testing my own ideas, a short case for and
 before it starts, rule-based books to compare it with, idle cash in QQQ (off until I set a share), market
 regime labels, a crash test, earnings reports and Fed days as signals, headlines for the daily review,
 strategy evolution (off until I set a number per day), selling short and pairs trades (off until I set a limit),
-a pixel-art trading floor, a daily summary written from the records, and a time machine that shows what the desk knew at any past moment.
+a pixel-art trading floor, a daily summary written from the records, a time machine that shows what the desk knew at any past moment,
+a journal for closed trades with notes and patterns, a search over everything, and Turkish.
 
 ---
 
@@ -111,7 +112,9 @@ end, and treat paper results as the only evidence that counts.
 | Time machine | Drag back to any moment since the desk's first day, or step from one journal entry to the next, to see the account, holdings, strategies, open orders, test verdicts, beliefs and journal as they were recorded then. Later changes are taken back out. It also says what was never kept: live quotes, price charts as they looked then, headlines, the rivals' books |
 | Limits | Operator-only. Controls on top (research now, flatten), then the limits in five tabs: risk, probes, acceptance gates, AI budget and schedule, research universe. Each field shows its allowed range, edits on several tabs are reviewed and saved together, and a tab says how many it holds |
 | System | Operator-only: ledger integrity, database size and backups, sandbox isolation, LLM call audit (prompt and response), jobs, audit log |
-| Journal + Ask | Live feed (server-sent events) in four sections (Decisions, Trading, Research, System) or all together, searchable across the full history (words, names or `#ID`); repeated waits for one bar collapse into one row; questions are answered only from records, with citations |
+| Journal | Four tabs. **Trades**: every closed trade after simulated costs, with search, filters, sorting and dates, the running total as a chart, and win rate, average return, profit factor and reward to risk (a figure with too few trades says how many it needs). The operator can add a note to any trade or day: text, tags, setup, mistakes, a feeling and whether the plan was followed. **Calendar**: the result of each day in your time zone. **Patterns**: what the desk did and what you noted, compared group by group, marked only from 10 trades. **Desk log**: the live feed in four sections (Decisions, Trading, Research, System) or all together, searchable across the full history (words, names or `#ID`) |
+| Ask the desk | Operator only: a button on the Journal page, or `/` anywhere. Questions are answered only from records, with citations |
+| Search | `Ctrl+K` or `Cmd+K`: pages and their sections, symbols, strategies and probes, ideas, journal entries, glossary terms and a few actions, with recent searches. It never trades and never presses the emergency stop, it only shows where the button is |
 
 ## How the agent works
 
