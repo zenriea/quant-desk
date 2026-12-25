@@ -122,7 +122,7 @@ def test_floor_desks_open_their_records(floor):
         pw.expect(desk).to_be_focused()
         assert page.url.endswith("#floor")
     page.get_by_role("link", name="Dip buyer, crypto rival").click()
-    pw.expect(page.get_by_role("table", name="Benchmark comparisons")).to_be_visible()
+    pw.expect(page.locator("#pipeline-league").get_by_role("rowheader", name="Dip buyer").first).to_be_visible()
     pw.expect(page.locator("#floor")).to_be_hidden()
     pw.expect(page.locator("#league-heading")).to_be_focused()
 
