@@ -87,7 +87,7 @@ def test_floor_follows_new_records_without_losing_focus(floor):
     order = db.ex("INSERT INTO orders(client_order_id,strategy_id,symbol,venue,side,qty,status,reason,rationale,origin,created_at) "
                   "VALUES('floor',?,'AAPL','NASDAQ','buy',1,'intent','entry','why','strategy',?)", (probe, now))
     page.clock.fast_forward(10_000)
-    pw.expect(desk).to_have_accessible_name("Pullback in big tech, stocks probe. Trading. Order open: buy AAPL.")
+    pw.expect(desk).to_have_accessible_name("Pullback in big tech, stocks probe. Busy trading. Order open: buy AAPL.")
     db.ex("UPDATE orders SET status='filled', filled_qty=1 WHERE id=?", (order,))
     db.ex("INSERT INTO fills(order_id,ts,symbol,side,qty,price,fee) VALUES(?,?,'AAPL','buy',1,100,0)", (order, now))
     page.clock.fast_forward(10_000)
@@ -122,7 +122,7 @@ def test_floor_desks_open_their_records(floor):
         pw.expect(desk).to_be_focused()
         assert page.url.endswith("#floor")
     page.get_by_role("link", name="Dip buyer, crypto rival").click()
-    pw.expect(page.get_by_role("table", name="Benchmark comparisons")).to_be_visible()
+    pw.expect(page.locator("#pipeline-league").get_by_role("rowheader", name="Dip buyer").first).to_be_visible()
     pw.expect(page.locator("#floor")).to_be_hidden()
     pw.expect(page.locator("#league-heading")).to_be_focused()
 

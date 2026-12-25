@@ -74,6 +74,7 @@ def test_refreshed_ui_assets_and_module_are_served(client):
     assets = dict(re.findall(r'"/static/(app\.(?:css|js))\?v=([\w-]+)"', page.text))
     assert assets.keys() == {"app.css", "app.js"} and assets["app.css"] == assets["app.js"]
     from posixpath import join, normpath
+    web = Path(__file__).resolve().parents[1] / "web"
     todo, seen = [f"app.css?v={assets['app.css']}", f"app.js?v={assets['app.js']}"], set()
     while todo:
         path = todo.pop()
@@ -84,11 +85,11 @@ def test_refreshed_ui_assets_and_module_are_served(client):
         assert response.headers.get("cache-control") == "no-cache", path
         if ".css" not in path:
             assert "javascript" in response.headers["content-type"], path
-            found = re.findall(r'^(?:import|\} from|[^/\n]*\bfrom) "([^"]+)";', response.text, re.M)
+            found = re.findall(r'^(?:import|\} from|[^/\n]*\bfrom) "([^"]+)";', response.text, re.M) + re.findall(r'\bimport\("([^"]+)"\)', response.text)
+            found += [f"../i18n/{f.name}" for f in (web / "i18n").glob("*.mjs")] if path == "core/i18n.mjs" else []  # imported by language
             todo += {normpath(join(path.rpartition("/")[0], name)) for name in found} - seen - set(todo)
     # One address per module: a second one would load a second copy with its own state.
     modules = {path for path in seen if not path.startswith(("app.css?", "app.js?"))}
-    web = Path(__file__).resolve().parents[1] / "web"
     assert modules == {path.relative_to(web).as_posix() for path in web.rglob("*.mjs")}  # also: none is left unused
 
 
@@ -318,7 +319,7 @@ def test_viewer_password_gives_a_read_only_session(viewer_client):
     assert r.status_code == 200 and r.json()["role"] == "viewer"
     assert c.get("/api/session").json()["role"] == "viewer"
     for path in ("/api/state", "/api/equity", "/api/journal", "/api/experiments", "/api/strategies",
-                 "/api/orders", "/api/fills", "/api/universe", "/api/briefing", "/api/rewind?at=0"):
+                 "/api/orders", "/api/fills", "/api/universe", "/api/summary", "/api/rewind?at=0"):
         assert c.get(path).status_code == 200, path
     # operator-only reads: limits, audit log, jobs, model prompts
     for path in ("/api/system", "/api/llm_calls", "/api/llm_calls/1"):
@@ -373,7 +374,7 @@ def test_public_view_is_read_only_without_a_password(public_client):
     s = c.get("/api/session").json()
     assert s["authenticated"] and s["role"] == "viewer" and s["anonymous"] and s["public_view"]
     for path in ("/api/state", "/api/equity", "/api/journal", "/api/experiments", "/api/strategies",
-                 "/api/orders", "/api/fills", "/api/universe", "/api/briefing", "/api/rewind?at=0"):
+                 "/api/orders", "/api/fills", "/api/universe", "/api/summary", "/api/rewind?at=0"):
         assert c.get(path).status_code == 200, path
     for path in ("/api/system", "/api/llm_calls", "/api/llm_calls/1", "/api/questions"):
         assert c.get(path).status_code == 403, path

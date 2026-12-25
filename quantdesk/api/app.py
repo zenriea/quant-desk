@@ -20,8 +20,9 @@ import logging
 import secrets
 import time
 from collections import defaultdict
+from datetime import date
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -147,9 +148,31 @@ class AskBody(BaseModel):
     question: str = Field(min_length=1, max_length=1000, strict=True)
 
 
+class SummaryBody(BaseModel):
+    lang: Literal["en", "tr"]
+
+
 class IdeaBody(BaseModel):
     venue: Literal["NASDAQ", "CRYPTO"]
     text: str = Field(min_length=10, max_length=1000, strict=True)
+
+
+class NoteBody(BaseModel):
+    note: str = Field("", max_length=4000, strict=True)
+    setup: str = Field("", max_length=60, strict=True)
+    tags: list[Annotated[str, Field(max_length=30, strict=True)]] = Field([], max_length=12)
+    mistakes: list[Annotated[str, Field(max_length=60, strict=True)]] = Field([], max_length=12)
+    emotion: Literal["calm", "confident", "unsure", "anxious", "fomo", "greedy", "frustrated"] | None = None
+    followed_plan: bool | None = Field(None, strict=True)
+
+
+class NewNoteBody(NoteBody):
+    fill_id: int | None = Field(None, ge=1, strict=True)
+    day: date | None = None
+
+
+class EditNoteBody(NoteBody):
+    updated_at: float
 
 
 @app.post("/api/login")
@@ -257,14 +280,6 @@ def _state() -> dict:
     hb = db.q1("SELECT * FROM worker_lock WHERE id=1")
     bench_name, benchmark = mtm.benchmark_names(), settings.get("benchmarks")["account"]
     bench = snap["benchmark_equity"] if snap and bench_name(snap["ts"]) == benchmark else None
-    data_status = store.status_all()
-    uni = settings.get("universe")
-    from ..worker import market_symbols
-    tracked = {s for syms in market_symbols().values() for s in syms}
-    bad = [d for d in data_status if not d["ok"] and d["key"].split(":", 1)[-1] in tracked]
-    if cfg.market_data_mode != "synthetic" and not cfg.alpaca_configured:
-        nasdaq = set(uni["NASDAQ"])   # already covered by the "not configured" alert
-        bad = [d for d in bad if d["key"].split(":", 1)[-1] not in nasdaq]
     llm_info = llm_status(cfg)
     return {
         "now": now,
@@ -293,7 +308,7 @@ def _state() -> dict:
         "positions": sorted(pos_rows, key=lambda r: -abs(r["value"])),
         "agent": agent_status,
         "sessions": venues.describe_session(now),
-        "data": {"problems": bad, "count": len(data_status)},
+        "data": {"problems": alerts.failing_sources(), "count": db.q1("SELECT COUNT(*) n FROM data_status")["n"]},
         "budget": budget_status(),
         "limits": settings.get("risk"),
         "pipeline": _pipeline(now), "storage": db.storage(), "backups": offsite.status(),
@@ -316,9 +331,10 @@ async def state():
     return await run_in_threadpool(_state)
 
 
-@app.get("/api/briefing", dependencies=[Depends(require_auth)])
-async def briefing():
-    return await run_in_threadpool(lambda: alerts.briefing(clock.now()))
+@app.get("/api/summary")
+async def get_summary(lang: Literal["en", "tr"] = "en", role: str = Depends(require_auth)):
+    from ..agent import summary
+    return await run_in_threadpool(summary.view, lang, role == OPERATOR)
 
 
 @app.get("/api/rewind", dependencies=[Depends(require_auth)])
@@ -347,6 +363,55 @@ async def get_journal(after_id: int = Query(0, ge=0), limit: int = Query(100, ge
     """Newest entries first. ``q`` searches the full history (``stored``: see journal.search_clause); ``before_id`` pages further back."""
     return await run_in_threadpool(journal.recent, min(limit, 500), after_id, kind.split(",") if kind else None,
                                    q, before_id, stored)
+
+
+@app.get("/api/journal/trades", dependencies=[Depends(require_auth)])
+async def journal_trades():
+    """Every closed trade in one short row each; a single one with its explanation is at ``/api/journal/trades/{fill_id}``."""
+    from ..trading.autopsy import round_trips
+    return JSONResponse(await run_in_threadpool(round_trips))  # plain numbers and text: skips a slow walk over thousands of rows
+
+
+@app.get("/api/journal/trades/{fill_id}", dependencies=[Depends(require_auth)])
+async def journal_trade(fill_id: int):
+    from ..trading.autopsy import autopsies
+    found = await run_in_threadpool(autopsies, 1, None, 0, fill_id)
+    if not found:
+        raise HTTPException(404, "no such closed trade")
+    return found[0]
+
+
+async def _note(work, *args, **fields):
+    from .. import trade_notes
+    try:
+        return await run_in_threadpool(getattr(trade_notes, work), *args, **fields)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except trade_notes.Conflict as e:
+        raise HTTPException(409, str(e))
+
+
+@app.get("/api/journal/notes", dependencies=[Depends(require_operator)])  # personal: never on a viewer's page
+async def notes():
+    return await _note("listing")
+
+
+@app.post("/api/journal/notes", dependencies=[Depends(require_write)])
+async def add_note(body: NewNoteBody):
+    return await _note("add", **body.model_dump(mode="json"))
+
+
+@app.post("/api/journal/notes/{nid}", dependencies=[Depends(require_write)])
+async def change_note(nid: int, body: EditNoteBody):
+    return await _note("change", nid, **body.model_dump())
+
+
+@app.delete("/api/journal/notes/{nid}", dependencies=[Depends(require_write)])
+async def remove_note(nid: int, updated_at: float):
+    await _note("remove", nid, updated_at)
+    return {"ok": True}
 
 
 @app.get("/api/stream", dependencies=[Depends(require_auth)])
@@ -384,19 +449,21 @@ def _rows(sql, params=(), json_fields=()):
 
 @app.get("/api/experiments", dependencies=[Depends(require_auth)])
 async def experiments(limit: int = Query(100, ge=1, le=500)):
+    """The figures a list shows. The checks, metrics and notes of a record come with the record, /api/experiments/{eid}."""
     def f():
         from ..agent.research_loop import lifetime_reuse_counts
-        rows = _rows("SELECT e.id, e.hypothesis_id, e.created_at, e.completed_at, e.venue, e.kind, e.status, "
-                     "e.chosen_params, e.test, e.gates, e.leakage, e.error, h.title, h.author, "
+        rows = _rows("SELECT e.id, e.created_at, e.venue, e.status, e.test, e.gates, e.leakage, e.error, h.title, h.author, "
                      "json_extract(e.spec,'$.evolved_from[0]') AS variant_of, "
                      "s.id AS strategy_id, s.probe AS strategy_probe, s.status AS strategy_status FROM experiments e "
                      "JOIN hypotheses h ON h.id=e.hypothesis_id "
                      "LEFT JOIN strategies s ON s.id = (SELECT id FROM strategies WHERE experiment_id=e.id ORDER BY id DESC LIMIT 1) "
-                     "ORDER BY e.id DESC LIMIT ?", (limit,),
-                     ("chosen_params", "test", "gates", "leakage"))
+                     "ORDER BY e.id DESC LIMIT ?", (limit,), ("test", "gates", "leakage"))
         lifetime = lifetime_reuse_counts([r["id"] for r in rows])
         for r in rows:
             r["holdout_reuse_lifetime"] = lifetime.get(r["id"])
+            for part, keys in (("test", ("total_return", "sharpe", "n_trades")), ("leakage", ("holdout_reuse_count", "deflation_window_days"))):
+                r[part] = r[part] and {k: r[part].get(k) for k in keys}
+            r["gates"] = r["gates"] and {"failed": r["gates"].get("failed") or [], "n_checks": len(r["gates"].get("checks") or [])}
         return rows
     return await run_in_threadpool(f)
 
@@ -671,16 +738,16 @@ async def market_regimes():
     return await run_in_threadpool(regimes.report)
 
 
-@app.get("/api/events", dependencies=[Depends(require_auth)])
-async def events_calendar():
+@app.get("/api/events")
+async def events_calendar(role: str = Depends(require_auth)):
     from ..marketdata import events
-    return await run_in_threadpool(events.calendar)
+    return await run_in_threadpool(events.calendar, role == OPERATOR)
 
 
 @app.get("/api/news", dependencies=[Depends(require_operator)])  # licensed text: never on a public page
 async def news():
     from ..marketdata import events
-    return await run_in_threadpool(events.headlines)
+    return await run_in_threadpool(events.news)
 
 
 @app.get("/api/crash", dependencies=[Depends(require_auth)])
@@ -765,6 +832,22 @@ async def ask_stream(body: AskBody):
     if not q:
         raise HTTPException(400, "empty question")
     from ..agent.qa import ask as do_ask
+    return _stream(lambda progress: do_ask(q, progress))
+
+
+@app.post("/api/summary", dependencies=[Depends(require_write)])
+async def write_summary(body: SummaryBody):
+    """Let the AI write a summary. Streams each step as one JSON line, then the new view of GET /api/summary."""
+    from ..agent import summary
+
+    def write(progress):
+        _audit("summary.write", {"lang": body.lang})
+        return summary.write(body.lang, progress)
+    return _stream(write)
+
+
+def _stream(job) -> StreamingResponse:
+    """Run ``job(progress)`` in a thread and send its steps, then its result or its error, as JSON lines."""
     loop = asyncio.get_running_loop()
     events: asyncio.Queue = asyncio.Queue()
     t0 = time.monotonic()
@@ -775,11 +858,13 @@ async def ask_stream(body: AskBody):
 
     async def work():
         try:
-            result = await run_in_threadpool(do_ask, q, progress)
+            result = await run_in_threadpool(job, progress)
             await events.put({"type": "answer", **result})
         except Exception as e:  # noqa: BLE001 - surfaced to the operator, not swallowed
-            log.exception("ask failed")
-            await events.put({"type": "error", "detail": str(e)[:300] or e.__class__.__name__})
+            code = getattr(e, "code", None)  # a refusal the page can word (agent/summary.py)
+            if not code:
+                log.exception("AI job failed")
+            await events.put({"type": "error", "detail": str(e)[:300] or e.__class__.__name__, "code": code})
         await events.put(None)
 
     task = asyncio.create_task(work())

@@ -1,0 +1,87 @@
+/* Lobby: the check-in, the account figures, the chart beside the summary, positions beside events. Tokens and shared parts are in ../app.css. */
+#overview > .card:not(.performance-card) { container: desk / inline-size; }  /* tables and lists follow the width of their own card */
+
+.checkin { display: flex; align-items: flex-start; gap: 24px; }
+.checkin-body { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 26px; }
+.verdict { --v: var(--border-strong); display: flex; align-items: baseline; gap: 11px; }
+.verdict p { font-size: 22px; font-weight: 600; line-height: 1.25; text-wrap: pretty; max-width: 60ch; }
+.verdict-dot { width: 14px; height: 14px; background: var(--v); }
+.verdict.ok { --v: var(--good-mark); } .verdict.warn { --v: var(--warning-mark); } .verdict.bad { --v: var(--critical-mark); } .verdict.probe { --v: #c45fd6; }
+.checkin-rows { display: flex; flex-wrap: wrap; gap: 2px 26px; font-size: 15px; }
+.checkin-rows div { display: flex; gap: 8px; }
+.checkin-rows dt { flex: none; color: var(--text-muted); }
+.checkin-rows dd { min-width: 0; overflow-wrap: anywhere; }
+
+/* One strip of figures. The value of the account stays the largest thing on it. */
+.kpis { display: grid; grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px 32px; }
+.kpi { min-width: 0; }
+.kpi .label { font-size: 14px; color: var(--text-secondary); }
+.kpi .value { white-space: nowrap; font-size: 24px; font-weight: 700; line-height: 1.2; }
+.kpi .sub { font-size: 14px; line-height: 1.35; color: var(--text-secondary); }
+.kpi:first-child { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: end; column-gap: 12px; }
+.kpi:first-child .value { grid-row: span 2; font: 400 72px/.74 var(--display); white-space: nowrap; padding-bottom: 3px; }
+.kpi:nth-child(n+2) { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 10px; } .kpi:nth-child(n+2) :is(.sub, .metric-track) { grid-column: 1 / -1; }
+.kpi .metric-track { height: 10px; }
+
+.events { padding: 4px var(--pad) 12px; list-style: none; }
+.events li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: baseline; gap: 0 10px; padding: 5px 0; }
+.events li + li { border-top: 1px solid var(--border); }
+.events li.muted { display: block; }
+.events time { font-size: 14px; color: var(--text-muted); white-space: nowrap; }
+.events a { color: var(--text-primary); text-decoration: none; overflow-wrap: anywhere; line-height: 1.35; } .events a:hover { text-decoration: underline; }
+
+/* ------------------------------------------------------------------ the summary */
+.summary-card { display: flex; flex-direction: column; }
+.summary-card .card-h h2 { white-space: nowrap; }
+.summary-note:not(:empty) { padding: 8px var(--pad) 0; }
+.summary-step { display: grid; gap: 6px; color: var(--text-secondary); } .summary-step .skeleton { height: 6px; }
+.summary-by { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 14px; color: var(--text-muted); } .summary-card:has(.seg) .summary-by { order: 1; flex-basis: 100%; }
+.summary-lead { font-size: 17px; font-weight: 600; line-height: 1.35; text-wrap: pretty; }
+.summary-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 10px 26px; margin-top: 8px; }
+.summary-parts h3 { font-size: 14px; font-weight: 700; color: var(--text-secondary); }
+.summary-parts ul, .summary-sources ul { padding: 0; list-style: none; }
+.summary-parts li { position: relative; padding: 1px 0 1px 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.summary-parts li::before { content: ""; position: absolute; left: 1px; top: .68em; width: 6px; height: 6px; background: var(--border-strong); }
+.summary-card :is(.summary-lead, .summary-parts) a { color: var(--text-primary); text-decoration: none; } .summary-card :is(.summary-lead, .summary-parts) a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.summary-flag { font-size: 14px; font-weight: 600; color: var(--warning); white-space: nowrap; }
+.summary-sources { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 14px; } .summary-sources h3 { font-size: 14px; } .summary-sources li { padding: 3px 0; } .summary-sources ul + p { margin-top: 6px; }
+.summary-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: auto; padding: 0 var(--pad) 14px; font-size: 14px; } .summary-foot[hidden] { display: none; }
+.summary-foot .link { margin-right: auto; } .summary-foot :empty { display: none; }
+#summary-write[aria-disabled] { opacity: .55; cursor: progress; }
+
+@media (min-width: 641px) and (pointer: fine) { #overview #positions tr[data-pos] > td { height: 28px; padding-block: 1px; } }
+
+/* ------------------------------------------------------------------ two columns where both halves stay readable */
+@media (min-width: 1100px) {
+  #overview { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); grid-template-rows: auto auto auto 1fr; grid-template-areas: "checkin checkin" "kpis kpis" "chart summary" "positions summary" "positions events"; gap: 12px var(--gap); padding-block: 8px 20px; align-items: start; }
+  #overview > .lobby-title { grid-area: checkin; }
+  #checkin { grid-area: checkin; } #kpis { grid-area: kpis; } #overview > #performance-card { grid-area: chart; } #overview > .summary-card { grid-area: summary; } #overview > .positions-card { grid-area: positions; } #overview > .events-card { grid-area: events; }
+  #overview .card-h { padding-top: 10px; }
+  #overview #equity-chart:not(.collapsed) { height: clamp(170px, 23vh, 300px); }
+  #overview .chart-legend { padding-block: 8px 12px; }
+}
+/* Here the credit stands beside the dates, so the legend is one line. The legend says "net of costs" itself. */
+@media (min-width: 1100px) and (max-width: 1540px) { #overview > #performance-card { position: relative; } #overview .performance-meta { padding-top: 3px; } #overview .performance-meta > :last-child { display: none; } #overview .chart-credit { position: absolute; top: 48px; right: 24px; } }
+/* A low window shows the three newest events; the journal, linked above them, has them all. */
+@media (min-width: 1100px) and (max-height: 820px) { #overview .events li:nth-child(n+4) { display: none; } #overview .summary-parts { row-gap: 6px; margin-top: 4px; } }
+/* On a small screen the card keeps to the two main points of each part until it is opened, and an event to one line. */
+@media (max-width: 640px), (min-width: 1100px) and (max-width: 1799px) { .summary-card:not(.open) .summary-parts li:nth-child(n+3) { display: none; } }
+@media (min-width: 1100px) and (max-width: 1799px) { .events a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+@container desk (max-width: 700px) { #overview .pos-mark { display: none; } }
+@media (max-width: 640px) { .summary-foot :is(.link, .btn), .summary-card .segments button { min-height: 44px; } }
+
+/* ------------------------------------------------------------------ the search dialog */
+.search-dialog { width: min(660px, calc(100vw - 24px)); max-height: min(640px, calc(100vh - 80px)); margin: 56px auto auto; padding: 0; border: 0; border-top: 8px solid var(--lamp); background: var(--surface-1); color: var(--text-primary); }
+.search-dialog[open] { display: flex; flex-direction: column; animation: search-in .14s var(--ease); } .search-dialog::backdrop { background: var(--veil); } @keyframes search-in { from { opacity: 0; transform: translateY(-6px); } }
+.search-top { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; } .search-dialog .btn { background: var(--surface-2); }
+#search-input { flex: 1; min-width: 0; min-height: 44px; padding: 6px 12px; border: 2px solid var(--border-strong); border-radius: var(--r-m); background: var(--surface-1); color: var(--text-primary); font: inherit; font-size: 17px; }
+.search-list { overflow-y: auto; overscroll-behavior: contain; padding: 0 8px; }
+.search-h { padding: 8px 8px 3px; font-size: 14px; font-weight: 700; color: var(--text-secondary); } .search-h .muted { font-weight: 500; }
+.search-list [role="option"] { display: flex; align-items: baseline; gap: 10px; min-height: 34px; padding: 6px 8px; border-radius: var(--r-s); line-height: 1.35; cursor: pointer; }
+.search-list [aria-selected="true"] { background: var(--surface-3); box-shadow: inset 4px 0 0 var(--lamp); }
+.search-title { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; } .search-title mark { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.search-sub { flex: 1 1 0; min-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--text-muted); text-align: right; } .search-list .quiet { color: var(--accent); }
+.search-list [aria-selected="true"] .search-sub { color: var(--text-secondary); }
+.search-notes { padding: 0 16px; font-size: 14px; color: var(--text-secondary); } .search-notes > * { padding: 6px 0; } .search-notes b { display: block; font-size: 16px; color: var(--text-primary); }
+.search-keys { display: flex; gap: 18px; padding: 10px 16px 12px; border-top: 1px solid var(--border); margin-top: 8px; font-size: 14px; color: var(--text-muted); } .search-keys kbd { min-width: 0; }
+@media (max-width: 640px) { .search-dialog { width: 100vw; max-width: none; max-height: calc(100dvh - 24px); margin: 0 auto auto; } .search-list [role="option"] { min-height: 44px; flex-wrap: wrap; align-items: center; gap: 0 10px; } .search-sub { flex: 1 1 auto; min-width: 0; max-width: 100%; text-align: left; } .search-keys { display: none; } #search-close { min-height: 44px; } }

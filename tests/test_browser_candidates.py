@@ -96,6 +96,32 @@ def test_pipeline_candidate_columns_align_with_different_gate_counts(pipeline_pa
         assert page.evaluate("document.documentElement.scrollWidth") == width
 
 
+def test_gates_keep_the_probe_rule_and_older_beliefs_one_click_away(pipeline_page):
+    from quantdesk import clock, db
+
+    page, pw = pipeline_page
+    for n in range(5):
+        db.ex("INSERT INTO beliefs(ts, venue, statement, confidence, evidence, status, author) VALUES(?,?,?,?,?,?,?)",
+              (clock.now() + n, "NASDAQ", f"Belief {n}", "low", db.dumps([f"experiment:{n + 1}"]), "active", "llm"))
+    page.clock.install()
+    page.goto("http://desk.test/#pipeline", wait_until="networkidle")
+    beliefs = page.locator("#beliefs .belief")
+    pw.expect(beliefs).to_have_count(3)
+    pw.expect(beliefs.first).to_contain_text("Confidence: low")
+    page.locator("#beliefs").get_by_role("button", name="Show 2 more").press("Enter")
+    pw.expect(beliefs).to_have_count(5)
+    pw.expect(beliefs.nth(3).get_by_role("link")).to_be_focused()
+
+    rule = page.locator("#probe-rule")
+    pw.expect(rule.get_by_text("positive sealed-test return")).to_be_hidden()
+    rule.locator("summary").press("Enter")
+    _experiment(venue="NASDAQ")
+    page.clock.fast_forward(10_000)
+    pw.expect(page.locator(".review-candidates li")).to_have_count(1)
+    pw.expect(rule.get_by_text("positive sealed-test return")).to_be_visible()
+    pw.expect(beliefs).to_have_count(5)
+
+
 def test_equity_chart_survives_updates_while_hidden(pipeline_page):
     from quantdesk import clock, db
 
@@ -140,19 +166,30 @@ def test_forward_results_table_charts_controls_and_probes(pipeline_page):
         db.ex("INSERT INTO forward_samples(strategy_id,ts,equity,allocation,pnl,unit_return) VALUES(?,?,?,?,?,?)",
               (sid, now - 36000 + i * 900, 3000 - i, 3000, -i, -i / 3000))
     page.goto("http://desk.test/#performance", wait_until="networkidle")
-    league = page.get_by_role("table", name="Benchmark comparisons")
+    league = page.get_by_role("table", name="Compared with their benchmarks")
     # The desk holds nothing yet, so it is listed apart from the books that invested.
     pw.expect(page.get_by_role("table", name="Not invested yet").locator("tbody tr")).to_have_count(1)
     pw.expect(page.locator("#league-rank")).to_have_text("your desk has not invested yet")
     pw.expect(league.locator("tbody tr")).to_have_count(2)
     row = league.get_by_role("row", name="Equal weight")
-    pw.expect(row.get_by_role("cell")).to_have_text(["", "under 1 d", "54%", "+2.10%", "−0.40 pp", "−1.50%", "$32", "6"])
+    pw.expect(row.get_by_role("cell")).to_have_text(["", "+2.10%", "−0.40 pp", "under 1 day", "54%", "−1.50%", "$32", "6"])
     pw.expect(row.get_by_role("img", name="NASDAQ Equal weight: return since the start")).to_be_visible()
     probe = page.get_by_role("table", name="Strategies and probes").locator("tbody tr")
     pw.expect(probe.get_by_role("cell")).to_have_text(["", "−1.33%", "−$40"])
     assert probe.locator(".spark path").nth(1).get_attribute("d").count("L") == 40
-    for width in (1920, 390):
+    toggle = row.get_by_role("button")
+    toggle.press("Enter")  # where the columns have no room, the opened row has every figure
+    pw.expect(toggle).to_have_attribute("aria-expanded", "true")
+    pw.expect(toggle).to_be_focused()
+    story = page.locator("#pipeline-league .detail-row")
+    for text in ("Holds everything in equal parts.", "2 symbols", "under 1 day", "54%", "−1.50%", "$32"):
+        pw.expect(story).to_contain_text(text)
+    for width in (1920, 1366, 390):
         page.set_viewport_size({"width": width, "height": 960})
         assert page.evaluate("document.documentElement.scrollWidth") == width
+        for card in ("#pipeline-forward", "#pipeline-league"):
+            assert page.locator(card).evaluate("(el) => el.scrollWidth - el.clientWidth") <= 0, (card, width)
+        pw.expect(story).to_be_visible()
+        pw.expect(row.get_by_role("cell")).to_have_count({1920: 8, 1366: 3, 390: 2}[width])
         if os.getenv("QD_SHOT"):
             page.locator("#performance").screenshot(path=f"{os.environ['QD_SHOT']}/forward-{width}.png")

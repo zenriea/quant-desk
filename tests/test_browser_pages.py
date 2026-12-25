@@ -1,4 +1,6 @@
 """Every page has its own address, the journal opens on decisions, and settings stand apart from the logs."""
+import re
+
 from test_browser_quick_fixes import desk  # noqa: F401
 
 
@@ -77,6 +79,7 @@ def test_settings_and_logs_are_separate_pages(desk):  # noqa: F811
 def test_the_journal_opens_on_decisions_and_remembers_the_section(desk):  # noqa: F811
     page, pw = desk
     page.goto("http://desk.test/#journal")
+    page.get_by_role("button", name="Desk log", exact=True).click(timeout=30000)
     sections, entries = page.locator("#filters"), page.locator("#feed .entry")
     pw.expect(sections.locator('[aria-pressed="true"]')).to_have_text("Decisions", timeout=30000)
     assert sections.get_by_role("button").all_text_contents() == ["Decisions", "Trading", "Research", "System", "All"]
@@ -98,10 +101,14 @@ def test_research_leads_with_the_funnel_and_one_glossary(desk):  # noqa: F811
     page.goto("http://desk.test/#research")
     funnel = page.get_by_role("region", name="Every idea so far")
     pw.expect(funnel).to_be_visible(timeout=30000)
-    assert funnel.locator(".funnel-label").all_text_contents() == ["Proposed", "Tested", "Passed", "Live"]
-    pw.expect(page.get_by_role("region", name="Probes, counted apart").locator(".funnel-n")).to_have_text("3")
-    pw.expect(page.get_by_role("region", name="Why ideas fail")).to_contain_text("missed only Deflated PSR")
-    assert page.locator("#records").evaluate("el => [...el.querySelectorAll('.funnels, .why-fail, .idea-box, .research-tbl')].map(e => e.classList[0])") == ["funnels", "why-fail", "idea-box", "tbl"]
+    assert funnel.locator("dt").all_text_contents() == ["Proposed", "Tested", "Passed", "Live"]
+    pw.expect(page.get_by_role("region", name="Probes, counted apart").locator("dd").first).to_have_text("3")
+    why = page.locator("#why-fail")
+    pw.expect(why.locator("summary")).to_have_text(re.compile(r"Why ideas fail\s+most often Deflated PSR, 1 of 1"))
+    pw.expect(why.locator("#why-body")).to_be_hidden()
+    why.locator("summary").click()
+    pw.expect(why.locator("#why-body")).to_contain_text("missed only Deflated PSR")
+    assert page.locator("#records").evaluate("el => [...el.querySelectorAll('#research-figures, #idea-box, #why-fail, .research-tbl')].map(e => e.id || e.classList[0])") == ["research-figures", "idea-box", "why-fail", "tbl"]
     page.get_by_role("button", name="What these words mean").click()
     glossary = page.get_by_role("dialog", name="Glossary")
     pw.expect(glossary).to_contain_text("Sealed test")

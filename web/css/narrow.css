@@ -1,0 +1,323 @@
+/* Narrow sheets, tablets, phones and special modes. Loaded last, so it wins over the page files. */
+/* ------------------------------------------------------------------ narrower sheets */
+/* a long chip must not take the room of the idea's title */
+@container desk (max-width: 1300px) {
+  .research-tbl td.state { width: 180px; }
+  .research-tbl .state :is(.probe-chip, .strategy-chip, .status) { white-space: normal; }
+}
+@container desk (max-width: 1000px) {
+  .research-tbl :is(td.gates, .cell-sub), .tbl.dense :is(.probe-chip, .strategy-chip, .status.probe) { white-space: normal; }
+  #positions .pos-more { display: none; }
+  #positions .tbl :is(th, td), .tbl:is(.stack-tbl, .research-tbl) :is(th, td) { padding-inline: 8px; }
+  #positions .tbl :is(th, td):first-child, .tbl:is(.stack-tbl, .research-tbl) :is(th, td):first-child { padding-left: 0; }
+  .research-tbl :is(th, th .sort) { white-space: normal; text-align: inherit; }
+  .tbl.research-tbl td.hyp { min-width: 170px; }
+  .score-tables { grid-template-columns: minmax(0, 1fr); }
+  #tab-body:has(> .market-price) { grid-template-columns: minmax(0, 1fr); }
+  .market-events { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .market-events .event-h { display: block; }
+}
+
+/* strategies and the graveyard: a row becomes two lines, names above and labelled figures below */
+@container desk (max-width: 930px) {
+  .stack-tbl, .stack-tbl tbody { display: block; }
+  .stack-tbl thead { display: none; }
+  .stack-tbl tr { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px 14px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .stack-tbl tr:first-child { padding-top: 0; border-top: 0; }
+  .tbl.stack-tbl td:nth-child(n) { display: block; padding: 0; border: 0; background: none !important; text-align: left !important; min-width: 0 !important; }
+  .tbl.stack-tbl td.wide-col:nth-child(n) { display: none; }
+  .stack-tbl td:is(.hyp, .what) { grid-column: span 3; }
+  .grave-tbl td.r { grid-column: span 2; }
+  .grave-tbl .detail-row { display: block; padding: 0 0 10px; border: 0; }
+  .stack-tbl td.r { white-space: normal; }
+  .stack-tbl td[data-label]:not(.state)::before { content: attr(data-label); display: block; font-size: 14px; color: var(--text-muted); }
+}
+
+@container desk (max-width: 900px) {
+  .tj-sum { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .pnl { grid-area: auto; }
+  .trades-tbl :is(.tj-held, .tj-exit), .trades-tbl th:is(:nth-child(6), :nth-child(7)) { display: none; }  /* the opened row says both */
+  .kpis { grid-template-columns: 1fr 1fr; gap: 14px 24px; }
+  #tab-body:has(> .sys-facts) { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container desk (max-width: 900px) {
+  .time-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .time-grid > :last-child:nth-child(3) { grid-column: 1 / -1; }
+}
+
+@container desk (max-width: 760px) {
+  .tj-detail:has(.note-box), .tj-so-far { grid-template-columns: minmax(0, 1fr); }
+  /* the log's dates stand above their entries */
+  .log-day { width: auto; height: auto; margin: 0 calc(-1 * var(--pad)); padding: 3px var(--pad); border: 0; background: var(--surface-2); }
+  .entry { padding-left: 0; }
+  .desk, .pipeline-grid { grid-template-columns: minmax(0, 1fr); }
+  .pipeline-grid { grid-template-rows: none; } .pipeline-grid > .review { grid-row: auto; }
+  #pipeline-totals { flex-direction: column; } #pipeline-totals > section + section { padding: 10px 0 0; border-width: 1px 0 0; }
+  #positions .pos-qty { display: none; }
+  .market-events { grid-template-columns: minmax(0, 1fr); }
+  .market-events .event-h { display: flex; }
+}
+
+@container desk (max-width: 640px) {
+  .kpi:nth-child(-n+2) { grid-column: 1 / -1; }
+  .kpi:first-child { grid-template-columns: auto; }
+  .kpi:first-child .value { grid-row: auto; margin-block: 8px 6px; font-size: clamp(76px, 28cqi, 156px); }
+  .funnel { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 20px; }
+  #pipeline-totals .funnel { grid-template-columns: repeat(3, minmax(0, 1fr)); } #pipeline-totals li { grid-template-columns: minmax(0, 1fr); } #pipeline-totals .funnel-n { justify-self: start; margin-bottom: 4px; }
+  .bars li { grid-template-columns: 124px minmax(0, 1fr) 30px; gap: 10px; }
+  .detail-grid { grid-template-columns: 1fr; }
+  .time-steps, .time-figures { flex: 1 0 100%; }
+  .time-figures .figures { display: grid; grid-template-columns: 1fr 1fr; }
+  .time-steps .btn { flex: 1; }
+  .time-steps label { margin: 0; flex-basis: 100%; }
+  .time-controls [type="datetime-local"] { flex: 1; min-width: 0; }
+  .time-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container floor (max-width: 900px) {
+  .floor-rooms section { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .floor-rooms h3 { padding: 10px 14px 0; }
+}
+
+@container floor (max-width: 620px) {
+  .floor-rooms { gap: 8px; padding: 8px; }
+  .floor-rooms section:nth-child(n) { grid-column: 1 / -1; }
+  .floor-rooms ul, .floor-rooms section:nth-child(2) ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .floor-wall { height: 96px; }
+  .floor-board { width: calc(100% - 16px); }
+  .floor-board > div { padding: 6px 8px; }
+  .floor-board dt span { display: block; }
+  .floor-desk b { -webkit-line-clamp: none; }
+  .floor-board dd.since { display: none; }
+  .floor-key dl > div { grid-template-columns: 1fr; gap: 0; }
+}
+
+@container floor (max-width: 330px) {
+  .floor-rooms ul, .floor-rooms section:nth-child(2) ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ------------------------------------------------------------------ phone and small tablet: the building is behind the Lift, and stands in the lobby */
+@media (max-width: 900px) {
+  :root { --gutter: 28px; }
+  #app { display: block; padding-bottom: 64px; }
+  .lift-bar { position: fixed; inset: auto 0 0; z-index: 35; display: grid; grid-template-columns: repeat(4, 1fr); height: 64px; background: var(--bar); }
+  .lift-link { display: grid; place-items: center; border: 0; background: none; color: var(--bar-ink); font-size: 16px; font-weight: 600; text-decoration: none; cursor: pointer; }
+  .lift-link:focus-visible { outline-color: #ffcf5a; outline-offset: -5px; }
+  a.lift-link.active { box-shadow: inset 0 -6px 0 var(--lamp); }
+  #desk-menu-toggle { background: var(--lamp); color: var(--lamp-ink); }
+  #desk-menu-toggle:focus-visible { outline-color: #17313a; }
+  .house { display: none; }
+  .house.open { display: block; position: fixed; inset: 0 0 64px; z-index: 34; overflow-y: auto; overscroll-behavior: contain; }
+  #overview .house { display: block; margin-inline: calc(-1 * var(--gutter)); }
+  .house .house-in { position: relative; top: 0; }
+  .house .brand, :root[data-room="overview"] .house .brand { font-size: 40px; left: 18px; top: 10px; }
+  #overview .house .brand { display: none; }
+  .nav-item, :root[data-room="overview"] .nav-item { font-size: 16px; }
+  .house-foot > * { min-height: 44px; font-size: 16px; }
+  .toast-stack { bottom: 80px; }
+  .form-bar { bottom: 64px; }
+  .page-h { max-width: none; min-height: 0; padding-block: 4px; } .page-h h1, .lobby-title { font-size: 46px; }
+  .room-banner { position: static; width: auto; -webkit-mask-image: none; mask-image: none; }
+  .lobby-title { position: static; width: auto; height: auto; clip-path: none; overflow: visible; line-height: .8; }
+  #login-view { grid-template-columns: 1fr; }
+  .gate-house { position: static; height: 190px; }
+  .gate-desk { padding: 30px var(--gutter) 48px; align-content: start; }
+}
+
+@media (max-width: 640px) {
+  :root { --gutter: 16px; }
+  .topbar { min-height: 60px; gap: 8px; padding-block: 7px; }
+  .topbar .desk-health { flex: 1; gap: 7px; }
+  :root[lang="tr"] .topbar .desk-health b { font-size: 14px; }
+  .topbar .desk-health b { font-size: 15px; line-height: 1.2; }
+  .topbar .desk-health small, .topbar .spacer, .lbl-long, .session-next { display: none; }
+  .lbl-short { display: inline; }
+  .operator-actions { gap: 6px; }
+  .kill-cell { margin-left: 8px; }
+  .btn, .range-control button, .alert-x, .fchip, .btn.small, .phone-sort select, #btc-toggle { min-height: 44px; }
+  .range-control button { min-width: 44px; }
+  .operator-actions .btn { min-width: 44px; padding-inline: 9px; }
+  .col { padding: 12px var(--gutter) 32px; }
+  .page-h h1, .lobby-title { font-size: 42px; }
+  :is(.card, .record-details, .why-fail, .idea-box, .floor-scene, .time-controls, .floor-key, .time-about, .empty-state):not(.card *), .pipeline-grid > div, #pipeline-totals, #pipeline-body > details, .time-grid section, #tab-body > :is(.section, .tbl-scroll, .empty) { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); clip-path: none; }
+  .card { padding-inline: 0 !important; }
+  .card:is(.ask, .journal-log) { padding-inline: var(--gutter) !important; }
+  .floor-scene { padding-inline: 0 !important; }
+  .pipeline-card { margin-inline: 0 !important; }
+  #pipeline-body { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); }
+  .card-h, .card-b, .chart-legend, .performance-stats { padding-inline: var(--gutter); }
+  .chart-wrap { margin-inline: 6px; }
+  #equity-chart:not(.collapsed) { height: 220px !important; }
+  .chart-credit { margin-left: 0; }
+  .card-h h2 { font-size: 30px; }
+  .verdict p { font-size: 21px; }
+  .verdict-dot { margin-top: 6px; width: 14px; height: 14px; }
+  .checkin { gap: 12px; }
+  .checkin .btn span { display: none; }
+  .checkin .btn { width: 44px; padding: 0; }
+  .search-open span, #btn-theme { display: none; }  /* the theme is also in the appearance menu */
+  .badge-more { min-height: 32px; }
+  :root:not([data-room="overview"]) .alert.info { display: none; }
+  /* only warnings follow to the other pages */
+  .log-day { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); }
+  .gate-more summary { min-height: 32px; display: inline-flex; align-items: center; }
+  /* journal: an entry's text gets the full width, and its links room for a finger */
+  .entry { grid-template-columns: 48px minmax(0, 1fr); padding: 8px 0; }
+  .entry-in { grid-column: 1 / -1; }
+  .entry-main { display: contents; }
+  .entry-body, .entry-body.clamp { flex: 1 0 100%; }
+  .entry-body.clamp { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .entry-more, .entry-meta > a, .entry-main summary, .tj-chip, .note-chip span { min-height: 44px; }
+  .entry-more, .entry-meta > *, .entry-main summary { display: inline-flex; align-items: center; }
+  .entry-meta { margin: 0; }
+  .journal-search { flex-basis: 100%; }
+  .journal-bar > div, .journal-bar .seg, .tj-range, .tj-range .seg { width: 100%; }
+  :is(.journal-bar, .tj-range, .note-plan) .seg > * { flex: 1 1 auto; }
+  .tj-range .seg button { padding-inline: 5px; }
+  .filters .fchip { padding-inline: 8px; }
+  #journal-search-note { flex-basis: 100%; text-align: left; }
+  .log-day + .entry { border-color: transparent; }
+  .seg :is(button, label > span) { min-height: 44px; justify-content: center; }
+  .tj-bar [type="search"] { flex-basis: 100%; max-width: none; }
+  .tj-bar :is(input:not([type="checkbox"]), select), .tj-picks select, .note-form :is(.note-own, [name="setup"], select), #ask-input, #journal-search { min-height: 44px; }
+  .tj-check { min-height: 44px; }
+  .tj-tools, .tj-sum, .tj-list, .tj-days, .tj-cal, .tj-so-far, .tj-group { padding-inline: var(--gutter) !important; }
+  .tj-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tj-days-list { gap: 16px; }
+  .note-keys { display: none; }
+  /* closed trades: two or three short lines each */
+  .trades-tbl, .trades-tbl tbody { display: block; }
+  .trades-tbl thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .trades-tbl tr[data-row] { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+  .trades-tbl tr[data-row] > td { width: auto; max-width: none; padding: 0; border: 0; background: none; text-align: left; }
+  .trades-tbl .tj-symbol { grid-area: 1 / 1; }
+  .trades-tbl .tj-pnl { grid-area: 1 / 2; justify-self: end; }
+  .trades-tbl .tj-strategy { grid-area: 2 / 1; }
+  .trades-tbl .tj-return { grid-area: 2 / 2; justify-self: end; }
+  .trades-tbl .tj-note { grid-area: 3 / 1; }
+  .trades-tbl .tj-day { grid-area: 3 / 2; justify-self: end; color: var(--text-muted); }
+  .trades-tbl .tj-note [aria-label] { visibility: hidden; }  /* the opened row has the button, in a finger's size */
+  .trades-tbl .detail-row, .trades-tbl .detail-row > td { display: block; }
+  /* a group's name has a line of its own above its figures */
+  .tj-group tr { display: grid; grid-template-columns: 3fr 3fr 5fr 5fr; border-top: 1px solid var(--border); }
+  .tj-group thead tr { border: 0; }
+  .tj-group :is(th, td) { border: 0 !important; white-space: normal !important; }
+  .tj-group .tbl :is(th, td):first-child { grid-column: 1 / -1; width: auto; }
+  .tj-group .tbl :is(th, td):nth-child(2) { padding-left: 16px; text-align: left; }
+  .tj-group .tbl :is(th, td):first-child { position: static; }
+  .tj-group .link { min-height: 32px; }
+  .tj-mark { top: 8px; }
+  /* the whole line answers to a finger, not only the name in it */
+  .tj-group tr, .tj-so-far li { position: relative; }
+  .tj-so-far li { align-items: center; min-height: 44px; }
+  :is(.tj-group tr, .tj-so-far li) .link::after { content: ""; position: absolute; inset: 0; }
+  .tj-active .link, .tj-detail [data-strat], .tj-days summary { min-height: 44px; }
+  .tj-detail [data-strat] { display: inline-flex; align-items: center; }
+  .tj-days summary { line-height: 44px; }
+  .cal { width: calc(100% + 4px); margin-inline: -2px; border-spacing: 2px; }
+  .cal-day { height: 52px; padding: 4px 2px; }
+  .cal-day b { overflow: hidden; font-size: 13px; letter-spacing: -.04em; white-space: nowrap; text-overflow: ellipsis; }
+  .cal-day small { display: none; }
+  .cal-total { flex-basis: 100%; }
+  .cal-head h2 { flex: 1; min-width: 0; }
+  /* four figures on two lines, the probes under them */
+  #research-figures, .figures.side { display: grid; } #research-figures section + section { margin: 10px 0 0; padding: 10px 0 0; border-left: 0; border-top: 1px solid var(--border); }
+  #research-figures .figures.side { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .list-note { flex-basis: 100%; } .two-parts { grid-template-columns: minmax(0, 1fr); } #why-body .bars { columns: auto; }
+  .story { grid-template-columns: 1fr; gap: 0; }
+  .story dd { margin-bottom: 8px; }
+  .drawer-h { padding: 18px 16px 12px; }
+  .drawer-h h2 { font-size: 34px; }
+  #drawer-close { min-width: 44px; }
+  .drawer-b { padding: 4px 16px 48px; }
+  .rejudge-box { flex-direction: column; align-items: stretch; }
+  .confirm-dialog form { padding: 22px 20px; }
+  .confirm-actions { flex-direction: column-reverse; }
+  .confirm-actions .btn { width: 100%; }
+  .figure-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .score-tbl .line { display: none; }  /* keep the names whole and the last column on screen */
+  .chart-legend { align-items: center; }
+  .score-tbl tr:not(.detail-row) > :is(td, tbody th) { padding-block: 11px; }
+  .market-price { padding-inline: var(--gutter); }
+  .market-pick .sel, .deals-bar .sel, .col .seg button, #crash-form input { min-height: 44px; }
+  #crash-form { grid-template: auto auto auto auto / repeat(3, minmax(0, 1fr)); }
+  #crash-form .btn { grid-area: 4 / 1 / 5 / 4; margin-top: 10px; }
+  .crash-tbl :is(th, td), .regime-tbl :is(th, td) { padding-inline: 4px; }
+  .behavior-tbl thead { display: none; }
+  .behavior-tbl :is(tbody, tr, th, td) { display: block; width: auto; }
+  .behavior-tbl :is(tbody th, td) { padding: 2px 0; border: 0; }
+  .behavior-tbl tr { padding: 10px 0; border-top: 1px solid var(--border); }
+  .behavior-tbl td::before { content: attr(data-label); display: block; font-size: 14px; color: var(--text-muted); }
+  /* orders, fills and closed trades: two short lines each; the rest is in the opened row or the order */
+  .deals-bar .seg { width: 100%; } .deals-bar .seg button { flex: 1 1 auto; justify-content: center; padding-inline: 6px; } .deals-bar .sel { flex: 1; min-width: 0; }
+  .deal-tbl, .deal-tbl tbody { display: block; } .deal-tbl thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .deal-tbl tr.clickable { display: grid; grid-template: "a1 b1" "a2 b2" / minmax(0, 1fr) auto; gap: 0 12px; padding: 8px 0; line-height: 22px; border-top: 1px solid var(--border); }
+  .deal-tbl tr.clickable > td { display: none; } .deal-tbl tr.clickable > :is(.a1, .b1, .a2, .b2) { display: block; padding: 0; border: 0; background: none; text-align: left; }
+  .deal-tbl .a1 { grid-area: a1; } .deal-tbl .b1 { grid-area: b1; justify-self: end; } .deal-tbl .a2 { grid-area: a2; } .deal-tbl .b2 { grid-area: b2; justify-self: end; } .deal-tbl tr[data-trade] > .a2 { padding-left: 22px; } .deal-tbl .on-phone { display: inline; }
+  .deal-tbl .detail-row, .deal-tbl .detail-row td { display: block; } .deal-tbl .detail-row td { padding-left: 0; }
+  /* positions: two short lines each */
+  #positions { padding-top: 6px; }
+  #positions .tbl, #positions tbody { display: block; }
+  #positions thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #positions tr[data-pos] { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 8px 0; line-height: 22px; border-top: 1px solid var(--border); }
+  #positions tr[data-pos] > td { height: auto; padding: 0; border: 0; background: none; text-align: left; width: auto; max-width: none; }
+  #positions tr[data-pos] > :is(.pos-pnl, .pos-what) { grid-column: 2; justify-self: end; }
+  #positions tr[data-pos] > .pos-pnl { grid-row: 1; }
+  #positions tr[data-pos] > :is(.pos-value, .pos-what) { grid-row: 2; }
+  #positions .pos-value { padding-left: 22px !important; color: var(--text-secondary); }
+  #positions :is(.pos-qty, .pos-mark, .pos-name) { display: none; }
+  #positions .row-toggle { padding-block: 0; }
+  #positions .probe-chip { padding-block: 0; }
+  #positions .pos-live { display: inline; }
+  #positions .pos-pct { min-width: 0; margin-left: 4px; }
+  #positions .detail-row, #positions .detail-row td { display: block; }
+  /* the research table becomes a list */
+  .research-tbl, .research-tbl tbody { display: block; }
+  .research-tbl thead { display: none; }
+  .phone-sort { display: flex; flex-wrap: wrap; flex: 1 0 100%; min-width: 0; align-items: center; gap: 10px; }
+  .phone-sort label { white-space: nowrap; }
+  .phone-sort select { flex: 1 1 110px; min-width: 0; }
+  .drawer-lead { flex-wrap: wrap; } .drawer-lead > :first-child { flex: 1 1 100%; }
+  .research-tbl tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 14px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .stack-tbl tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grave-tbl td.r { grid-column: auto; }
+  .research-tbl td:is(.state, .gates) { grid-row: 2; grid-column: span 2; }
+  .research-tbl td.state + td { grid-column: span 2; }
+  .grave .row-toggle { min-height: 44px; }
+  .research-tbl td { display: block; padding: 0; border: 0; background: none !important; text-align: left !important; min-width: 0 !important; }
+  .research-tbl td.id-cell { display: none; }
+  :is(.research-tbl, .stack-tbl) td:is(.hyp, .what) { grid-column: 1 / -1; }
+  .research-tbl :is(td.gates, .cell-sub), .tbl.dense .r { white-space: normal; }
+  .research-tbl td[data-label]:not(.state, .gates)::before { content: attr(data-label); display: block; font-size: 14px; color: var(--text-muted); }
+  .research-tbl td .cell-sub { overflow-wrap: anywhere; }
+}
+
+@media (max-height: 500px) {
+  .form-bar, .topbar { position: static; }
+}
+
+@media (hover: none) {
+  #btn-keys { display: none; }
+}
+
+@media (pointer: coarse) {
+  .cand-action.btn { min-height: 44px; }
+}
+@media (pointer: coarse) and (min-width: 641px) { tr.clickable > :is(td, th), #positions tr[data-pos] > td { height: 44px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; }
+}
+
+@media (forced-colors: active) {
+  :is(.health-indicator, .badge .dot, .verdict-dot, .toast-dot, .metric-track span, .bars .bar i, .timeline div), .kind::before { forced-color-adjust: none; }
+  .btn, .card { border: 1px solid; clip-path: none; }
+}
+
+@media (max-width: 360px) {
+  .topbar { padding-inline: 10px; gap: 4px; }
+  .topbar .desk-health { gap: 7px; }
+  .topbar .desk-health b { font-size: 14px; }
+  .operator-actions .btn { padding-inline: 9px; }
+}

@@ -141,9 +141,10 @@ def test_the_building_is_resized_only_when_its_size_changes(desk):  # noqa: F811
     page, pw = desk
     page.add_init_script("""window.resized = 0; const width = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width');
         Object.defineProperty(HTMLCanvasElement.prototype, 'width', {...width, set(v) { if (this.id === 'house-canvas') resized++; width.set.call(this, v); }});""")
+    page.set_viewport_size({"width": 1920, "height": 1080})
     page.goto(URL)
     _loaded(page, pw)
-    page.locator('.rooms [data-nav="journal"]').click()  # the lobby shows a larger building than the other rooms
+    page.locator('.rooms [data-nav="journal"]').click()  # on a wide screen the lobby shows a larger building than the other rooms
     page.wait_for_timeout(300)
     before = page.evaluate("resized")
     for room in ("pipeline", "journal"):

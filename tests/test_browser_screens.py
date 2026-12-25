@@ -44,9 +44,16 @@ def shoot(page, name):
         page.screenshot(path=folder / f"{name}.png", full_page=True)
 
 
+# $("#id") answers with the first of two, so the second stays empty without any error.
+TWICE = """() => { const ids = [...document.querySelectorAll("[id]")].map((el) => el.id); return [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))]; }"""
+HIDDEN_STATUS = "(el) => el.scrollWidth - el.clientWidth"
+
+
 def problems(page, name):
     wide = page.evaluate("document.documentElement.scrollWidth - innerWidth")
-    return ([f"{name}: {wide}px wider than the screen"] if wide > 0 else []) + [f"{name}: {what} has contrast {ratio}" for what, ratio in page.evaluate(LOW_CONTRAST)]
+    under = page.locator("#statusbar").evaluate(HIDDEN_STATUS)
+    return ([f"{name}: {wide}px wider than the screen"] if wide > 0 else []) + ([f"{name}: {under}px of the status texts lie under the buttons"] if under > 1 else []) + \
+        [f"{name}: two elements have the id {i}" for i in page.evaluate(TWICE)] + [f"{name}: {what} has contrast {ratio}" for what, ratio in page.evaluate(LOW_CONTRAST)]
 
 
 @pytest.mark.parametrize("theme", ("dark", "light"))
@@ -66,6 +73,7 @@ def test_every_page_fits_and_reads(desk, theme):  # noqa: F811
         mtm.snapshot()
     for kind in ("data", "decision", "fill", "hypothesis", "intent", "observation", "order", "research", "review", "risk", "system", "test"):
         journal.write(kind, f"A {kind} entry", "Breadth was flat.", author="rules")
+    db.ex("INSERT INTO llm_calls(ts, purpose, model, status, input_tokens, output_tokens, cost_usd) VALUES(?,'hypothesis','a-provider/a-model-with-a-long-name','ok',12000,900,.004)", (now,))
     page.add_init_script(f"localStorage.setItem('qd-theme', '{theme}'); localStorage.setItem('qd-journal-section', '')")  # '' shows every kind
     page.goto("http://desk.test/")
     pw.expect(page.locator("#positions [data-pos]")).to_have_count(10, timeout=30000)

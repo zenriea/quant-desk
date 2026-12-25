@@ -122,7 +122,7 @@ def _recap_day(now: float) -> int:
 
 
 def _day(now: float) -> dict:
-    """The last 24 hours in the desk's own records, for the recap and the voice briefing."""
+    """The last 24 hours in the desk's own records, for the recap and the written summary."""
     from .agent.llm import budget_status
     from .trading.autopsy import autopsies
     since = now - 86400
@@ -136,43 +136,150 @@ def _day(now: float) -> dict:
             "budget": budget_status()}
 
 
-def briefing(now: float) -> dict:
-    """The same day as plain figures. The page turns them into sentences, in the listener's own time zone."""
+def failing_sources() -> list[dict]:
+    """Data sources that fail now, of the symbols the desk follows."""
+    from .marketdata import store
+    from .worker import market_symbols
+    cfg = load_config()
+    followed = {s for symbols in market_symbols().values() for s in symbols}
+    if cfg.market_data_mode != "synthetic" and not cfg.alpaca_configured:
+        followed -= set(settings.get("universe")["NASDAQ"])  # already covered by the "not configured" alert
+    return [d for d in store.status_all() if not d["ok"] and d["key"].split(":", 1)[-1] in followed]
+
+
+_CLOSE = "SELECT ts, close FROM bars WHERE symbol=? AND timeframe='15m' AND ts<=? ORDER BY ts DESC LIMIT 1"
+
+
+def _last_close(symbol: str, now: float):
+    """The newest 15-minute close, or None when it is missing or old."""
+    from .marketdata import freshness
+    venue = venues.venue_of(symbol)
+    last = db.q1(_CLOSE, (symbol, freshness.published_cutoff(venue, now)))
+    return last if last and freshness.bars_current(venue, last["ts"], now, 2) else None
+
+
+def _day_move(symbol: str, now: float) -> dict | None:
+    """The newest close against the session before, or against a day earlier for crypto. None unless both are stored and current."""
+    if db.get_meta(f"basis_hold:{symbol}") or db.get_meta(f"refresh:{symbol}:15m"):
+        return None  # closes from before and after a split may be mixed
+    last = _last_close(symbol, now)
+    if not last:
+        return None
+    due = last["ts"] - 86400 if venues.venue_of(symbol) == "CRYPTO" else venues.last_close_before(last["ts"] // 86400 * 86400) - 900
+    first = db.q1(_CLOSE, (symbol, due))
+    if not first or due - first["ts"] > 1800:
+        return None
+    return {"change": last["close"] / first["close"] - 1, "at": last["ts"] + 900, "since": first["ts"] + 900}
+
+
+def briefing(now: float, operator: bool = False) -> list[dict]:
+    """Everything a summary of the desk may say: facts from stored records, each with its source and time.
+
+    The page words them itself (web/summary-model.mjs), and the AI summary may only rephrase them (agent/summary.py).
+    Private facts are for the operator: headlines are licensed, and a visitor does not see which jobs fail."""
     from .marketdata import events
-    d = _day(now)
+    from .research import regimes
+    from .trading import ledger, risk
+    from .worker import market_symbols
+    facts: list[dict] = []
+
+    def fact(id: str, source: str, at: float, **values) -> None:
+        facts.append({"id": id, "kind": id.split(":")[0], "source": source, "at": at, **values})
+
+    d, day = _day(now), now - 86400
     snap, before, closed = d["snap"], d["before"], d["closed"]
-    started, retired = _changed(now - 86400, now)
-    agent = settings.get("agent")
-    # No history is passed, so job errors stay out: they are the operator's, and a read-only visitor can listen too.
-    problems = [title for title, _, _ in _problems(now, {}).values()]
-    hb = db.q1("SELECT heartbeat_at FROM worker_lock WHERE id=1")
-    if not (hb and now - hb["heartbeat_at"] < 60) and WORKER_DOWN not in problems:  # the dashboard's rule; Discord waits longer
-        problems.append(WORKER_DOWN)
-    # Each benchmark is scaled from its own start, so two different ones cannot be compared.
-    switched = before and db.q1("SELECT 1 FROM audit_log WHERE action='settings.benchmarks' AND ts>=? "
-                                "AND json_extract(detail,'$.account') IS NOT NULL", (before["ts"],))
+    limits, agent, benchmarks = settings.get("risk"), settings.get("agent"), settings.get("benchmarks")
+    if snap:
+        known = before["ts"] < snap["ts"]  # a first record, or none for a day, shows no change
+        # Each benchmark is scaled from its own start, so two different ones cannot be compared.
+        switched = db.q1("SELECT 1 FROM audit_log WHERE action='settings.benchmarks' AND ts>=? "
+                         "AND json_extract(detail,'$.account') IS NOT NULL", (before["ts"],))
+        fact("account", "account records", snap["ts"], since=before["ts"], equity=snap["equity"],
+             change=snap["equity"] / before["equity"] - 1 if known else None,
+             total=snap["equity"] / float(db.get_meta("initial_capital")) - 1, benchmark=benchmarks["account"],
+             benchmark_change=snap["benchmark_equity"] / before["benchmark_equity"] - 1
+             if known and snap["benchmark_equity"] and before["benchmark_equity"] and not switched else None)
+
+    held = {p["symbol"] for p in ledger.sleeve_positions() if p["strategy_id"] != ledger.OPERATOR_SLEEVE}
+    main = [benchmarks["NASDAQ"], benchmarks["CRYPTO"]]
+    moves = {s: _day_move(s, now) for symbols in market_symbols().values() for s in symbols}
+    fresh = sorted((s for s in moves if moves[s] and s not in main), key=lambda s: -abs(moves[s]["change"]))
+    for role, symbols in (("benchmark", [s for s in main if moves.get(s)]), ("held", [s for s in fresh if s in held][:4]),
+                          ("watched", [s for s in fresh if s not in held][:3])):
+        for s in symbols:
+            fact(f"move:{s}", "15-minute closes", symbol=s, role=role, **moves[s])
+    for m in regimes.markets()[0]:
+        if m["label"] and now - m["as_of"] < 6 * 86400:  # a long weekend is the longest normal gap
+            fact(f"regime:{m['venue']}", "daily closes", m["as_of"], venue=m["venue"], symbol=m["symbol"], label=m["label"], since=m["since"])
 
     def trade(t):
         return {"symbol": t["symbol"], "pnl": t["pnl"]}
+    fact("closed", "trade records", now, n=len(closed), pnl=sum(t["pnl"] for t in closed),
+         best=trade(max(closed, key=lambda t: t["pnl"])) if closed else None,
+         worst=trade(min(closed, key=lambda t: t["pnl"])) if closed else None)
+    fact("tested", "research records", now, n=d["tested"]["n"], ok=d["tested"]["ok"])
+    fact("live", "strategy records", now, strategies=d["live"]["s"], probes=d["live"]["p"])
+    started, retired = _changed(day, now)
+    for s in started:
+        fact(f"started:{s['id']}", "strategy records", s["activated_at"], strategy=s["id"], name=f"{s['name']} v{s['version']}", probe=bool(s["probe"]))
+    for s in retired:
+        fact(f"retired:{s['id']}", "strategy records", s["retired_at"], strategy=s["id"], name=f"{s['name']} v{s['version']}",
+             probe=bool(s["probe"]), reason=s["retire_reason"])
+    for r in db.q("SELECT symbol, max(ts) ts FROM earnings WHERE ts>? AND ts<=? GROUP BY symbol ORDER BY 2 DESC", (now - 7 * 86400, now)):
+        if r["symbol"] in held:
+            fact(f"earnings:{r['symbol']}", "SEC filings", r["ts"], symbol=r["symbol"])
 
-    def names(rows):
-        return [{"kind": _kind(s), "name": s["name"]} for s in rows]
-    return {
-        "now": now, "paused": agent["paused"], "emergency_stop": agent["emergency_stop"],
-        "problems": problems,
-        "account": snap and {
-            "at": snap["ts"], "since": before["ts"], "equity": snap["equity"], "change": snap["equity"] / before["equity"] - 1,
-            "total": snap["equity"] / float(db.get_meta("initial_capital")) - 1, "invested": snap["gross"] / snap["equity"],
-            "benchmark": settings.get("benchmarks")["account"],
-            "benchmark_change": snap["benchmark_equity"] / before["benchmark_equity"] - 1
-            if snap["benchmark_equity"] and before["benchmark_equity"] and not switched else None},
-        "closed": {"n": len(closed), "pnl": sum(t["pnl"] for t in closed),
-                   "best": trade(max(closed, key=lambda t: t["pnl"])) if closed else None,
-                   "worst": trade(min(closed, key=lambda t: t["pnl"])) if closed else None},
-        "tested": dict(d["tested"]), "live": {"strategies": d["live"]["s"], "probes": d["live"]["p"]},
-        "started": names(started), "retired": names(retired),
-        "ai": {"spent": d["budget"]["month_spent"], "cap": d["budget"]["monthly_cap"]},
-        "stocks": venues.describe_session(now)["NASDAQ"], "fed_next": events.calendar()["fed_next"]}
+    wrong = {key: title for key, (title, _, _) in _problems(now, {}).items()}
+    hb = db.q1("SELECT heartbeat_at FROM worker_lock WHERE id=1")
+    if not (hb and now - hb["heartbeat_at"] < 60):  # the dashboard's rule; Discord waits longer
+        wrong["worker"] = WORKER_DOWN
+    if agent["emergency_stop"]:
+        wrong["emergency_stop"] = "Emergency stop is on"
+    elif agent["paused"]:
+        wrong["paused"] = "The agent is paused"
+    for key, title in wrong.items():
+        fact(f"problem:{key}", "desk records", now, what=key, title=title)
+    eb = ledger.equity_breakdown()
+    if eb["equity"] > 0 and not eb["unpriced"]:  # a position without a price makes all three wrong
+        peak, _ = risk.peak_and_day_start(now, eb["equity"])
+        fact("drawdown", "account records", now, value=1 - eb["equity"] / peak, limit=limits["max_drawdown_pct"])
+        fact("exposure", "account records", now, value=eb["gross"] / eb["equity"], limit=limits["max_gross_pct"])
+        sizes = {s: v["gross"] for s, v in eb["positions"].items()}
+        for p in ledger.sleeve_positions(ledger.OPERATOR_SLEEVE):  # idle cash has its own limit
+            sizes[p["symbol"]] -= p["qty"] * eb["positions"][p["symbol"]]["mark"]
+        if held:
+            top = max(held, key=sizes.get)
+            fact("largest", "account records", now, symbol=top, value=sizes[top] / eb["equity"], limit=limits["max_position_pct"])
+    stale = [s for s in moves if not moves[s] and not _last_close(s, now)]  # a current price without an earlier one is not old
+    if stale or eb["unpriced"]:
+        fact("stale", "15-minute closes", now, n=len(stale), of=len(moves), held=[s for s in stale if s in held], unpriced=eb["unpriced"])
+    failing = failing_sources()
+    if failing:
+        fact("sources", "worker records", now, n=len(failing), symbols=sorted({f["key"].split(":", 1)[-1] for f in failing}))
+
+    stocks = venues.describe_session(now)["NASDAQ"]
+    when = stocks.get("closes_at") or stocks.get("opens_at")
+    if when:
+        fact("stocks", "exchange calendar", now, open=stocks["open"], when=when)
+        for x in venues.special_days(now):
+            if x["early"] and x["at"] <= now:
+                continue  # that early close is over
+            fact(f"holiday:{x['date']}", "exchange calendar", now, when=x["at"], early=x["early"])
+    fed = events.calendar()["fed_next"]
+    if fed:
+        fact("fed", "Federal Reserve calendar", now, when=float(fed))
+    if not wrong.keys() & {"worker", "paused", "emergency_stop"}:
+        status = db.row_dict(db.q1("SELECT * FROM agent_status WHERE id=1"), ["next_actions"])
+        for a in (status and status["next_actions"]) or []:
+            if a.get("kind") == "research" and a["at"] > now:
+                fact(f"research:{a['venue']}", "worker records", status["updated_at"], venue=a["venue"], when=a["at"])
+
+    if operator:
+        for r in db.q("SELECT name, last_started_at FROM jobs WHERE last_status='error' AND last_started_at>? ORDER BY name", (now - 26 * 3600,)):
+            fact(f"job:{r['name']}", "worker records", r["last_started_at"], private=True, name=r["name"])
+        for h in events.headlines(sorted(held) or None, days=2, limit=6):
+            fact(f"news:{h['id']}", "news feed", h["ts"], private=True, headline=h["headline"], symbols=h["symbols"])
+    return facts
 
 
 def recap(now: float, problems: list[str]) -> dict:

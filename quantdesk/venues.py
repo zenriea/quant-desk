@@ -98,6 +98,18 @@ def next_close(epoch: float) -> float:
     return _xnas().next_close(_to_ts(epoch)).timestamp()
 
 
+def special_days(epoch: float, days: int = 7) -> list[dict]:
+    """Weekdays without a NASDAQ session and days that close early, from today on. ``at`` is the early close,
+    or noon UTC of a closed day, which is that same date in almost every time zone."""
+    today = _to_ts(epoch).tz_convert("America/New_York").normalize().tz_localize(None)
+    out = []
+    for day in pd.bdate_range(today, today + pd.Timedelta(days=days)):
+        opens, closes = session_bounds(day) if _xnas().is_session(day) else (None, None)
+        if opens is None or closes - opens < 6.5 * 3600:
+            out.append({"date": day.strftime("%Y-%m-%d"), "early": opens is not None, "at": closes or day.timestamp() + 43200})
+    return out
+
+
 def last_close_before(epoch: float) -> float:
     cal = _xnas()
     return cal.previous_close(_to_ts(epoch)).timestamp()

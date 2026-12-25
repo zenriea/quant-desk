@@ -21,8 +21,19 @@ def test_the_chart_is_on_the_first_laptop_screen(desk):  # noqa: F811
     assert page.evaluate("scrollY") == 0 and top > 0 and bottom <= 900
     order = [page.locator(s).evaluate(BOX)[1] for s in ("#checkin", "#kpis", "#equity-chart", "#positions", "#events")]
     assert order == sorted(order)
-    heights = page.locator("#positions [data-pos]").evaluate_all("rows => rows.map(r => r.getBoundingClientRect().height)")
-    assert all(44 <= h <= 52 for h in heights), heights
+    rows = page.locator("#positions [data-pos]:not([hidden])")
+    heights = rows.evaluate_all("rows => rows.map(r => r.getBoundingClientRect().height)")
+    assert len(heights) == 6 and all(28 <= h <= 40 for h in heights), heights
+
+    # The header counts every position, and the rest of them are one click away.
+    pw.expect(page.locator("#pos-summary")).to_contain_text("10 positions, $")
+    page.get_by_role("button", name="Show 4 more").press("Enter")
+    pw.expect(rows).to_have_count(10)
+    toggle = rows.nth(6).get_by_role("button")
+    pw.expect(toggle).to_be_focused()
+    page.evaluate("import('/static/pages/positions.mjs').then(async (m) => m.renderPositions((await import('/static/core/state.mjs')).state.s))")
+    pw.expect(toggle).to_be_focused()  # the table is drawn again every ten seconds
+    pw.expect(rows).to_have_count(10)
 
 
 @pytest.mark.parametrize("width", [320, 390])
@@ -32,6 +43,7 @@ def test_a_phone_shows_symbol_value_and_pnl_without_scrolling_sideways(desk, wid
     page.goto("http://desk.test/")
     rows = page.locator("#positions [data-pos]")
     pw.expect(rows).to_have_count(10, timeout=30000)
+    page.get_by_role("button", name="Show 4 more").click()
     assert page.evaluate("document.documentElement.scrollWidth") == width
     assert page.locator("#positions").evaluate("el => el.scrollWidth - el.clientWidth") <= 0
     for i in range(10):
@@ -54,7 +66,7 @@ def test_phone_controls_are_large_enough_and_the_stop_stands_apart(desk):  # noq
     page.set_viewport_size({"width": 390, "height": 844})
     page.goto("http://desk.test/")
     pw.expect(page.locator("#positions [data-pos]")).to_have_count(10, timeout=30000)
-    small = page.locator(".topbar button, #briefing-play, .range-control button, #desk-menu-toggle, .alert-x").evaluate_all(
+    small = page.locator(".topbar button, .range-control button, #desk-menu-toggle, .alert-x").evaluate_all(
         "els => els.map(e => [e.id || e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.width && (r.height < 44 || r.width < 44)).map(([n, r]) => [n, r.width, r.height])")
     assert small == []
     pause, stop = page.locator("#btn-pause").evaluate(BOX), page.locator("#btn-stop").evaluate(BOX)
@@ -74,6 +86,7 @@ def test_recent_events_leave_out_restarts_and_follow_the_stream_kinds(desk):  # 
     pw.expect(page.locator("#events")).not_to_contain_text(re.compile("Worker started|Note number 58"))
     page.get_by_role("link", name="Open the journal").click()
     pw.expect(page.locator("#journal")).to_be_focused()
+    pw.expect(page.locator("#feed .entry").first).to_be_visible()  # these events are the desk's log, not the trades
     pw.expect(page.locator("#overview")).to_be_hidden()
 
 
@@ -97,7 +110,7 @@ def test_phone_warnings_follow_to_every_page(desk):  # noqa: F811
     order = "els => els.map(e => e.id || e.className)"
     page.set_viewport_size({"width": 390, "height": 844})
     page.goto("http://desk.test/#journal")  # opened directly, not by navigating from the overview
-    stop, offline = page.get_by_text("Emergency stop is on since"), page.get_by_text("The background worker is not running,")
+    stop, offline = page.get_by_text("Emergency stop is on since"), page.get_by_text("The background worker is not running.")
     lost, demo = page.locator("#connection-alert"), page.get_by_text("Demo mode.")
     pw.expect(stop).to_be_visible(timeout=30000)
     page.wait_for_load_state("networkidle")  # the refresh timer starts once everything has loaded
@@ -120,9 +133,13 @@ def test_phone_warnings_follow_to_every_page(desk):  # noqa: F811
     connect = page.get_by_text("Connect an AI provider")
     connect.click()
     pw.expect(connect).to_be_focused()
+    page.clock.run_for(11000)  # the next refresh draws the notices again and leaves the keyboard where it is
+    pw.expect(page.locator("#desk-health [role=status]")).to_have_count(1)
+    pw.expect(page.locator("#desk-health [role=status]")).not_to_contain_text("Updated")
+    pw.expect(connect).to_be_focused()
     page.set_viewport_size({"width": 641, "height": 844})
     assert page.locator(".topbar, #statusbar, #alerts, #connection-alert, #checkin").evaluate_all(order) == [
-        "topbar", "alerts", "connection-alert", "statusbar", "checkin"]
+        "topbar", "statusbar", "alerts", "connection-alert", "checkin"]  # beside the desk's state, in the top bar
     pw.expect(connect).to_be_focused()
     page.locator('.rooms [data-nav="journal"]').evaluate("el => el.click()")
     page.set_viewport_size({"width": 640, "height": 844})
@@ -131,3 +148,21 @@ def test_phone_warnings_follow_to_every_page(desk):  # noqa: F811
     page.locator('.rooms [data-nav="overview"]').evaluate("el => el.click()")
     pw.expect(page.locator("#badges .badge-more")).to_have_attribute("aria-expanded", "true")
     assert page.locator("#alerts .alert-more").evaluate("el => el.open")
+
+
+def test_a_refresh_leaves_what_did_not_change_alone(desk):  # noqa: F811
+    page, pw = desk
+    page.goto("http://desk.test/")
+    got_it, latest = page.locator("[data-ack-demo]"), page.locator("#checkin-body a").first
+    pw.expect(page.locator("#events li")).to_have_count(5, timeout=30000)
+    for part in (got_it, latest, page.locator("#events a").first):
+        part.focus()
+        with page.expect_response("**/api/state"):
+            page.clock.run_for(10000)
+        page.wait_for_timeout(100)
+        pw.expect(part).to_be_focused()
+    first = page.locator("#events time").first
+    before = first.inner_text()
+    with page.expect_response("**/api/state"):
+        page.clock.fast_forward("02:00:00")
+    pw.expect(first).not_to_have_text(before)  # the relative times go on

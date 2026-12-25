@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from conftest import NASDAQ_OPEN_TS, make_strategy, put_bars
-from test_api import client  # noqa: F401 - fixture
+from test_api import viewer_client  # noqa: F401 - fixture
 
 DAY = 86400
 
@@ -159,12 +159,120 @@ def test_worker_downloads_only_with_live_data(env, monkeypatch):
     assert ran == ["earnings", "news", "news"]  # retried before a trouble alert
 
 
-def test_calendar_is_open_to_viewers_and_headlines_are_not(client):  # noqa: F811
+@pytest.fixture
+def live(env, monkeypatch):
+    """A desk that downloads for real, with the SEC and Alpaca answered from here."""
+    import dataclasses
+    from quantdesk import config
+    from quantdesk.marketdata import events
+    cfg = dataclasses.replace(env, market_data_mode="live", alpaca_key_id="k", alpaca_secret_key="s")
+    monkeypatch.setattr(config, "_CONFIG", cfg)
+    monkeypatch.setattr(events.time, "sleep", lambda s: None)
+    return cfg
+
+
+def test_a_source_keeps_its_last_success_while_it_fails(live, monkeypatch):
+    from quantdesk import clock, worker
+    from quantdesk.marketdata import events
+    from quantdesk.marketdata.base import DataError
+    answers = {"up": True, "during": None}
+
+    def fake(url, **kw):
+        if not answers["up"]:
+            answers["during"] = events.source("earnings")  # what the page is told while the next try runs
+            raise DataError("HTTP 503 from the SEC")
+        return {"filings": {"recent": _page(), "files": []}}
+    monkeypatch.setattr(events, "get_json", fake)
+    monkeypatch.setattr(events, "update_news", lambda symbols: None)
+    assert events.source("earnings", operator=True) == {"off": None, "ok_at": None, "failing": False, "old": False}
+
+    worker.events_tick()
+    first = clock.now()
+    assert events.source("earnings") == {"off": None, "ok_at": first, "failing": False, "old": False}
+
+    answers["up"] = False
+    clock.advance(events.EARNINGS_SEC)
+    worker.events_tick()
+    assert not answers["during"]["failing"]  # the first failing run is not over yet
+    got = events.source("earnings", operator=True)
+    assert (got["ok_at"], got["failing"], got["old"]) == (first, True, False) and "HTTP 503" in got["error"]
+    assert "error" not in events.source("earnings")  # the reason is the operator's
+
+    clock.advance(6 * 3600 + 1)  # three downloads missed
+    worker.events_tick()
+    assert answers["during"]["failing"]  # still so while it tries again
+    got = events.source("earnings")
+    assert (got["ok_at"], got["failing"], got["old"]) == (first, True, True)
+
+    answers["up"] = True
+    clock.advance(300)
+    worker.events_tick()
+    assert events.source("earnings", operator=True) == {"off": None, "ok_at": clock.now(), "failing": False, "old": False}
+
+
+def test_a_desk_that_never_downloads_a_source_says_so(env, monkeypatch):
+    import dataclasses
+    from quantdesk import clock, config, db
+    from quantdesk.marketdata import events
+    # A database from before the last success was kept: a job without an error did work.
+    db.ex("INSERT INTO jobs(name, last_started_at, last_finished_at, last_status, run_count) VALUES('news',?,?,'ok',1)",
+          (clock.now() - 60, clock.now() - 50))
+    assert events.source("earnings")["off"] == "demo" and events.source("news")["off"] == "demo"
+    assert events.source("news")["ok_at"] == clock.now() - 50
+    monkeypatch.setattr(config, "_CONFIG", dataclasses.replace(env, market_data_mode="live"))
+    assert events.source("earnings")["off"] is None and events.source("news")["off"] == "keys"
+
+
+def test_an_unreachable_sec_does_not_hold_up_the_analyst(live, monkeypatch):
+    """Every company can cost most of a minute, on the thread that also does the research."""
+    from quantdesk.marketdata import events
+    from quantdesk.marketdata.base import DataError
+    asked = []
+
+    def down(url, **kw):
+        asked.append(url)
+        raise DataError("network error")
+    monkeypatch.setattr(events, "get_json", down)
+    with pytest.raises(DataError, match="3 companies"):
+        events.update_earnings(list(events.CIK))
+    assert len(asked) == 3
+
+
+def test_fed_days_count_new_york_days_and_say_when_the_list_ends(env):
+    from quantdesk import clock
+    from quantdesk.marketdata import events
+
+    def at(text):
+        clock.set_fixed(_ts(text))
+        return events.calendar()
+    assert at("2026-12-07T15:00:00")["fed_in_days"] == 2
+    assert at("2026-12-09T03:00:00")["fed_in_days"] == 1   # still the evening of the 8th in New York
+    assert at("2026-12-09T14:00:00")["fed_in_days"] == 0   # the morning of the decision
+    got = at("2026-12-09T19:00:00")                        # the decision is out
+    assert got["fed_last"] == clock.now() and got["fed_next"] == _ts("2027-01-27T19:00:00")
+    assert got["fed_after"] == [_ts("2027-03-17T18:00:00"), _ts("2027-04-28T18:00:00"), _ts("2027-06-09T18:00:00")]
+    got = at("2027-11-18T12:00:00")
+    assert got["fed_next"] is None and got["fed_in_days"] is None and got["fed_after"] == []
+    assert got["fed_last"] == got["fed_end"] == _ts("2027-11-17T19:00:00")
+
+
+def test_calendar_is_open_to_viewers_and_headlines_and_errors_are_not(viewer_client):  # noqa: F811
+    from quantdesk import clock, db
     from quantdesk.api import app
-    assert client.get("/api/events").status_code == 401 and client.get("/api/news").status_code == 401
-    client.post("/api/login", json={"password": "correct horse"})
-    got = client.get("/api/events").json()
+    c = viewer_client
+    assert c.get("/api/events").status_code == 401 and c.get("/api/news").status_code == 401
+    db.ex("INSERT INTO jobs(name, last_started_at, last_finished_at, last_status, last_error, run_count) "
+          "VALUES('news',?,?,'error','DataError: HTTP 403 for key abc',1)", (clock.now(), clock.now()))
+    c.post("/api/login", json={"password": "just looking around"})
+    r = c.get("/api/events")
+    got = r.json()
     assert got["fed_last"] <= got["now"] < got["fed_next"] and got["earnings"] == []
-    assert client.get("/api/news").json() == []
+    assert got["sources"]["news"] == {"off": "demo", "ok_at": None, "failing": True, "old": False}
+    assert "HTTP 403" not in r.text and r.headers["cache-control"] == "no-store"
+    assert c.get("/api/news").status_code == 403
+    c.post("/api/login", json={"password": "correct horse"})
+    assert "HTTP 403" in c.get("/api/events").json()["sources"]["news"]["error"]
+    got = c.get("/api/news").json()
+    assert got["items"] == [] and "HTTP 403" in got["source"]["error"]
     route = next(r for r in app.app.routes if getattr(r, "path", "") == "/api/news")
     assert app.require_operator in [d.dependency for d in route.dependencies]

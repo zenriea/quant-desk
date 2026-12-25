@@ -35,7 +35,8 @@ a strategy graveyard, an idea box for testing my own ideas, a short case for and
 before it starts, rule-based books to compare it with, idle cash in QQQ (off until I set a share), market
 regime labels, a crash test, earnings reports and Fed days as signals, headlines for the daily review,
 strategy evolution (off until I set a number per day), selling short and pairs trades (off until I set a limit),
-a pixel-art trading floor, a one-minute voice briefing, and a time machine that shows what the desk knew at any past moment.
+a pixel-art trading floor, a daily summary written from the records, a time machine that shows what the desk knew at any past moment,
+a journal for closed trades with notes and patterns, a search over everything, and Turkish.
 
 ---
 
@@ -92,7 +93,8 @@ end, and treat paper results as the only evidence that counts.
 |---|---|
 | The building | The menu. One room per page, drawn from the desk's records: people at their desks are live strategies and probes, heaps at the gates are ideas each gate stopped, stones are ideas that failed. **What the rooms show**, under it, says what each room counts |
 | Top bar | PAPER badge, analyst mode (AI model and provider, or **DEMO rules engine**), data mode, worker health, NASDAQ session and countdown, API spend vs. budget, Pause / Emergency stop |
-| Lobby | One sentence on why the desk is or is not trading (naming a closed market when every live strategy is on it) with a Listen button for the briefing, the account figures, the equity chart, open positions and the five latest events |
+| Appearance and language | The slider button in the top bar: day or night, square or rounded corners (an experiment, reversible at any time), a Christmas look with light snow, and English or Turkish with each language's own numbers and dates. Saved in the browser. Records the desk already wrote stay in their language |
+| Lobby | One sentence on why the desk is or is not trading (naming a closed market when every live strategy is on it), the account figures, the equity chart beside a summary, open positions and the five latest events. The summary is written by fixed rules from the records and needs no AI; the operator can also ask the AI for one, and any sentence that does not match the records it cites is dropped |
 | KPIs | Equity, P&L **after costs**, exposure and drawdown vs. their limits. With idle cash in QQQ, the strategies' own P&L is shown apart from it, and the equity chart gets a line without it |
 | Gates | Research over the last 7 days (tested → profitable on test → passed gates) next to trading now (funded strategies, probes, open positions), the ideas closest to trading with a **Start manual probe** button, and which gates block ideas most often |
 | Scoreboard | The equity chart, forward paper results of every strategy and probe, and the benchmark comparisons: your desk beside six rule-based $100,000 books per market, which use no AI, with the period and exposure of each. A book is ranked only after 30 days and once it has invested |
@@ -106,11 +108,13 @@ end, and treat paper results as the only evidence that counts.
 | Strategies | Live strategies and probes: allocation, live return vs. expectation, slippage, reviews, intended vs. actual behavior (holding time, turnover, exit reasons, slippage), and a bar-by-bar replay of paper trading against the frozen rules' backtest |
 | Graveyard | Retired strategies, retired probes and rejected ideas, with how each one ended and the recorded lesson |
 | Orders & fills | Intents (with rationale and risk-engine checks) kept separate from simulated fills (with the quote they hit), and why each closed trade was bought and sold, its result and its costs, built from records without an AI call |
-| Market | Candles with your fills marked, plus the live quote. The market regime (rising or falling, calm or volatile) with each strategy's live and backtest results by regime. A crash test: what the worst day, week and month since 2016, the Covid crash, the 2022 fall or your own numbers would do to today's holdings, and which limits they would reach. The next Fed decision, the latest earnings reports and, for the operator, recent headlines |
+| Market | Candles with your fills marked, plus the live quote. The market regime (rising or falling, calm or volatile) with each strategy's live and backtest results by regime. A crash test: what the worst day, week and month since 2016, the Covid crash, the 2022 fall or your own numbers would do to today's holdings, and which limits they would reach. The next Fed decisions, the latest earnings reports and, for the operator, recent headlines, each with when it was last downloaded and whether that is failing |
 | Time machine | Drag back to any moment since the desk's first day, or step from one journal entry to the next, to see the account, holdings, strategies, open orders, test verdicts, beliefs and journal as they were recorded then. Later changes are taken back out. It also says what was never kept: live quotes, price charts as they looked then, headlines, the rivals' books |
-| Limits | Operator-only limits grouped as risk, probes, gates and AI budget/schedule, the research universe, controls |
+| Limits | Operator-only. Controls on top (research now, flatten), then the limits in five tabs: risk, probes, acceptance gates, AI budget and schedule, research universe. Each field shows its allowed range, edits on several tabs are reviewed and saved together, and a tab says how many it holds |
 | System | Operator-only: ledger integrity, database size and backups, sandbox isolation, LLM call audit (prompt and response), jobs, audit log |
-| Journal + Ask | Live feed (server-sent events) in four sections (Decisions, Trading, Research, System) or all together, searchable across the full history (words, names or `#ID`); repeated waits for one bar collapse into one row; questions are answered only from records, with citations |
+| Journal | Four tabs. **Closed trades**: every trade after simulated costs, with search, filters, sorting and dates, the running total as a chart, and win rate, average return, profit factor and reward to risk (a figure with too few trades says how many it needs). The operator can add a note to any trade or day: text, tags, setup, mistakes, a feeling and whether the plan was followed. **Calendar**: the result of each day in your time zone. **Patterns**: what the desk did and what you noted, compared group by group, marked only from 10 trades. **Desk log**: the live feed in four sections (Decisions, Trading, Research, System) or all together, searchable across the full history (words, names or `#ID`) |
+| Ask the desk | Operator only: a button on the Journal page, or `/` anywhere. Questions are answered only from records, with citations |
+| Search | `Ctrl+K` or `Cmd+K`: pages and their sections, symbols, strategies and probes, ideas, journal entries, glossary terms and a few actions, with recent searches. It never trades and never presses the emergency stop, it only shows where the button is |
 
 ## How the agent works
 
@@ -266,7 +270,7 @@ caps and broad unleveraged ETFs, plus crypto majors; saved operator settings are
 * **Public view**: set `QD_PUBLIC_VIEW=1` to show that same read-only view to anyone with the URL,
   no password needed. Your strategies, positions, journal and research become public. The operator
   uses **Sign in** at the top for controls. Requires `QD_ADMIN_PASSWORD`.
-* **Keyboard**: press `?` in the dashboard for shortcuts. Emergency stop deliberately has none.
+* **Keyboard**: press `?` in the dashboard for shortcuts, or Ctrl+K (Cmd+K on a Mac) to search pages, symbols, strategies, ideas, the journal, the glossary and a few actions. Emergency stop deliberately has none.
   Pages have their own addresses, e.g. `/#journal`, `/#performance`, `/#limits` and `/#system`.
 * **Grounded language**: every journal entry stores the record IDs it refers to. LLM-written
   entries link to the exact prompt and response (`llm_calls`). Q&A drops citations to records that

@@ -8,20 +8,28 @@
   <link rel="preload" href="/static/vendor/fonts/atkinson-hyperlegible-next.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/vendor/fonts/jersey-10.woff2" as="font" type="font/woff2" crossorigin>
   <script src="/static/theme.js"></script>
-  <link rel="stylesheet" href="/static/app.css?v=building">
+  <link rel="stylesheet" href="/static/app.css?v=dense">
+  <link rel="stylesheet" href="/static/css/trading.css?v=dense">
+  <link rel="stylesheet" href="/static/css/research.css?v=dense">
+  <link rel="stylesheet" href="/static/css/rooms.css?v=dense">
+  <link rel="stylesheet" href="/static/css/journal.css?v=dense">
+  <link rel="stylesheet" href="/static/css/summary.css?v=dense">
+  <link rel="stylesheet" href="/static/css/narrow.css?v=dense">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%23bfe6e2'/%3E%3Cpath d='M3 3h10v13H3z' fill='%23c5654b'/%3E%3Cpath d='M2 2h12v2H2z' fill='%2317313a'/%3E%3Cpath d='M4 6h3v3H4zm5 5h3v3H9z' fill='%23ffcf5a'/%3E%3Cpath d='M9 6h3v3H9zm-5 5h3v3H4z' fill='%234fa39f'/%3E%3C/svg%3E">
   <!-- Every module, so the browser asks for them all at once instead of finding them one import at a time. -->
   <link rel="modulepreload" href="/static/building.mjs">
   <link rel="modulepreload" href="/static/components/drawer.mjs">
+  <link rel="modulepreload" href="/static/components/look.mjs">
   <link rel="modulepreload" href="/static/components/ui.mjs">
   <link rel="modulepreload" href="/static/core/api.mjs">
   <link rel="modulepreload" href="/static/core/boot.mjs">
   <link rel="modulepreload" href="/static/core/format.mjs">
+  <link rel="modulepreload" href="/static/core/i18n.mjs">
   <link rel="modulepreload" href="/static/core/nav.mjs">
   <link rel="modulepreload" href="/static/core/state.mjs">
   <link rel="modulepreload" href="/static/floor.mjs">
+  <link rel="modulepreload" href="/static/journal-model.mjs">
   <link rel="modulepreload" href="/static/pages/ask.mjs">
-  <link rel="modulepreload" href="/static/pages/briefing.mjs">
   <link rel="modulepreload" href="/static/pages/controls.mjs">
   <link rel="modulepreload" href="/static/pages/details.mjs">
   <link rel="modulepreload" href="/static/pages/equity.mjs">
@@ -38,9 +46,14 @@
   <link rel="modulepreload" href="/static/pages/records.mjs">
   <link rel="modulepreload" href="/static/pages/research.mjs">
   <link rel="modulepreload" href="/static/pages/strategies.mjs">
+  <link rel="modulepreload" href="/static/pages/summary.mjs">
   <link rel="modulepreload" href="/static/pages/system.mjs">
   <link rel="modulepreload" href="/static/pages/time.mjs">
   <link rel="modulepreload" href="/static/pages/topbar.mjs">
+  <link rel="modulepreload" href="/static/pages/trade-journal.mjs">
+  <link rel="modulepreload" href="/static/pages/trade-notes.mjs">
+  <link rel="modulepreload" href="/static/summary-model.mjs">
+  <link rel="modulepreload" href="/static/trading-model.mjs">
   <link rel="modulepreload" href="/static/ui-model.mjs">
 </head>
 <body>
@@ -105,7 +118,7 @@
           <button type="button" data-glossary aria-haspopup="dialog">Glossary</button>
           <button type="button" id="btn-keys" aria-haspopup="dialog">Keyboard shortcuts</button>
           <button type="button" class="hidden" id="btn-logout">Sign out</button>
-        <button type="button" id="btn-about" aria-haspopup="dialog">About QuantDesk</button>
+          <button type="button" id="btn-about" aria-haspopup="dialog">About QuantDesk</button>
           <a href="https://github.com/zenriea/quant-desk" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
         </div>
       </div>
@@ -113,57 +126,60 @@
 
     <div class="workspace">
       <header class="topbar">
-        <div class="desk-health" id="desk-health" role="status"><span class="health-indicator"></span><div><b>Connecting to the desk</b><small>Waiting for the first update</small></div></div>
+        <div class="desk-health" id="desk-health"><span class="health-indicator" aria-hidden="true"></span><div><b role="status">Connecting to the desk</b><small>Waiting for the first update</small></div></div>
+        <div class="statusbar" id="statusbar"><div class="badges" id="badges" role="group" aria-label="Environment and service status"></div></div>
         <div class="spacer"></div>
         <div class="operator-actions">
+          <button class="btn search-open" type="button" id="btn-search" aria-label="Search" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>Search</span><kbd>Ctrl K</kbd></button>
           <button class="btn ghost theme-toggle" id="btn-theme" title="Switch between day and night" aria-label="Switch between day and night"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+          <button class="btn ghost theme-toggle" type="button" id="btn-look" popovertarget="look" title="Appearance and language" aria-label="Appearance and language"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg></button>
           <button class="btn ghost hidden" id="btn-signin">Sign in</button>
-          <button class="btn operator-only" id="btn-pause"><span>Pause<span class="lbl-long"> agent</span></span></button>
+          <button class="btn operator-only lbl-pause" id="btn-pause" aria-label="Pause agent"><span class="lbl-long">Pause agent</span><span class="lbl-short">Pause</span></button>
           <div class="kill-cell operator-only" role="group" aria-label="Emergency stop">
             <button class="btn danger" id="btn-stop" aria-label="Emergency stop"><span class="lbl-long">Emergency stop</span><span class="lbl-short">Stop</span></button>
             <button class="btn hidden" id="btn-clear-stop" aria-label="Clear emergency stop"><span class="lbl-long">Clear emergency stop</span><span class="lbl-short">Clear stop</span></button>
           </div>
         </div>
       </header>
+      <div class="look" id="look" popover></div>
       <div class="alerts" id="alerts"></div>
       <div class="alert critical hidden" id="connection-alert" role="status"></div>
-      <div class="room-banner" id="room-banner" aria-hidden="true"><canvas id="room-canvas"></canvas></div>
-      <div class="statusbar" id="statusbar"><div class="badges" id="badges" role="group" aria-label="Environment and service status"></div></div>
 
       <main class="layout" id="dashboard" data-view="overview">
+      <div class="room-banner" id="room-banner" aria-hidden="true"><canvas id="room-canvas"></canvas></div>
       <div class="col" data-panel="overview" id="overview" tabindex="-1">
         <h1 class="lobby-title">QuantDesk</h1>
         <section class="checkin" id="checkin" aria-label="Check-in summary" tabindex="-1" hidden>
           <div class="checkin-body" id="checkin-body"></div>
-          <button class="btn" type="button" id="briefing-play"></button>
-        </section>
-        <section class="card briefing" id="briefing" aria-labelledby="briefing-heading" hidden>
-          <h2 id="briefing-heading">The last 24 hours</h2>
-          <p class="muted" id="briefing-note" role="status"></p>
-          <button class="btn small ghost" type="button" id="briefing-close">Hide text</button>
-          <ol id="briefing-text"></ol>
         </section>
         <section class="kpis" id="kpis" aria-label="Performance summary"></section>
 
         <section class="card performance-card" id="performance-card" aria-labelledby="performance-heading">
-          <div class="card-h"><h2 id="performance-heading">Account value</h2><div class="spacer"></div>
+          <div class="card-h"><h2 id="performance-heading">Account value</h2>
+            <p class="performance-meta"><span id="equity-since">Waiting for equity snapshots</span><span>After simulated costs</span></p>
             <div class="range-control" id="equity-ranges" role="group" aria-label="Equity chart time range">
               <button type="button" data-range="day" aria-pressed="false">1D</button><button type="button" data-range="week" aria-pressed="false">1W</button><button type="button" data-range="month" aria-pressed="false">1M</button><button type="button" class="active" data-range="all" aria-pressed="true">All</button>
             </div></div>
-          <div class="performance-meta"><span id="equity-since">Waiting for equity snapshots</span><span>After simulated costs</span></div>
-          <div class="chart-tip" id="equity-tip"></div>
-           <div class="chart-wrap" id="equity-chart" role="img" aria-label="Account equity and benchmark chart"></div>
+          <div class="chart-box"><div class="chart-tip" id="equity-tip"></div>
+            <div class="chart-wrap" id="equity-chart" role="img" aria-label="Account equity and benchmark chart"></div></div>
           <div class="chart-range-note hidden" id="equity-range-note" role="status"></div>
           <div class="chart-legend" id="equity-legend"><span id="equity-keys"></span><button class="link" type="button" id="btc-toggle">Show Bitcoin</button><a class="chart-credit" href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">Charts: TradingView Lightweight Charts</a></div>
           <div class="performance-stats" id="performance-stats"></div>
         </section>
 
-        <section class="card">
+        <section class="card summary-card" id="summary-card" aria-labelledby="summary-heading">
+          <div class="card-h"><h2 id="summary-heading">Summary</h2><span class="summary-by" id="summary-by"></span><div class="spacer"></div><span id="summary-view"></span><button type="button" class="btn small" id="summary-refresh">Refresh</button></div>
+          <div class="summary-note" id="summary-note" role="status"></div>
+          <div class="card-b" id="summary"><div class="state-box loading" role="status"><span class="sr-only">Loading the summary</span><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton short"></i></div></div>
+          <div class="summary-foot" id="summary-foot" hidden><button type="button" class="link" id="summary-more" aria-expanded="false" aria-controls="summary"></button><button type="button" class="btn small" id="summary-write" hidden>Write with AI</button><span class="muted" id="summary-left"></span></div>
+        </section>
+
+        <section class="card positions-card">
           <div class="card-h"><h2>Open positions</h2><div class="spacer"></div><span class="badge" id="pos-summary">No open positions</span></div>
           <div class="card-b tbl-scroll" id="positions"></div>
         </section>
 
-        <section class="card" aria-labelledby="events-heading">
+        <section class="card events-card" aria-labelledby="events-heading">
           <div class="card-h"><h2 id="events-heading">Recent events</h2><div class="spacer"></div><a href="#journal" data-nav="journal">Open the journal</a></div>
           <ol class="card-b events" id="events"></ol>
         </section>
@@ -171,14 +187,16 @@
 
       <div class="col" data-panel="performance" hidden id="performance" tabindex="-1">
         <header class="page-h"><h1>Scoreboard</h1><p>How the paper account is doing, next to simply holding the market and next to rivals that follow one fixed rule.</p></header>
-        <section class="card" aria-labelledby="forward-heading">
-          <div class="card-h"><h2 id="forward-heading">Strategies and probes</h2></div>
-          <div class="card-b" id="pipeline-forward"></div>
-        </section>
-        <section class="card" aria-labelledby="league-heading">
-          <div class="card-h"><h2 id="league-heading" tabindex="-1">Rivals</h2><div class="spacer"></div><span class="muted card-note" id="league-rank"></span></div>
-          <div class="card-b" id="pipeline-league"></div>
-        </section>
+        <div class="score-tables">
+          <section class="card" aria-labelledby="forward-heading">
+            <div class="card-h"><h2 id="forward-heading">Strategies and probes</h2></div>
+            <div class="card-b" id="pipeline-forward"></div>
+          </section>
+          <section class="card" aria-labelledby="league-heading">
+            <div class="card-h"><h2 id="league-heading" tabindex="-1">Rivals</h2><div class="spacer"></div><span class="muted card-note" id="league-rank"></span></div>
+            <div class="card-b" id="pipeline-league"></div>
+          </section>
+        </div>
       </div>
 
       <div class="col" data-panel="pipeline" hidden id="pipeline" tabindex="-1">
@@ -187,7 +205,7 @@
           <div class="card-b hidden" id="pipeline-body">
             <div id="pipeline-totals"></div>
             <details class="record-details">
-              <summary>Admission and sole blockers by market, last <span id="pipeline-days"></span> days</summary>
+              <summary data-t>Admission and sole blockers by market, last <span id="pipeline-days"></span> days</summary>
               <div id="pipeline-admission"></div>
             </details>
             <div class="pipeline-grid"></div>
@@ -217,19 +235,26 @@
             <button class="tab operator-only" role="tab" id="tab-limits" aria-controls="tab-body" aria-selected="false" tabindex="-1" data-tab="limits">Limits &amp; controls</button>
             <button class="tab operator-only" role="tab" id="tab-system" aria-controls="tab-body" aria-selected="false" tabindex="-1" data-tab="system">System</button>
            </div>
-           <div id="research-lead"></div>
-           <section class="idea-box operator-only" id="idea-box" aria-labelledby="idea-heading">
-             <h3 id="idea-heading">Test your own idea</h3>
-             <form id="idea-form">
-               <div class="field"><label for="idea-text">Describe it in plain words. The analyst turns it into rules, then it takes the same sealed test and gates as every other idea.</label>
-                 <textarea id="idea-text" rows="3" minlength="10" maxlength="1000" required placeholder="Buy big tech stocks after three down days in a row and sell after a week"></textarea></div>
-               <div class="idea-actions"><label class="sr-only" for="idea-venue">Market</label>
-                 <select class="sel" id="idea-venue"><option value="NASDAQ">Stocks</option><option value="CRYPTO">Crypto</option></select>
-                 <button class="btn primary" type="submit" id="idea-submit">Test this idea</button>
-                 <span class="muted" id="idea-left" role="status"></span></div>
-             </form>
-             <ul class="idea-list" id="idea-list"></ul>
-           </section>
+           <div id="research-lead">
+             <div id="research-figures"></div>
+             <details class="record-details idea-box operator-only" id="idea-box">
+               <summary><h3 id="idea-heading">Test your own idea</h3> <span class="muted" id="idea-left" role="status"></span></summary>
+               <div class="two-parts">
+                 <form id="idea-form">
+                   <div class="field"><label for="idea-text">Describe it in plain words. The analyst turns it into rules, then it takes the same sealed test and gates as every other idea.</label>
+                     <textarea id="idea-text" rows="3" minlength="10" maxlength="1000" required placeholder="Buy big tech stocks after three down days in a row and sell after a week"></textarea></div>
+                   <div class="idea-actions"><label class="sr-only" for="idea-venue">Market</label>
+                     <select class="sel" id="idea-venue"><option value="NASDAQ">Stocks</option><option value="CRYPTO">Crypto</option></select>
+                     <button class="btn primary" type="submit" id="idea-submit">Test this idea</button></div>
+                 </form>
+                 <ul class="idea-list" id="idea-list"></ul>
+               </div>
+             </details>
+             <details class="record-details why-fail" id="why-fail" hidden>
+               <summary><h3>Why ideas fail</h3> <span class="muted" id="why-top"></span></summary>
+               <div id="why-body"></div>
+             </details>
+           </div>
            <div role="tabpanel" tabindex="0" aria-labelledby="tab-research" id="tab-body"></div>
       </div>
 
@@ -237,7 +262,8 @@
         <header class="page-h"><h1 id="floor-heading">Trading floor</h1><p>The analyst, every strategy and probe, and the rivals. Each one acts out its latest recorded result.</p></header>
         <div class="floor-scene" id="floor-scene">
           <div class="floor-wall"><canvas id="floor-wall" aria-hidden="true"></canvas><dl class="floor-board" id="floor-board"></dl></div>
-          <p class="floor-note" id="floor-note" aria-hidden="true"></p>
+          <div class="floor-bar"><p class="floor-note" id="floor-note" aria-hidden="true"></p>
+            <details class="record-details floor-key"><summary>What decides how they act</summary><div id="floor-key"></div></details></div>
           <div class="floor-rooms" id="floor-rooms">
             <section><h3>Analyst</h3><ul></ul></section>
             <section><h3>Strategies and probes</h3><ul></ul></section>
@@ -245,19 +271,21 @@
             <section><h3>Crypto rivals</h3><ul></ul></section>
           </div>
         </div>
-        <details class="record-details floor-key"><summary>What decides how they act</summary><div id="floor-key"></div></details>
       </section>
 
       <section class="col time" data-panel="time" hidden id="time" tabindex="-1" aria-labelledby="time-heading">
         <header class="page-h"><h1 id="time-heading">Time machine</h1><p>Pick any past moment and see what the desk knew, held and decided then.</p></header>
         <form class="time-controls" id="time-controls">
-          <button class="btn" type="button" data-step="earlier">Earlier entry</button>
-          <button class="btn" type="button" data-step="later">Later entry</button>
-          <label>Go to <input type="datetime-local" id="time-exact" required></label>
+          <div class="time-now" id="time-now" role="status"><h3 id="time-at"></h3><p id="time-summary"></p></div>
+          <div class="time-figures" id="time-figures"></div>
+          <div class="time-steps">
+            <button class="btn" type="button" data-step="earlier" aria-disabled="true">Earlier entry</button>
+            <button class="btn" type="button" data-step="later" aria-disabled="true">Later entry</button>
+            <label>Go to <input type="datetime-local" id="time-exact" required></label>
+          </div>
           <div class="time-track"><div id="time-line" aria-hidden="true"></div>
             <input type="range" id="time-slider" step="any" disabled aria-label="Moment to look at"></div>
         </form>
-        <div class="time-now" id="time-now" role="status"><h3 id="time-at"></h3><p id="time-summary"></p></div>
         <div class="time-grid" id="time-grid"></div>
         <details class="record-details time-about"><summary>What this can and cannot show</summary>
           <p>Everything above was on record at that moment. Later changes, such as a new verdict on a test or a strategy that was retired, are taken back out. Record numbers match the other pages, which show today's version.</p>
@@ -266,32 +294,35 @@
       </section>
 
       <section class="col journal" data-panel="journal" hidden id="journal" tabindex="-1" aria-labelledby="journal-heading">
-        <header class="page-h"><h1 id="journal-heading">Journal</h1><p>Everything the desk did and why, in the order it happened.</p> <span class="badge" id="live-badge"><span class="dot"></span>connecting</span></header>
-        <div class="journal-grid">
-          <div class="card ask operator-only">
-            <h2>Ask the desk</h2>
-            <p class="muted ask-note">Answers point to stored records.</p>
-            <form id="ask-form">
-              <label class="sr-only" for="ask-input">Your question</label>
-              <input id="ask-input" placeholder="What’s behind the latest decision?" maxlength="500">
-              <button class="btn primary" type="submit">Ask</button>
-            </form>
-            <div class="suggest" id="suggest"></div>
-            <div class="answer" id="answer"></div>
+        <header class="page-h"><h1 id="journal-heading">Journal</h1><p id="journal-lead">Everything the desk did and why, in the order it happened.</p></header>
+        <div class="journal-bar">
+          <div id="journal-views"></div>
+          <span class="badge" id="live-badge"><span class="dot"></span>connecting</span>
+          <button class="btn small operator-only" type="button" id="btn-ask" aria-expanded="false" aria-controls="ask-panel">Ask the desk</button>
+        </div>
+        <div class="card ask operator-only" id="ask-panel" hidden>
+          <form id="ask-form">
+            <label class="sr-only" for="ask-input">Your question</label>
+            <input id="ask-input" placeholder="What’s behind the latest decision?" maxlength="500">
+            <button class="btn primary" type="submit">Ask</button>
+          </form>
+          <div class="ask-help"><div class="suggest" id="suggest"></div>
             <button class="btn small" type="button" id="btn-chats" aria-haspopup="dialog">Earlier questions</button>
-          </div>
-          <div class="card journal-log">
-            <div class="journal-tools">
-              <div class="filters" id="filters" role="group" aria-label="Show"></div>
-              <div class="journal-search">
-                <label for="journal-search">Search journal</label>
-                <input type="search" id="journal-search" placeholder="Words, a symbol, or #ID" autocomplete="off" maxlength="120" aria-describedby="journal-search-note">
-                <p id="journal-search-note" class="muted">Searches the whole journal: words, a symbol or strategy name, or #ID for a record.</p>
-              </div>
+            <p class="muted">Answers point to stored records.</p></div>
+          <div class="answer" id="answer"></div>
+        </div>
+        <div id="trade-journal"><div class="card tj-tools" id="trade-filters"></div><div id="trade-view"></div></div>
+        <div class="card journal-log" id="journal-log" hidden>
+          <div class="journal-tools">
+            <div class="filters" id="filters" role="group" aria-label="Show"></div>
+            <div class="journal-search">
+              <label class="sr-only" for="journal-search">Search journal</label>
+              <input type="search" id="journal-search" placeholder="Words, a symbol, or #ID" autocomplete="off" maxlength="120" aria-describedby="journal-search-note">
             </div>
-            <p id="journal-results" class="journal-results muted" role="status"></p>
-            <div class="feed" id="feed"></div>
+            <p id="journal-search-note" class="muted">Searches the whole journal: words, a symbol or strategy name, or #ID for a record.</p>
           </div>
+          <p id="journal-results" class="journal-results muted" role="status"></p>
+          <div class="feed" id="feed"></div>
         </div>
       </section>
       </main>
@@ -300,6 +331,6 @@
 
   <div id="drawer-root"></div>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
-  <script type="module" src="/static/app.js?v=building"></script>
+  <script type="module" src="/static/app.js?v=dense"></script>
 </body>
 </html>
