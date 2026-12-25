@@ -63,7 +63,7 @@ export function redraw(body, html) {
   if (same) body.querySelector(at.localName + same)?.focus({ preventScroll: true });
 }
 // After "Show more" the keyboard goes on at the first new row.
-export const focusRow = (list, index) => list?.children[index]?.querySelector("a, button, summary")?.focus({ preventScroll: true });
+export const focusRow = (list, index) => [...list?.children || []].filter((row) => !row.matches(".detail-row"))[index]?.querySelector("a, button, summary")?.focus({ preventScroll: true });
 
 $("#tab-body").addEventListener("change", (e) => {
   if (e.target.id === "research-sort") changeResearchSort(e.target.value);

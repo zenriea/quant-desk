@@ -7,8 +7,7 @@
   .journal-grid { grid-template-columns: minmax(0, 1fr); }
   .ask { grid-column: 1; grid-row: auto; position: static; }
   .ask form { grid-template-columns: minmax(0, 1fr) auto; }
-  .performance-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .performance-stat .label { min-height: 0; }
+  .score-tables { grid-template-columns: minmax(0, 1fr); }
   #tab-body:has(> .market-price) { grid-template-columns: minmax(0, 1fr); }
   .market-events { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .market-events .event-h { display: block; }
@@ -108,7 +107,7 @@
   .floor-scene { padding-inline: 0 !important; }
   .pipeline-card { margin-inline: 0 !important; }
   #pipeline-body { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); }
-  .card-h, .card-b, .chart-legend, .performance-stats, .performance-meta, .chart-tip { padding-inline: var(--gutter); }
+  .card-h, .card-b, .chart-legend, .performance-stats { padding-inline: var(--gutter); }
   .chart-wrap { margin-inline: 6px; }
   #equity-chart:not(.collapsed) { height: 220px !important; }
   .chart-credit { margin-left: 0; }
@@ -140,10 +139,12 @@
   .confirm-dialog form { padding: 22px 20px; }
   .confirm-actions { flex-direction: column-reverse; }
   .confirm-actions .btn { width: 100%; }
-  #pipeline-league :is(th, td):nth-child(2) { display: none; }
-  /* keep the ranking column on screen */
+  .figure-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .score-tbl .line { display: none; }  /* keep the names whole and the last column on screen */
+  .chart-legend { align-items: center; }
+  .score-tbl tr:not(.detail-row) > :is(td, tbody th) { padding-block: 11px; }
   .market-price { padding-inline: var(--gutter); }
-  .market-pick .sel, .deals-bar .sel, .seg button, #crash-form input { min-height: 44px; }
+  .market-pick .sel, .deals-bar .sel, .col .seg button, #crash-form input { min-height: 44px; }
   #crash-form { grid-template: auto auto auto auto / repeat(3, minmax(0, 1fr)); }
   #crash-form .btn { grid-area: 4 / 1 / 5 / 4; margin-top: 10px; }
   .crash-tbl :is(th, td), .regime-tbl :is(th, td) { padding-inline: 4px; }

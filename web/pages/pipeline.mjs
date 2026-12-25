@@ -1,10 +1,12 @@
 // Why the desk is or is not trading.
-import { checkinSummary, formatMoney as money, gateCount, gateLabel, holdoutLabel, journalPresentation, LEAGUE_DAYS, leagueRows,
+import { checkinSummary, dateFormat, formatMoney as money, gateCount, gateLabel, holdoutLabel, journalPresentation, LEAGUE_DAYS, leagueRows,
   readable, strategyName, tradingVerdict } from "../ui-model.mjs";
 import { $, isOperator, state } from "../core/state.mjs";
 import { ago, day, dt, esc, kv, num, pct, pp, rich, signCls, venueName } from "../core/format.mjs";
-import { spark } from "../components/ui.mjs";
+import { plural, t } from "../core/i18n.mjs";
+import { moreButton, spark } from "../components/ui.mjs";
 import { actionTime } from "./overview.mjs";
+import { focusRow, redraw } from "./records.mjs";
 
 // Keep native disclosures mounted. Skip unchanged sections so a storage update
 // doesn't disturb text selection or keyboard focus on a candidate or gate.
@@ -13,41 +15,64 @@ export function updatePipelineSection(selector, html) {
   const section = $(selector);
   // A submitted manual probe temporarily disables its button until refresh.
   if (pipelineMarkup.get(section) === html && !section.querySelector("[data-probe]:disabled")) return;
-  section.innerHTML = html;
+  redraw(section, html);
   pipelineMarkup.set(section, html);
 }
 
-const RIVAL_STYLE = {
-  "Equal weight": "Holds everything in equal parts", "20-day trend": "Holds what is above its 20-day average",
-  "Weekly momentum": "Holds the 5 biggest 20-day risers", "Dip buyer": "Buys sharp drops, sells the recovery",
-  "Breakout chaser": "Buys new 20-day highs, sells 10-day lows", "Low volatility": "Holds the 5 calmest symbols",
+// What each rival is called and the one rule it follows. The records keep the English name.
+export const RIVAL = {
+  "Equal weight": [t("Equal weight"), t("Holds everything in equal parts.")], "20-day trend": [t("20-day trend"), t("Holds what is above its 20-day average.")],
+  "Weekly momentum": [t("Weekly momentum"), t("Holds the 5 biggest 20-day risers.")], "Dip buyer": [t("Dip buyer"), t("Buys sharp drops and sells the recovery.")],
+  "Breakout chaser": [t("Breakout chaser"), t("Buys new 20-day highs and sells 10-day lows.")], "Low volatility": [t("Low volatility"), t("Holds the 5 calmest symbols.")],
 };
-function forwardTables(s) {
-  const { sleeves = [], baselines = [] } = s.pipeline.forward || {};
-  const table = (caption, heads, rows) => `<div class="tbl-scroll"><table class="tbl forward-tbl"><caption>${caption}</caption>
-    <thead><tr>${heads.map((h, i) => `<th scope="col"${i > 1 ? ' class="r"' : ""}>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
-  const row = (name, sub, curve, label, cells) => `<tr><th scope="row">${name}<div class="muted cell-sub">${sub}</div></th>
-    <td>${spark(curve || [], `${label}: return since the start`)}</td>${cells.map((c) => `<td class="r num">${c}</td>`).join("")}</tr>`;
-  const ret = (v) => `<span class="${signCls(v)}">${pct(v)}</span>`;
-  const league = leagueRows(baselines, s.account, state.equityRows, s.now);
-  const desk = league.find((b) => b.desk), ranked = league.filter((b) => b.rank).length;
-  const why = !desk.invested ? "your desk has not invested yet" : desk.excess == null ? "no benchmark to compare your desk with" : desk.days < LEAGUE_DAYS ? `your desk is ranked after ${LEAGUE_DAYS} days` : "nothing to rank your desk against yet";
-  const heads = ["Name", "Since start", "Period", "Exposure", "Return", "Vs. benchmark", "Worst drawdown", "Costs", "Closed trades"];
-  const share = (v) => v == null ? "–" : pct(v, v < 0.1 ? 1 : 0, false), life = (b) => b.days >= 1 ? `${Math.floor(b.days)} d` : "under 1 d";
-  const books = (rows) => rows.map((b) => { const place = b.rank ? `${b.rank}. ` : "";
-    return b.desk ? row(`${place}<b>Your desk</b>`, `The AI analyst's account${s.account.idle.pnl ? ", without idle cash in QQQ" : ""}${b.started ? `, since ${day(b.started)}` : ""}`, b.curve, b.name,
-      [life(b), share(b.exposure), ret(b.total_return), b.excess == null ? "–" : pp(b.excess), pct(b.drawdown), "–", "–"])
-      : row(`${place}${esc(b.name)}`, `${esc(RIVAL_STYLE[b.name] || "")}<br>${venueName(b.venue)}, ${b.symbols.length} symbols${b.speculative?.length ? ` (${b.speculative.length} speculative)` : ""}, since ${day(b.started)}`,
-        b.curve, `${b.venue} ${b.name}`, [life(b), share(b.exposure), ret(b.total_return), pp(b.excess), pct(b.drawdown), money(b.fees + b.slippage), b.completed]); });
-  const cash = league.filter((b) => !b.invested);
-  return { rank: !baselines.length ? "not started" : desk.rank ? `your desk is ${desk.rank} of ${ranked}` : why,
-    sleeves: sleeves.length ? table("Strategies and probes", ["Name", "Since start", "Return", "P&amp;L"], sleeves.map((b) => row(
-      `<a href="#" data-strat="${b.id}">${esc(strategyName(b.name))}</a>`, `${b.probe ? "Probe" : "Validated"}, ${venueName(b.venue)}, since ${dt(b.started_at)}`,
-      b.curve, strategyName(b.name), b.unit_return == null ? ["waiting", "–"] : [ret(b.unit_return), money(b.pnl)]))) : `<p class="muted">No strategy or probe has started yet.</p>`,
-    league: baselines.length ? `<p class="secondary section-lead">Return minus each book's own benchmark over its own period. Periods and exposure differ, so read them together. A book is ranked once it has ${LEAGUE_DAYS} days of records and has invested.</p>
-      ${cash.length < league.length ? table("Benchmark comparisons", heads, books(league.filter((b) => b.invested))) : ""}
-      ${cash.length ? table("Not invested yet, so nothing to compare", heads, books(cash)) : ""}` : `<p class="muted">The comparison books start with the next market update.</p>` };
+// How many rows show at first; the button under a list shows the rest.
+const shown = { sleeves: 6, league: 8, waiting: 3 }, openBooks = new Set();
+const ret = (v) => `<span class="${signCls(v)}">${pct(v)}</span>`;
+const shortDay = (ts) => dateFormat({ month: "short", day: "numeric" }).format(ts * 1000);
+const table = (id, caption, heads, rows) => `<table class="tbl score-tbl"><caption>${caption}</caption><thead><tr>${heads.map(([text, name = ""]) => `<th scope="col" class="${name}">${text}</th>`).join("")}</tr></thead><tbody id="${id}-rows">${rows.join("")}</tbody></table>`;
+const chart = (curve, name) => `<td class="line">${spark(curve || [], t("{name}: return since the start", { name }))}</td>`;
+function sleeves(s) {
+  const all = s.pipeline.forward?.sleeves || [];
+  if (!all.length) return `<p class="muted">${t("No strategy or probe has started yet.")}</p>`;
+  const rows = all.slice(0, shown.sleeves).map((b) => { const name = strategyName(b.name);
+    return `<tr><th scope="row"><a class="two-lines" href="#" data-strat="${b.id}">${esc(name)}</a><div class="cell-sub">${b.probe ? `<span class="probe-chip">${t("Probe")}</span>` : `<span class="strategy-chip">${t("Strategy")}</span>`}
+      <span class="muted">${t("{market}, since {day}", { market: venueName(b.venue), day: shortDay(b.started_at) })}</span></div></th>${chart(b.curve, name)}
+      <td class="r num">${b.unit_return == null ? t("waiting") : ret(b.unit_return)}</td><td class="r num">${b.unit_return == null ? "–" : money(b.pnl)}</td></tr>`; });
+  return `${table("sleeves", t("Strategies and probes"), [[t("Name")], [t("Since start"), "line"], [t("Return"), "r"], [t("Profit or loss"), "r"]], rows)}
+    ${moreButton("sleeves", Math.min(shown.sleeves, all.length), all.length, all.length)}`;
 }
+function league(s) {
+  const rivals = s.pipeline.forward?.baselines || [], books = leagueRows(rivals, s.account, state.equityRows, s.now);
+  const desk = books.find((b) => b.desk), ranked = books.filter((b) => b.rank).length, invested = books.filter((b) => b.invested), waiting = books.filter((b) => !b.invested);
+  const rank = !rivals.length ? t("not started") : desk.rank ? t("your desk is {rank} of {n}", { rank: desk.rank, n: ranked }) : !desk.invested ? t("your desk has not invested yet")
+    : desk.excess == null ? t("no benchmark to compare your desk with") : desk.days < LEAGUE_DAYS ? t("your desk is ranked after {n} days", { n: LEAGUE_DAYS }) : t("nothing to rank your desk against yet");
+  if (!rivals.length) return { rank, html: `<p class="muted">${t("The comparison books start with the next market update.")}</p>` };
+  const share = (v) => v == null ? "–" : pct(v, v < 0.1 ? 1 : 0, false);
+  const row = (b) => {
+    const key = b.desk ? "desk" : `${b.venue}:${b.name}`, isOpen = openBooks.has(key), [name, rule] = b.desk ? [b.name, s.account.idle.pnl ? t("The AI analyst's account, without idle cash in QQQ.") : t("The AI analyst's account.")] : RIVAL[b.name] || [b.name, ""];
+    const facts = [[t("Period"), b.days >= 1 ? t("{n}d", { n: Math.floor(b.days) }) : t("under 1 day")], [t("Exposure"), share(b.exposure)], [t("Worst drawdown"), pct(b.drawdown)],
+      [t("Costs"), b.desk ? "–" : money(b.fees + b.slippage)], [t("Closed trades"), b.desk ? "–" : b.completed]];
+    const about = [esc(rule), b.symbols && plural(b.symbols.length, "1 symbol", "{n} symbols") + (b.speculative?.length ? ` (${t("{n} of them speculative", { n: b.speculative.length })})` : "") + ".", b.started && t("Started {day}.", { day: day(b.started) })].filter(Boolean).join(" ");
+    return `<tr class="clickable${b.desk ? " desk-book" : ""}" data-book="${esc(key)}"><th scope="row"><div><button type="button" class="row-toggle" data-book-toggle="${esc(key)}" aria-expanded="${isOpen}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span>${b.rank ? `${b.rank}. ` : ""}${esc(name)}</span></button>
+      ${b.desk ? "" : `<span class="muted cell-sub">${venueName(b.venue)}</span>`}</div></th>${b.invested ? `${chart(b.curve, b.desk ? name : `${venueName(b.venue)} ${name}`)}<td class="r num">${ret(b.total_return)}</td><td class="r num">${b.excess == null ? "–" : pp(b.excess)}</td>
+      ${facts.map(([, value]) => `<td class="r num more-col">${value}</td>`).join("")}` : `<td class="r muted">${b.started ? day(b.started) : "–"}</td>`}</tr>
+      ${isOpen ? `<tr class="detail-row"><td colspan="9"><p>${about}</p>${b.invested ? `<dl class="book-facts">${facts.map(([label, value]) => `<div><dt>${label}</dt><dd class="num">${value}</dd></div>`).join("")}</dl>` : ""}</td></tr>` : ""}`;
+  };
+  return { rank, html: `${invested.length ? `${table("league", t("Compared with their benchmarks"), [[t("Name")], [t("Since start"), "line"], [t("Return"), "r"], [t("Vs. benchmark"), "r"], ...[t("Period"), t("Exposure"), t("Worst drawdown"), t("Costs"), t("Closed trades")].map((text) => [text, "r more-col"])], invested.filter((b, i) => i < shown.league || b.desk).map(row))}${moreButton("league", Math.min(shown.league, invested.length), invested.length, invested.length)}` : ""}
+    ${waiting.length ? `${table("waiting", t("Not invested yet, so nothing to compare"), [[t("Name")], [t("Started"), "r"]], waiting.slice(0, shown.waiting).map(row))}${moreButton("waiting", Math.min(shown.waiting, waiting.length), waiting.length, waiting.length)}` : ""}
+    <details class="gate-more" id="league-how"><summary id="league-how-toggle">${t("How the ranking works")}</summary>
+      <p>${t("Each rival follows one fixed rule with its own simulated $100,000 and a list of symbols frozen at its start. Rivals use no AI and never touch your account.")}</p>
+      <p>${t("Books start on different days, so the ranking uses a book's return minus the return of its own benchmark over the same time. A book is ranked once it has {n} days of records and has invested. Periods and exposure differ, so read them together.", { n: LEAGUE_DAYS })}</p></details>` };
+}
+document.addEventListener("click", (e) => {
+  const key = !e.target.closest("a, .detail-row") && e.target.closest("[data-book]")?.dataset.book, name = e.target.closest("[data-more='sleeves'], [data-more='league'], [data-more='waiting']")?.dataset.more;
+  if (!key && !name) return;
+  if (key) openBooks.has(key) ? openBooks.delete(key) : openBooks.add(key);
+  const from = shown[name];
+  if (name) shown[name] = Infinity;
+  renderPipeline(state.s);
+  if (name) focusRow($(`#${name}-rows`), from);
+});
 
 function marketAdmission(venue, d) {
   const failures = Object.entries(d.failures);
@@ -98,13 +123,10 @@ export function renderPipeline(s) {
   renderCheckin(s, v);
   updatePipelineSection("#pipeline-totals", `
     <div class="funnels">${funnel(`Research in the last ${p.window_days} days`, research)}${funnel("Trading now", trading, true)}</div>`);
-  const forward = forwardTables(s);
-  updatePipelineSection("#pipeline-forward", `<p class="muted">Each series starts on its own date.</p>${forward.sleeves}`);
-  $("#league-rank").textContent = forward.rank;
-  updatePipelineSection("#pipeline-league", `
-      <p class="muted">Each rival follows one fixed rule with its own simulated $100,000 and a symbol list frozen at its start. Rivals use no AI and never touch your account.
-        Books start on different days, so the ranking uses “Vs. benchmark”: a book's return minus its own benchmark's since it started.</p>
-      ${forward.league}`);
+  const { rank, html } = league(s);
+  updatePipelineSection("#pipeline-forward", sleeves(s));
+  $("#league-rank").textContent = rank;
+  updatePipelineSection("#pipeline-league", html);
   $("#pipeline-days").textContent = p.window_days;
   updatePipelineSection("#pipeline-admission", `
       <p>A sole blocker is the only gate an experiment failed.</p>
