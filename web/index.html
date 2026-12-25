@@ -45,9 +45,11 @@
   <link rel="modulepreload" href="/static/pages/records.mjs">
   <link rel="modulepreload" href="/static/pages/research.mjs">
   <link rel="modulepreload" href="/static/pages/strategies.mjs">
+  <link rel="modulepreload" href="/static/pages/summary.mjs">
   <link rel="modulepreload" href="/static/pages/system.mjs">
   <link rel="modulepreload" href="/static/pages/time.mjs">
   <link rel="modulepreload" href="/static/pages/topbar.mjs">
+  <link rel="modulepreload" href="/static/summary-model.mjs">
   <link rel="modulepreload" href="/static/ui-model.mjs">
 </head>
 <body>
@@ -161,12 +163,19 @@
           <div class="performance-stats" id="performance-stats"></div>
         </section>
 
-        <section class="card">
+        <section class="card summary-card" id="summary-card" aria-labelledby="summary-heading">
+          <div class="card-h"><h2 id="summary-heading">Summary</h2><span class="summary-by" id="summary-by"></span><div class="spacer"></div><span id="summary-view"></span><button type="button" class="btn small" id="summary-refresh">Refresh</button></div>
+          <div class="summary-note" id="summary-note" role="status"></div>
+          <div class="card-b" id="summary"><div class="state-box loading" role="status"><span class="sr-only">Loading the summary</span><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton short"></i></div></div>
+          <div class="summary-foot" id="summary-foot" hidden><button type="button" class="link" id="summary-more" aria-expanded="false" aria-controls="summary"></button><button type="button" class="btn small" id="summary-write" hidden>Write with AI</button><span class="muted" id="summary-left"></span></div>
+        </section>
+
+        <section class="card positions-card">
           <div class="card-h"><h2>Open positions</h2><div class="spacer"></div><span class="badge" id="pos-summary">No open positions</span></div>
           <div class="card-b tbl-scroll" id="positions"></div>
         </section>
 
-        <section class="card" aria-labelledby="events-heading">
+        <section class="card events-card" aria-labelledby="events-heading">
           <div class="card-h"><h2 id="events-heading">Recent events</h2><div class="spacer"></div><a href="#journal" data-nav="journal">Open the journal</a></div>
           <ol class="card-b events" id="events"></ol>
         </section>

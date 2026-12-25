@@ -254,9 +254,9 @@ def write(lang: str, progress) -> dict:
         try:
             answer, call = llm.call("summary", SYSTEM, _prompt(facts, lang, now), SCHEMA, max_tokens=4000)
         except BudgetExceeded as e:
-            raise Refused("budget", str(e)) from None
+            raise Refused("budget", str(e).removeprefix("summary: ")) from None
         except LLMError as e:
-            raise Refused("provider", str(e)) from None
+            raise Refused("provider", str(e).removeprefix("summary: ")) from None
         progress("check", "Checking every sentence against the records")
         content, left, had = check(answer, facts, lang)
         ok = left >= 2 and left * 2 >= had

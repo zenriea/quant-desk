@@ -72,8 +72,9 @@ def test_no_column_is_clipped_on_a_laptop(desk):
     for width in (1920, 1440, 1200):
         page.set_viewport_size({"width": width, "height": 900})
         assert positions.evaluate(OVERFLOW) <= 0, width
-        # Beside the building a narrow window has no room for the weight, so the opened row says it (below).
-        pw.expect(positions.get_by_role("columnheader", name="Weight", include_hidden=True)).to_be_visible(visible=width > 1200)
+        # Beside the events only a wide window has room for the mark, so the opened row says it, with the cost and the weight (below).
+        pw.expect(positions.get_by_role("columnheader", name="Mark", include_hidden=True)).to_be_visible(visible=width > 1440)
+        pw.expect(positions.get_by_role("columnheader", name="Unrealized")).to_be_visible()
     row = positions.locator("[data-pos]").first
     pw.expect(row).to_contain_text("5.7179")
     pw.expect(row).not_to_contain_text("quote mid")
@@ -81,6 +82,7 @@ def test_no_column_is_clipped_on_a_laptop(desk):
     row.get_by_role("button").click()
     detail = positions.locator(".detail-row")
     pw.expect(detail).to_contain_text("quote mid")
+    assert positions.evaluate(OVERFLOW) <= 0
     pw.expect(detail).to_contain_text("GMT+3")
     pw.expect(detail).to_contain_text("5.7179 at 157.40, 0.9% of the account")
     pw.expect(detail).to_contain_text("with thr = 84")
