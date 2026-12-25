@@ -147,18 +147,26 @@ def failing_sources() -> list[dict]:
     return [d for d in store.status_all() if not d["ok"] and d["key"].split(":", 1)[-1] in followed]
 
 
+_CLOSE = "SELECT ts, close FROM bars WHERE symbol=? AND timeframe='15m' AND ts<=? ORDER BY ts DESC LIMIT 1"
+
+
+def _last_close(symbol: str, now: float):
+    """The newest 15-minute close, or None when it is missing or old."""
+    from .marketdata import freshness
+    venue = venues.venue_of(symbol)
+    last = db.q1(_CLOSE, (symbol, freshness.published_cutoff(venue, now)))
+    return last if last and freshness.bars_current(venue, last["ts"], now, 2) else None
+
+
 def _day_move(symbol: str, now: float) -> dict | None:
     """The newest close against the session before, or against a day earlier for crypto. None unless both are stored and current."""
-    from .marketdata import freshness
     if db.get_meta(f"basis_hold:{symbol}") or db.get_meta(f"refresh:{symbol}:15m"):
         return None  # closes from before and after a split may be mixed
-    venue = venues.venue_of(symbol)
-    close = "SELECT ts, close FROM bars WHERE symbol=? AND timeframe='15m' AND ts<=? ORDER BY ts DESC LIMIT 1"
-    last = db.q1(close, (symbol, freshness.published_cutoff(venue, now)))
-    if not last or not freshness.bars_current(venue, last["ts"], now, 2):
+    last = _last_close(symbol, now)
+    if not last:
         return None
-    due = last["ts"] - 86400 if venue == "CRYPTO" else venues.last_close_before(last["ts"] // 86400 * 86400) - 900
-    first = db.q1(close, (symbol, due))
+    due = last["ts"] - 86400 if venues.venue_of(symbol) == "CRYPTO" else venues.last_close_before(last["ts"] // 86400 * 86400) - 900
+    first = db.q1(_CLOSE, (symbol, due))
     if not first or due - first["ts"] > 1800:
         return None
     return {"change": last["close"] / first["close"] - 1, "at": last["ts"] + 900, "since": first["ts"] + 900}
@@ -242,7 +250,7 @@ def briefing(now: float, operator: bool = False) -> list[dict]:
         if held:
             top = max(held, key=sizes.get)
             fact("largest", "account records", now, symbol=top, value=sizes[top] / eb["equity"], limit=limits["max_position_pct"])
-    stale = [s for s in moves if not moves[s]]
+    stale = [s for s in moves if not moves[s] and not _last_close(s, now)]  # a current price without an earlier one is not old
     if stale or eb["unpriced"]:
         fact("stale", "15-minute closes", now, n=len(stale), of=len(moves), held=[s for s in stale if s in held], unpriced=eb["unpriced"])
     failing = failing_sources()

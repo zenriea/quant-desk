@@ -88,7 +88,8 @@ def test_a_move_needs_two_current_closes(env):
     bars("AAPL", (18.25 * 3600, 260.0), (42.25 * 3600, 250.0))
     db.set_meta("basis_hold:AAPL", "a split is being checked")
     f = facts()
-    assert not any(k.startswith("move:") for k in f) and f["stale"]["n"] == f["stale"]["of"]
+    assert not any(k.startswith("move:") for k in f)
+    assert f["stale"]["n"] == f["stale"]["of"] - 2  # QQQ and AAPL have a current price, only nothing to compare it with
 
 
 def test_a_controlled_stop_is_a_risk_and_hides_the_research_schedule(env):

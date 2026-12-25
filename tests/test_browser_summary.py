@@ -162,3 +162,39 @@ def test_on_a_phone_the_cards_stand_in_one_column(lobby):
     assert tops == sorted(tops)
     small = page.locator("#summary-card button").evaluate_all("els => els.map(e => [e.id, e.getBoundingClientRect().height]).filter(([, h]) => h && h < 44)")
     assert small == [] and page.evaluate("document.documentElement.scrollWidth") == 390
+
+
+@pytest.mark.parametrize("written", ["before", "after"])
+def test_nothing_of_the_operator_is_left_after_signing_out_of_a_public_desk(lobby, written):
+    page, pw, go, _, _ = lobby
+    session = {"authenticated": True, "password_required": True, "public_view": True, "anonymous": False, "role": "operator"}
+    page.route("**/api/session", lambda route: route.fulfill(json=session))
+    page.route("**/api/ask/stream", lambda route: route.fulfill(content_type="application/x-ndjson", body=json.dumps(
+        {"type": "answer", "answer": "An answer for the operator.", "author": "rules", "ts": view["now"], "citations": []}) + "\n"))
+    page.add_init_script("""const real = window.fetch; window.fetch = async (path, init) => {
+        if (path !== "/api/summary" || init?.method !== "POST") return real(path, init);
+        await new Promise((done) => { window.finish = done; });
+        return new Response(JSON.stringify(window.answer) + "\\n"); };""")
+    view = go()
+    page.evaluate("(answer) => { window.answer = answer; }", {"type": "answer", **view, "written": _written(view["now"])})
+    page.locator("#ask-input").evaluate("(el) => { el.value = 'Why cash?'; el.form.requestSubmit(); }")
+    pw.expect(page.locator("#answer")).to_contain_text("An answer for the operator.")
+    page.evaluate("location.hash = 'overview'")
+    page.get_by_role("button", name="Write with AI").click()
+    if written == "before":
+        page.evaluate("finish()")
+        pw.expect(page.locator("#summary")).to_contain_text("An unconfirmed headline names NVDA.")
+
+    def signed_out(route):
+        session.update(role="viewer", anonymous=True)
+        del page.view["ai"]
+        route.fulfill(json={"ok": True})
+    page.route("**/api/logout", signed_out)
+    page.evaluate("document.querySelector('#btn-logout').click()")
+    pw.expect(page.locator("html")).to_have_attribute("data-role", "viewer")
+    pw.expect(page.locator("#btn-signin")).to_have_count(1)
+    page.evaluate("window.finish?.()")
+    page.wait_for_timeout(1000)
+    pw.expect(page.locator("#summary-card")).to_contain_text("By fixed rules, no AI")
+    left = page.evaluate("document.documentElement.outerHTML")
+    assert "An unconfirmed headline names NVDA." not in left and "An answer for the operator." not in left

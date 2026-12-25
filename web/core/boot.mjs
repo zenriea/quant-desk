@@ -9,6 +9,7 @@ import { showLogin, stopUpdates } from "../pages/login.mjs";
 import { renderAlerts, renderBadges, sayHealth } from "../pages/topbar.mjs";
 import { renderBeliefs, renderEvents, renderKPIs, renderNow } from "../pages/overview.mjs";
 import { SUMMARY, loadSummary } from "../pages/summary.mjs";
+import { forgetNotes } from "../pages/trade-notes.mjs";
 import { loadEquity } from "../pages/equity.mjs";
 import { renderPipeline } from "../pages/pipeline.mjs";
 import { loadResearchTotals, placeHouse, renderHouse } from "../pages/house.mjs";
@@ -37,6 +38,7 @@ const updateSummary = () => { if ($("#dashboard").dataset.view === "overview") l
 const UPDATES = [[refresh, 10000], [safe(loadEquity), 60000], [updateSummary, 60000], [safe(loadResearchTotals), 60000], [updateTab, 30000]];
 // A browser tab in the background asks for nothing and catches up when it is shown again.
 document.addEventListener("visibilitychange", () => { if (!document.hidden && state.timers.length) for (const [update] of UPDATES) update(); });
+let operatorWasHere = false;
 export async function boot() {
   if (state.booting) return;
   state.booting = true;
@@ -49,6 +51,9 @@ export async function boot() {
   $("#btn-logout").classList.toggle("hidden", !sess.password_required || state.anonymous);
   $("#btn-signin").classList.toggle("hidden", !state.anonymous);
   state.role = sess.role === "viewer" ? "viewer" : "operator";
+  // A page that held the operator's records is never handed to a visitor: loading it afresh ends every open request and forgets every text.
+  if (operatorWasHere && !isOperator()) { $("#app").classList.add("hidden"); forgetNotes({ drafts: true }); location.reload(); return; }
+  operatorWasHere = isOperator();
   document.documentElement.dataset.role = state.role;
   if (!isOperator() && operatorTab(state.tab)) state.tab = "research";
   $("#login-view").classList.add("hidden");
