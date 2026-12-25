@@ -47,7 +47,7 @@ def rows(page):
 def test_the_tabs_remember_the_choice_and_links_open_the_one_they_mean(journal):
     page, pw = journal
     page.goto(URL)
-    pw.expect(tab(page, "Trades")).to_have_attribute("aria-pressed", "true", timeout=30000)
+    pw.expect(tab(page, "Closed trades")).to_have_attribute("aria-pressed", "true", timeout=30000)
     pw.expect(rows(page)).to_have_count(12)
     pw.expect(page.locator("#journal-log")).to_be_hidden()
     page.get_by_role("button", name="Show 2 more").click()
@@ -137,7 +137,7 @@ def test_a_half_written_note_survives_new_trades_and_a_note_from_elsewhere(journ
     pw.expect(text).to_have_value("Half a thought")
     pw.expect(text).to_be_focused()
     tab(page, "Calendar").click()
-    tab(page, "Trades").click()
+    tab(page, "Closed trades").click()
     pw.expect(text).to_have_value("Half a thought")
 
     [note] = trade_notes.listing()
@@ -245,7 +245,7 @@ def test_the_calendar_leads_to_a_day_and_works_with_the_keyboard(journal):
     pw.expect(day("2026-11-08")).to_be_focused()
     page.keyboard.press("ArrowRight")
     page.keyboard.press("Enter")
-    pw.expect(tab(page, "Trades")).to_have_attribute("aria-pressed", "true")
+    pw.expect(tab(page, "Closed trades")).to_have_attribute("aria-pressed", "true")
     pw.expect(rows(page)).to_have_count(1)
     pw.expect(rows(page)).to_contain_text("−$42.00")
     pw.expect(page.locator(".tj-active")).to_contain_text("Nov 9, 2026")
@@ -271,6 +271,8 @@ def test_patterns_mark_only_groups_with_enough_trades(journal):
     pw.expect(summary).not_to_contain_text("DOGE-USD")  # four losing trades are too few to say anything
     doge = page.get_by_role("row").filter(has=page.get_by_role("button", name="DOGE-USD"))
     pw.expect(doge).to_contain_text("−$68.00")
+    pw.expect(doge.get_by_text("Probe", exact=True)).to_be_visible()  # a group of probes never reads as a strategy that passed
+    pw.expect(page.get_by_role("row").filter(has=page.get_by_role("button", name="AAPL")).get_by_text("Probe", exact=True)).to_have_count(0)
     pw.expect(doge).not_to_contain_text("%")
     pw.expect(doge).not_to_contain_text("so far")
     doge.get_by_role("button").click()
@@ -291,7 +293,7 @@ def test_a_viewer_sees_the_trades_and_no_trace_of_the_notes(journal):
     pw.expect(rows(page)).to_have_count(12, timeout=30000)
     page.locator("[data-trade]").first.click()
     pw.expect(page.locator(".tj-why")).to_contain_text("Because of the rules.")
-    for name in ("Trades", "Calendar", "Patterns"):
+    for name in ("Closed trades", "Calendar", "Patterns"):
         tab(page, name).click()
         pw.expect(page.locator("#trade-journal")).not_to_contain_text(re.compile("note|secret|Mistake|Feeling", re.I))
     pw.expect(page.get_by_role("button", name="Ask the desk")).to_be_hidden()
@@ -325,7 +327,7 @@ def test_other_pages_can_open_the_log_with_a_search(journal):
     pw.expect(page.locator("#journal-results")).to_contain_text("in the full history")
     pw.expect(page.locator("#feed .entry")).to_have_count(15)  # 3, 13, 23, 43, 53 and 30 to 39, whatever section was open last
     page.reload()
-    pw.expect(tab(page, "Trades")).to_have_attribute("aria-pressed", "true", timeout=30000)  # the reader's own choice stays
+    pw.expect(tab(page, "Closed trades")).to_have_attribute("aria-pressed", "true", timeout=30000)  # the reader's own choice stays
 
 
 @pytest.mark.parametrize("theme", ("dark", "light"))

@@ -126,11 +126,11 @@
 
     <div class="workspace">
       <header class="topbar">
-        <div class="desk-health" id="desk-health" role="status"><span class="health-indicator"></span><div><b>Connecting to the desk</b><small>Waiting for the first update</small></div></div>
+        <div class="desk-health" id="desk-health"><span class="health-indicator" aria-hidden="true"></span><div><b role="status">Connecting to the desk</b><small>Waiting for the first update</small></div></div>
         <div class="statusbar" id="statusbar"><div class="badges" id="badges" role="group" aria-label="Environment and service status"></div></div>
         <div class="spacer"></div>
         <div class="operator-actions">
-          <button class="btn search-open" type="button" id="btn-search" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>Search</span><kbd>Ctrl K</kbd></button>
+          <button class="btn search-open" type="button" id="btn-search" aria-label="Search" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>Search</span><kbd>Ctrl K</kbd></button>
           <button class="btn ghost theme-toggle" id="btn-theme" title="Switch between day and night" aria-label="Switch between day and night"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
           <button class="btn ghost theme-toggle" type="button" id="btn-look" popovertarget="look" title="Appearance and language" aria-label="Appearance and language"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg></button>
           <button class="btn ghost hidden" id="btn-signin">Sign in</button>

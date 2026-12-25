@@ -37,13 +37,11 @@
 .pipeline-card { background: none; clip-path: none; }
 /* the week in one strip: the figure stands beside its name */
 #pipeline-totals { display: flex; gap: 12px 24px; padding: 10px var(--pad) 12px; background: var(--surface-1); clip-path: var(--notch); border-radius: var(--r-l); } #pipeline-totals > section { flex: 1; min-width: 0; } #pipeline-totals > section + section { padding-left: 24px; border-left: 1px solid var(--border); }
-.funnels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 48px; }
 .funnel-h { margin-bottom: 14px; font-size: 16px; font-weight: 600; color: var(--text-secondary); } #pipeline-totals .funnel-h { margin-bottom: 6px; font-size: 14px; }
 .funnel { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 20px; padding: 0; list-style: none; } #pipeline-totals .funnel { gap: 10px 16px; }
 .funnel-n { display: block; font: 400 76px/.76 var(--display); color: var(--text-muted); } .funnel li.has .funnel-n { color: var(--text-primary); } .funnel li.has.probe .funnel-n { color: var(--violet); }
 .funnel-label { display: block; margin-top: 12px; font-weight: 600; } .funnel small { display: block; font-size: 14px; color: var(--text-secondary); }
 #pipeline-totals li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; column-gap: 10px; line-height: 1.3; } #pipeline-totals .funnel-n { grid-row: span 2; align-self: center; font-size: 42px; line-height: .8; } #pipeline-totals .funnel-label { margin: 0; }
-.research-funnels { grid-template-columns: minmax(0, 4fr) minmax(0, 1.15fr); }
 /* candidates beside what blocks ideas and the probes; three columns where there is room */
 .pipeline-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: var(--gap); } .pipeline-grid > .review { grid-row: span 2; } @container desk (min-width: 1400px) { .pipeline-grid { grid-template: auto / minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr); } .pipeline-grid > .review { grid-row: auto; } }
 .pipeline-grid h3 { font-size: 24px; margin-bottom: 6px; } .pipeline-grid .bars { gap: 3px; } .pipeline-grid .bars li { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 24px; line-height: 1.35; } .pipeline-grid .bars .bar i { height: 12px; }

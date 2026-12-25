@@ -75,7 +75,7 @@ function draw() {
   const { deals, result: kind, sort } = view, part = PARTS[deals], list = lists[deals], counts = state.s?.counts || {};
   const count = (n) => n == null ? undefined : n >= MOST ? `${MOST}+` : n;
   const symbols = [...new Set((list || []).map((x) => x.symbol))].sort();
-  if (!symbols.includes(view.symbol)) view.symbol = "";
+  if (list && !symbols.includes(view.symbol)) view.symbol = "";
   const picked = deals === "trades" ? pickTrades(list || [], view) : { rows: (list || []).filter((x) => !view.symbol || x.symbol === view.symbol) };
   const { rows } = picked, options = (choices, current) => choices.map(([key, text]) => `<option value="${esc(key)}"${key === current ? " selected" : ""}>${esc(text)}</option>`).join("");
   redraw($("#tab-body"), `<section class="section deals"><div class="deals-bar">

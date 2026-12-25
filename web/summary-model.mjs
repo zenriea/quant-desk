@@ -62,9 +62,11 @@ export function factText(f) {
     case "closed": return f.n ? plural(f.n, "1 trade closed in 24 hours: {pnl} after costs.", "{n} trades closed in 24 hours: {pnl} after costs.", { pnl: money(f.pnl) }) : t("No trade closed in 24 hours.");
     case "tested": return f.n ? plural(f.n, "1 idea was tested in 24 hours, {ok} passed.", "{n} ideas were tested in 24 hours, {ok} passed.", { ok: f.ok }) : t("No idea was tested in 24 hours.");
     case "live": return t("Trading paper money now. Strategies that passed: {strategies}. Probes: {probes}.", f);
+    // Probes and strategies are never put in one word: a probe is an idea that missed a gate.
     case "started": return f.probe ? t("The probe “{name}” started trading paper money.", values) : t("The strategy “{name}” started trading paper money.", values);
     case "retired": {
       const reason = brief(readable(known(f.reason || "")));
+      if (f.probe) return !reason ? t("The probe “{name}” was retired.", values) : t("The probe “{name}” was retired: {reason}.", { ...values, reason });
       return !reason ? t("“{name}” was retired.", values) : t("“{name}” was retired: {reason}.", { ...values, reason });
     }
     case "earnings": return t("{symbol} reported earnings on {day}.", { ...values, day: sessionDay(f.at) });
@@ -85,7 +87,7 @@ export function factText(f) {
   }
 }
 
-// The same shape as the AI's version, so one function draws both.
+// The same shape as the AI's version, so one function draws both. All points: the closed card shows the first PER_SECTION of each part.
 export function freeSummary(facts) {
   const ahead = facts.filter((f) => !f.when || f.when > Date.now() / 1000);  // what has begun since is not coming up any more
   const of = (...kinds) => ahead.filter((f) => kinds.includes(f.kind)), one = (kind) => facts.find((f) => f.kind === kind);
@@ -104,7 +106,7 @@ export function freeSummary(facts) {
 
   const happened = (kind) => of(kind).filter((f) => f.n), quiet = of("closed", "tested").filter((f) => !f.n);
   const switched = (kind, many) => of(kind).length > 1 ? say(of(kind), many) : each(of(kind));
-  const list = (kind) => ({ n: of(kind).length, list: few(of(kind).map((f) => strategyName(f.name)), 2) });
+  const list = (kind) => ({ n: of(kind).length, list: few(of(kind).map((f) => f.probe ? t("{name} (probe)", { name: strategyName(f.name) }) : strategyName(f.name)), 2) });
   const developments = [...each(happened("closed")), ...switched("started", t("{n} started trading paper money: {list}.", list("started"))),
     ...switched("retired", t("{n} were retired: {list}.", list("retired"))),
     ...quiet.length > 1 ? say(quiet, t("No trade closed and no idea was tested in 24 hours.")) : each(happened("tested")), ...each(of("earnings")), ...each(of("news").slice(0, 1))];
@@ -125,7 +127,7 @@ export function freeSummary(facts) {
   const coming = [...each(of("stocks")), ...holidays, ...each(of("fed")), ...runs].sort((a, b) => soonest(a) - soonest(b));
 
   const sections = { movements, developments, risks, coming };
-  return { headline, sections: Object.fromEntries(SECTIONS.map((name) => [name, sections[name].slice(0, PER_SECTION)])), facts };
+  return { headline, sections: Object.fromEntries(SECTIONS.map((name) => [name, sections[name]])), facts };
 }
 
 // Where a sentence leads: the page or the record its first fact is about.

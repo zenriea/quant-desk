@@ -116,7 +116,7 @@ export default {
   "Close": "Kapat",
   "Use the top-bar buttons to pause, resume or open the Emergency stop confirmation. None has a keyboard shortcut.": "Duraklatmak, sürdürmek veya Acil durdurma onayını açmak için üst çubuktaki düğmeleri kullan. Hiçbirinin klavye kısayolu yoktur.",
   "The building is drawn from the desk's own records. It decides nothing.": "Bina, masanın kendi kayıtlarından çizilir. Hiçbir karar vermez.",
-  "QuantDesk is a paper-trading desk run by an AI analyst. The analyst proposes strategy ideas, and fixed statistical gates backtest them on data the idea never saw. Only ideas that pass get a small paper probe.": "QuantDesk, bir yapay zekâ analistinin yönettiği sanal işlem masasıdır. Analist strateji fikirleri önerir; sabit istatistiksel kapılar bunları fikrin hiç görmediği veride test eder. Yalnızca geçen fikirler küçük bir sanal deneme alır.",
+  "QuantDesk is a paper-trading desk run by an AI analyst. The analyst proposes strategy ideas, and fixed statistical gates backtest them on data the idea never saw. Ideas that pass every check trade with virtual money. Some that miss run as small trials, called probes.": "QuantDesk, bir yapay zekâ analistinin yönettiği sanal işlem masasıdır. Analist strateji fikirleri önerir, sabit istatistiksel kapılar da bunları fikrin hiç görmediği verilerle sınar. Her kontrolden geçen fikirler sanal parayla işlem yapar. Kalanların bir kısmı deneme adıyla küçük çapta çalışır.",
   "Every trade is simulated. No real money is involved, and nothing here is investment advice.": "Bütün işlemler simülasyondur. Gerçek para kullanılmaz ve buradaki hiçbir şey yatırım tavsiyesi değildir.",
   "Source code on GitHub": "Kaynak kodu GitHub’da",
   "Sealed test": "Mühürlü test",

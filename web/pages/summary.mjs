@@ -1,8 +1,8 @@
 // The summary card in the lobby: written from the records by fixed rules, or by the AI when the operator asks for it.
-import { SECTIONS, factText, freeSummary, sourceName, standing, target, unconfirmed } from "../summary-model.mjs";
+import { PER_SECTION, SECTIONS, factText, freeSummary, sourceName, standing, target, unconfirmed } from "../summary-model.mjs";
 import { $, isOperator, state } from "../core/state.mjs";
 import { api, stream } from "../core/api.mjs";
-import { ago, dt, esc } from "../core/format.mjs";
+import { ago, clock24, dt, esc } from "../core/format.mjs";
 import { LANGS, known, lang, t } from "../core/i18n.mjs";
 import { segments, stateBox } from "../components/ui.mjs";
 
@@ -29,11 +29,12 @@ function draw() {
   // The AI's text opens first only while it is fresh and in the reader's language.
   const byAI = written && (chosen ?? (mark.old || mark.foreign ? "records" : "ai")) === "ai";
   const summary = byAI ? written : freeSummary(view.facts);
-  $("#summary-by").innerHTML = !byAI ? t("By fixed rules, no AI")
+  $("#summary-by").innerHTML = !byAI ? t("By fixed rules, no AI, {when}", { when: clock24(view.now, true) })
     : `${t("Written {when} by {model}, figures checked against the records", { when: ago(written.ts), model: esc(written.model) })}${mark.old ? chip(t("Older than a day")) : ""}${mark.foreign ? chip(t("In {language}", { language: esc(LANGS[written.lang]?.[0] ?? written.lang) })) : ""}`;
-  const parts = SECTIONS.filter((name) => summary.sections[name]?.length).map((name) => `<section><h3>${TITLE[name]}</h3><ul>${summary.sections[name].map((item) =>
+  const points = (name) => summary.sections[name]?.slice(0, open ? undefined : PER_SECTION) ?? [];
+  const parts = SECTIONS.filter((name) => points(name).length).map((name) => `<section><h3>${TITLE[name]}</h3><ul>${points(name).map((item) =>
     `<li>${link(item, summary.facts)}${unconfirmed(item) ? ` <span class="summary-flag">${t("Unconfirmed headline")}</span>` : ""}</li>`).join("")}</ul></section>`);
-  const cited = new Set([summary.headline, ...SECTIONS.flatMap((name) => summary.sections[name] ?? [])].flatMap((item) => item?.facts ?? []));
+  const cited = new Set([summary.headline, ...SECTIONS.flatMap(points)].flatMap((item) => item?.facts ?? []));
   body.innerHTML = `${summary.headline ? `<p class="summary-lead">${link(summary.headline, summary.facts)}</p>` : ""}<div class="summary-parts">${parts.join("")}</div>
     ${open ? `<div class="summary-sources"><h3>${t("Sources")}</h3><ul>${summary.facts.filter((f) => cited.has(f.id)).map((f) => `<li>${figures(factText(f))} <span class="muted">${esc(sourceName(f))}, ${dt(f.at)}</span></li>`).join("")}</ul>
       <p class="muted">${t("Stock moves count from the close of the session before, crypto moves over 24 hours.")}</p></div>` : ""}`;
@@ -56,7 +57,7 @@ export async function loadSummary({ quiet = false } = {}) {
     const next = await api(SUMMARY);
     if (run !== latest || writing) return;
     view = next;
-    if ($('[data-retry="summary"]', note)) note.replaceChildren();
+    if ($(quiet ? '[data-retry="summary"]' : "[data-retry]", note)) note.replaceChildren();
     if (!(quiet && body.contains(document.activeElement))) draw();  // never takes a link away from under the keyboard
   } catch (err) {
     if (run !== latest || err.message === "login required") return;
@@ -77,7 +78,7 @@ async function write() {
     note.innerHTML = `<span class="sr-only">${t("The summary is ready.")}</span>`;
     draw();
   } catch (err) {
-    if (err.message !== "login required") trouble(TROUBLE[err.code] ?? t("The summary could not be written"), err.message, "summary-ai");
+    if (err.message === "login required") note.replaceChildren(); else trouble(TROUBLE[err.code] ?? t("The summary could not be written"), err.message, "summary-ai");
   } finally { writing = false; writeButton.removeAttribute("aria-disabled"); }
 }
 

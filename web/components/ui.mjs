@@ -76,10 +76,6 @@ export const icon = {
 export function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
 export const outlineIcon = (path) => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
 export const researchIcon = outlineIcon('<path d="M9 3h6m-5 0v6L4 19a1.4 1.4 0 0 0 1.2 2h13.6a1.4 1.4 0 0 0 1.2-2L14 9V3M7 15h10"/>');
-export function emptyState(title, description, action = "") {
-  return `<div class="empty-state"><span class="empty-symbol">${researchIcon}</span><h3>${esc(title)}</h3><p>${esc(description)}</p>${action}</div>`;
-}
-
 // A return line over time, with a rule at zero. Points are [ts, return].
 export function spark(points, label) {
   if (points.length < 2) return `<span class="muted">–</span>`;

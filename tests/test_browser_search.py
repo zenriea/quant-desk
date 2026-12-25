@@ -232,3 +232,31 @@ def test_the_dialog_fits_the_window(desk, width, height):  # noqa: F811
     assert row["y"] >= listed["y"] - 1 and row["y"] + row["height"] <= listed["y"] + listed["height"] + 1  # the chosen row stays in sight
     if width == 390:
         assert page.locator("#search-list [role=option]").evaluate_all("els => Math.min(...els.map(e => e.getBoundingClientRect().height))") >= 44
+
+
+def test_names_own_words_and_the_newer_parts_are_found(desk):  # noqa: F811
+    from quantdesk import clock, db, trade_notes
+
+    page, pw = desk
+    trade_notes.add(None, "2026-11-09", note="Chased the gap again", tags=["fomo"])
+    db.ex("INSERT INTO ideas(ts, text, venue, status) VALUES(?,'Buy banks after a steep curve','NASDAQ','queued')", (clock.now(),))
+    field = _open(page, pw)
+    first = page.locator("#search-list").get_by_role("option").first
+    for text, title in (("apple", "AAPL"), ("bitcoin", "BTC-USD"), ("google", "GOOGL"), ("fomo", "Chased the gap again"), ("steep curve", "Buy banks after a steep curve"),
+                        ("patterns", "Patterns"), ("fomc", "Fed days"), ("earnings", "Latest earnings reports"), ("snow", "Turn on the Christmas look")):
+        field.fill(text)
+        pw.expect(first.locator(".search-title")).to_have_text(title)
+    page.keyboard.press("Enter")
+    pw.expect(page.locator("html")).to_have_attribute("data-holiday", "on")
+    page.keyboard.press("Control+k")
+    field.fill("patterns")
+    page.keyboard.press("Enter")
+    pw.expect(page.locator("#journal-views").get_by_role("button", name="Patterns")).to_have_attribute("aria-pressed", "true")
+
+
+def test_a_section_is_found_from_another_page_of_records_too(desk):  # noqa: F811
+    page, pw = desk
+    field = _open(page, pw, URL + "#market")
+    field.fill("crash test for")
+    page.keyboard.press("Enter")
+    pw.expect(page.locator("#crash-form")).to_be_in_viewport()

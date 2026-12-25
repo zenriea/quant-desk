@@ -33,7 +33,7 @@ const MINE = ["noted", "setup", "tag", "mistake", "emotion", "plan"];  // from t
 const RANGES = [["all", t("All")], ["today", t("Today")], ["week", t("7 days")], ["days30", t("30 days")], ["month", t("This month")], ["days", t("Dates")]];
 
 // ---------------------------------------------------------------- the four views
-const VIEW_STORAGE = "qd-journal-view", VIEWS = [["trades", t("Trades")], ["calendar", t("Calendar")], ["patterns", t("Patterns")], ["log", t("Desk log")]];
+const VIEW_STORAGE = "qd-journal-view", VIEWS = [["trades", t("Closed trades")], ["calendar", t("Calendar")], ["patterns", t("Patterns")], ["log", t("Desk log")]];
 let view = "trades", chosen = view, linked = "", fresh = true;
 try { const saved = localStorage.getItem(VIEW_STORAGE); if (VIEWS.some(([key]) => key === saved)) chosen = saved; } catch {}
 $("#journal-views").innerHTML = segments("journal-view", t("Journal"), VIEWS, chosen);
@@ -92,6 +92,8 @@ function buildFilters() {
       `<label>${label} <select class="sel" data-by="${by}"></select></label>`).join("")}</div>
     <div class="tj-active" hidden></div>`;
 }
+// The search leads to the trades whose symbol, strategy or note holds these words.
+export function openTrades(q) { goTo("journal"); showView("trades"); daysOpen = true; filter = { ...NO_FILTER, by: {}, q }; shown = {}; draw(); }
 function setFilter(change) { filter = { ...filter, ...change }; shown = {}; draw(); }
 const pick = (by, key) => { const { [by]: _, ...rest } = filter.by; return { by: key ? { ...rest, [by]: key } : rest }; };
 function rangeText() {
@@ -148,8 +150,8 @@ function draw() {
   drawFilters(found);
   box.innerHTML = !data ? (problem ? stateBox("error", t("The trades could not be loaded"), problem, "trades") : stateBox("loading", t("Loading the trades")))
     : { trades: tradesHTML, calendar: calendarHTML, patterns: patternsHTML }[view](found);
-  for (const [id, { el }] of open) $(`[data-detail="${id}"]`, box)?.append(el);
-  for (const [key, { box: el }] of days) $(`[data-day-note="${key}"]`, box)?.append(el);
+  for (const [id, { el, note }] of open) { if (note) note.refresh(); $(`[data-detail="${id}"]`, box)?.append(el); }
+  for (const [key, { box: el, refresh }] of days) { refresh(); $(`[data-day-note="${key}"]`, box)?.append(el); }
   if (on) (on.isConnected ? on : name && $(`[${name.name}="${CSS.escape(name.value)}"]`, box) || $("#journal")).focus({ preventScroll: true });
 }
 
@@ -307,11 +309,11 @@ function patternsHTML(found) {
   const dims = [...SETS.desk, ...(isOperator() ? SETS.mine : [])].map((by) => [by, groupTrades(found, by).map((g) => ({ ...g, by, mark: g.n < found.length ? g.mark : "all" }))]);
   const marked = dims.flatMap(([, groups]) => groups), top = (kind) => marked.filter((g) => g.mark === kind).sort((a, b) => Math.abs(b.net) - Math.abs(a.net)).slice(0, 4);
   const link = (by, key, text) => `<button type="button" class="link" data-group="${by}:${esc(key)}">${esc(text)}</button>`;
-  const list = (kind, title) => `<div><h3>${kind === "losing" ? MARK.down : MARK.up}${title}</h3>${top(kind).length ? `<ul>${top(kind).map((g) => `<li title="${esc(nameOf(g.by, g.key))}">${link(g.by, g.key, `${DIM[g.by]}: ${nameOf(g.by, g.key)}`)} <span class="num">${cash(g.net)}</span> <span class="muted">${plural(g.n, "1 trade", "{n} trades")}</span></li>`).join("")}</ul>`
+  const list = (kind, title) => `<div><h3>${kind === "losing" ? MARK.down : MARK.up}${title}</h3>${top(kind).length ? `<ul>${top(kind).map((g) => `<li title="${esc(nameOf(g.by, g.key))}">${link(g.by, g.key, `${DIM[g.by]}: ${nameOf(g.by, g.key)}`)} ${g.probe ? PROBE : ""} <span class="num">${cash(g.net)}</span> <span class="muted">${plural(g.n, "1 trade", "{n} trades")}</span></li>`).join("")}</ul>`
     : `<p class="muted">${t("No group stands out.")}</p>`}</div>`;
   const tables = dims.filter(([by, groups]) => groups.length && (!isOperator() || SETS[compare].includes(by)));
   const table = ([by, groups]) => { const count = by === "weekday" || by === "hold" ? 7 : shown[by] ?? GROUP_PAGE; return `<section class="card tj-group"><table class="tbl"><thead><tr><th scope="col">${DIM[by]}</th><th scope="col" class="r">${t("Trades")}</th><th scope="col" class="r">${t("Won")}</th><th scope="col" class="r">${t("Net P&L")}</th><th scope="col" class="r">${t("Average return")}</th></tr></thead><tbody>
-    ${groups.slice(0, count).map((g) => `<tr><td>${SAID[g.mark] ? `<span class="tj-mark" title="${SAID[g.mark]}">${g.mark === "losing" ? MARK.down : MARK.up}</span>` : ""}${link(by, g.key, nameOf(by, g.key))}${SAID[g.mark] ? `<span class="sr-only"> ${SAID[g.mark]}</span>` : ""}</td><td class="r num">${g.n}</td>
+    ${groups.slice(0, count).map((g) => `<tr><td>${SAID[g.mark] ? `<span class="tj-mark" title="${SAID[g.mark]}">${g.mark === "losing" ? MARK.down : MARK.up}</span>` : ""}${link(by, g.key, nameOf(by, g.key))}${g.probe ? ` ${PROBE}` : ""}${SAID[g.mark] ? `<span class="sr-only"> ${SAID[g.mark]}</span>` : ""}</td><td class="r num">${g.n}</td>
       <td class="r num">${pct(g.winRate, 0, false)}</td><td class="r num">${cash(g.net)}</td><td class="r num">${pct(g.avgReturn)}</td></tr>`).join("")}</tbody></table>${moreButton(by, Math.min(count, groups.length), groups.length, 10)}</section>`; };
   return `<div class="card tj-so-far"><div><h2>${t("What repeats so far")}</h2><p class="muted tj-foot">${t("A group is marked from {n} trades on, and only when the result does not hang on its best or worst trade. Win rates and averages start at {min} trades. This is what happened so far, not proof of what comes next.", { n: MIN_PATTERN, min: MIN_TRADES })}</p></div>${list("losing", t("Losing so far"))}${list("earning", t("Earning so far"))}</div>
     ${isOperator() ? segments("compare", t("Compare by"), [["desk", t("What the desk did")], ["mine", t("What you noted")]], compare) : ""}

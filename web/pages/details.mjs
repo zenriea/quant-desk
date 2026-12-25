@@ -88,7 +88,7 @@ function gateRows(checks) {
   const reading = (c, v) => c.name === "test_trades" ? num(v, 0) : num(v, 3);
   return `<div class="gate-list">${checks.map((c) => { const limit = `<span class="num">${esc(OPERATORS[c.op] || c.op)} ${reading(c, c.threshold)}</span>`; return `<div class="gate ${c.pass ? "pass" : "fail"}"><span class="mark">${c.pass ? MARK.pass : MARK.fail}</span>
     <div><b>${esc(gateLabel(c.name))}</b> ${c.value == null ? `${t("not evaluated")} <span class="muted">${t("(needs {limit}, so it counts as missed)", { limit })}</span>`
-      : `<span class="num">${reading(c, c.value)}</span> <span class="muted">${t("(needs {limit})", { limit })}</span>`}<div class="muted cell-sub">${rich(c.why)}</div></div></div>`; }).join("")}</div>`;
+      : `<span class="num">${reading(c, c.value)}</span> <span class="muted">${t("(needs {limit})", { limit })}</span>`}<div class="muted cell-sub">${rich(known(c.why))}</div></div></div>`; }).join("")}</div>`;
 }
 const DECISION = { reject: t("Not promoted"), revise: t("Revise the idea"), allocate: t("Paper allocation approved"), probe: t("Probe approved") };
 export async function openExperiment(id) {
@@ -154,7 +154,7 @@ export async function openExperiment(id) {
         <dt>${t("Periods before the test that made money")}</dt><dd>${pct(ch.subperiod_positive_frac, 0, false)}</dd><dt>${t("Top five trades' share of the profit before the test")}</dt><dd>${ch.top5_concentration_pre_test == null ? t("no profit to share") : pct(ch.top5_concentration_pre_test, 0, false)}</dd></dl></div>
       ${ch.subperiods?.length ? `<div><h4>${t("Periods before the test")}</h4><table class="tbl dense"><thead><tr><th>${t("Period")}</th><th class="r">${t("Return")}</th><th class="r">${t("Sharpe")}</th><th class="r">${t("Trades")}</th></tr></thead><tbody>
         ${ch.subperiods.map((s) => `<tr><td>${dateSpan(s.start, s.end)}</td><td class="r num ${signCls(s.total_return)}">${pct(s.total_return)}</td><td class="r num">${num(s.sharpe)}</td><td class="r num">${s.n_trades}</td></tr>`).join("")}</tbody></table></div>` : ""}</div>
-      ${leak.notes?.length ? `<h4>${t("Data limitations and possible leakage")}</h4><ul class="notes secondary">${leak.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}`, "test-details") : ""}
+      ${leak.notes?.length ? `<h4>${t("Data limitations and possible leakage")}</h4><ul class="notes secondary">${leak.notes.map((n) => `<li>${esc(known(n))}</li>`).join("")}</ul>` : ""}`, "test-details") : ""}
     ${judged && (!e.strategy || e.strategy.probe) ? `<div class="rejudge-box"><div><b>${t("Judge it again under today's gates")}</b> <p>${t("Checks the stored results against today's limits. No new backtest and no new look at the sealed test.")}</p></div>
       <button class="btn" data-rejudge="${e.id}">${t("Re-judge #{id}", { id: e.id })}</button></div>` : ""}
     ${canProbe ? `<div class="rejudge-box probe-box"><div><b>${t("Paper-trade it as a manual probe")}</b> <p>${t("A small, clearly labelled forward test with {share} of equity for {days} days, under the normal risk checks.", { share: pct(probe?.allocation_pct ?? 0.03, 0, false), days: probe?.lifetime_days ?? 14 })}
@@ -264,7 +264,7 @@ export async function openOrder(id) {
   const o = await drawerRecord(`/api/orders/${encodeURIComponent(id)}`);
   if (!o) return;
   const fills = o.fills, checks = o.risk_check?.checks || [], missed = checks.filter((c) => !c.pass), passed = checks.filter((c) => c.pass), note = o.risk_check?.reason || o.status_note;
-  const risk = (rows) => `<div class="gate-list">${rows.map((c) => `<div class="gate ${c.pass ? "pass" : "fail"}"><span class="mark">${c.pass ? MARK.pass : MARK.fail}</span><div><b>${esc(cap(readable(c.check)))}</b> <span class="muted">${esc(readable(c.detail))}</span></div></div>`).join("")}</div>`;
+  const risk = (rows) => `<div class="gate-list">${rows.map((c) => `<div class="gate ${c.pass ? "pass" : "fail"}"><span class="mark">${c.pass ? MARK.pass : MARK.fail}</span><div><b>${esc(cap(known(readable(c.check))))}</b> <span class="muted">${esc(known(readable(c.detail)))}</span></div></div>`).join("")}</div>`;
   drawer(t("Order #{id}: {side} {symbol}", { id: o.id, side: sideName(o.side), symbol: o.symbol }), `
     <div class="section"><span class="status ${esc(o.status)}">${orderStatus(o.status)}</span> <span class="muted">${o.origin === "operator" ? t("sent by the operator") : o.origin === "agent" ? t("sent by the desk") : esc(o.origin)}, ${esc(o.client_order_id)}</span></div>
     <div class="section">${figures([[t("Quantity"), qty(o.qty)], [t("Filled"), qty(o.filled_qty)], [t("Average price"), px(o.avg_price)], [t("Fees"), money(o.fees, 2)]])}
@@ -272,7 +272,7 @@ export async function openOrder(id) {
     <div class="section"><h3>${t("Why (written {when}, before any fill)", { when: dt(o.created_at) })}</h3><div class="pre">${rich(o.rationale)}</div></div>
     ${fills.length ? `<div class="section"><h3>${t("Fills")}</h3><div class="tbl-scroll"><table class="tbl dense"><thead><tr><th>${t("Time")}</th><th class="r">${t("Quantity")}</th><th class="r">${t("Price")}</th><th class="r">${t("Bid / ask")}</th><th class="r">${t("Impact")}</th><th class="r">${t("Fee")}</th><th>${t("Price basis")}</th></tr></thead><tbody>
       ${fills.map((f) => `<tr><td>${dt(f.ts)}</td><td class="r num">${qty(f.qty)}</td><td class="r num">${px(f.price)}</td><td class="r num">${px(f.ref_bid)} / ${px(f.ref_ask)}</td><td class="r num">${t("{n} bp", { n: num(f.slippage_bps, 1) })}</td><td class="r num">${money(f.fee, 2)}</td><td>${f.price_basis ? esc(readable(f.price_basis)) : "–"}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
-    ${checks.length || note ? `<div class="section"><h3>${t("Risk engine")}</h3>${note ? `<p class="secondary">${esc(readable(note))}</p>` : ""}${missed.length ? risk(missed) : ""}</div>` : ""}
+    ${checks.length || note ? `<div class="section"><h3>${t("Risk engine")}</h3>${note ? `<p class="secondary">${esc(known(readable(note)))}</p>` : ""}${missed.length ? risk(missed) : ""}</div>` : ""}
     ${passed.length ? fold(plural(passed.length, "1 passed check", "{n} passed checks"), "", risk(passed)) : ""}
     ${technical([o.rationale, note, ...checks.map((c) => `${c.check}: ${c.detail}`), ...fills.map((f) => f.price_basis)],
       [exactQty(t("Exact quantity"), o.qty), exactQty(t("Exact filled quantity"), o.filled_qty), ...fills.map((f) => exactQty(t("Exact fill quantity"), f.qty))])}`, `#order-${o.id}`);

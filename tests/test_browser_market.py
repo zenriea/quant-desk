@@ -133,3 +133,17 @@ def test_no_id_is_used_twice_on_any_page(desk):  # noqa: F811
         if again := sorted({i for i in ids if ids.count(i) > 1}):
             twice[name] = again
     assert not twice
+
+
+def test_a_price_never_stands_under_another_symbols_name(desk):  # noqa: F811
+    page, pw = desk
+    page.goto("http://desk.test/")
+    pw.expect(page.locator("#positions [data-pos]")).to_have_count(10, timeout=30000)
+    page.evaluate("async () => { (await import('/static/core/state.mjs')).state.symbol = 'KO'; location.hash = 'market'; }")
+    symbol, quote = page.locator("#sym"), page.locator("#quote")
+    pw.expect(symbol).to_have_value("KO")  # held, but no longer in the universe
+    pw.expect(quote).to_contain_text("157")
+    page.route("**/api/candles*", fulfill(500, {"detail": "database is locked"}))
+    symbol.select_option("NVDA")
+    pw.expect(page.locator("#px-chart")).to_contain_text("database is locked")
+    pw.expect(quote).to_have_text("")

@@ -68,7 +68,7 @@ $("#btn-keys").addEventListener("click", showShortcuts);
 $("#btn-house").addEventListener("click", () => infoDialog("glossary", t("What the rooms show"), `<p>${t("The building is drawn from the desk's own records. It decides nothing.")}</p>
   <dl tabindex="0">${ROOM_RULES.map(([room, what]) => `<dt>${esc(room)}</dt><dd>${esc(what)}</dd>`).join("")}</dl>`));
 $("#btn-about").addEventListener("click", () => infoDialog("about", t("About QuantDesk"), `
-  <p>${t("QuantDesk is a paper-trading desk run by an AI analyst. The analyst proposes strategy ideas, and fixed statistical gates backtest them on data the idea never saw. Only ideas that pass get a small paper probe.")}</p>
+  <p>${t("QuantDesk is a paper-trading desk run by an AI analyst. The analyst proposes strategy ideas, and fixed statistical gates backtest them on data the idea never saw. Ideas that pass every check trade with virtual money. Some that miss run as small trials, called probes.")}</p>
   <p>${t("Every trade is simulated. No real money is involved, and nothing here is investment advice.")}</p>
   <p><a href="https://github.com/zenriea/quant-desk" target="_blank" rel="noopener noreferrer">${t("Source code on GitHub")}</a></p>`));
 const GLOSSARY = [

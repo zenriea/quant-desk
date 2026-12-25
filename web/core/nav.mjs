@@ -25,7 +25,7 @@ const menuToggle = $("#desk-menu-toggle");
 const menuOpen = () => menuToggle.getAttribute("aria-expanded") === "true";
 let menuScroll = 0;
 // On a phone the building opens over the page, and the page behind it cannot be reached until it closes.
-function setDeskMenu(open) {
+export function setDeskMenu(open) {
   if (open === menuOpen()) return;
   if (open) menuScroll = scrollY;
   menuToggle.setAttribute("aria-expanded", String(open));

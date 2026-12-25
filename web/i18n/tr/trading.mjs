@@ -97,12 +97,12 @@ export default {
   "Past crashes and the worst stretches replay daily prices since {day}, each holding with its own moves.": "Geçmiş çöküşler ve en kötü dönemler, {day} sonrasındaki günlük fiyatları her varlığın kendi hareketiyle yeniden oynatır.",
   "Past crashes and the worst stretches replay daily prices, each holding with its own moves.": "Geçmiş çöküşler ve en kötü dönemler, günlük fiyatları her varlığın kendi hareketiyle yeniden oynatır.",
   "Your own numbers count as one sudden fall that hits every holding equally. This changes no setting.": "Kendi sayıların, bütün varlıkları eşit vuran tek bir ani düşüş sayılır. Bu hiçbir ayarı değiştirmez.",
-  "Reaching the daily loss limit stops new trades until the next day, and max drawdown stops them until you reset it. Neither closes anything.": "Günlük kayıp limitine ulaşmak yeni işlemleri ertesi güne kadar, en büyük düşüş limiti ise sen sıfırlayana kadar durdurur. İkisi de hiçbir pozisyonu kapatmaz.",
+  "Reaching the daily loss limit stops new trades until the next day, and max drawdown stops them until you reset it. Neither closes anything.": "Günlük zarar limitine ulaşmak yeni işlemleri ertesi güne kadar, en büyük düşüş limiti ise sen sıfırlayana kadar durdurur. İkisi de hiçbir pozisyonu kapatmaz.",
   "The best stretches are here because shares sold short lose money when prices rise.": "En iyi dönemler de burada, çünkü açığa satılan hisseler fiyat yükselince zarar eder.",
   "Where these have no prices that far back, they move like QQQ or BTC: {symbols}.": "O kadar geriye fiyatı olmayanlar QQQ veya BTC gibi hareket eder: {symbols}.",
 
   // Orders
-  "intent": "hazırlandı",
+  "intent": "niyet",
   "submitted": "gönderildi",
   "partially filled": "kısmen gerçekleşti",
   "filled": "gerçekleşti",
@@ -115,7 +115,7 @@ export default {
   "Why it bought back": "Neden geri aldı",
   "Why it sold": "Neden sattı",
   "Costs": "Maliyet",
-  "{fees} in fees, about {slippage} in spread and slippage.": "{fees} komisyon, yaklaşık {slippage} alış-satış farkı ve kayma.",
+  "{fees} in fees, about {slippage} in spread and slippage.": "{fees} komisyon, yaklaşık {slippage} makas ve kayma.",
   "The result includes {amount} of dividends owed to the lender.": "Sonuca, hisseyi ödünç verene borçlanılan {amount} temettü dahil.",
   "The result includes {amount} of dividends.": "Sonuca {amount} temettü dahil.",
   "Against the test": "Teste göre",
@@ -140,7 +140,7 @@ export default {
   "No fills yet.": "Henüz gerçekleşme yok.",
   "Price": "Fiyat",
   "Fee": "Komisyon",
-  "Spread": "Alış-satış farkı",
+  "Spread": "Makas",
   "Impact": "Etki",
   "Price basis": "Fiyat kaynağı",
   "Time": "Zaman",
@@ -308,8 +308,8 @@ export default {
   "high": "yüksek",
   "Confidence: {level}": "Güven: {level}",
   "Evidence: {records}": "Kanıt: {records}",
-  "Evidence before conviction.": "Önce kanıt, sonra kanaat.",
-  "No beliefs yet. One only appears here when it cites an experiment, a strategy or a trade.": "Henüz bir kanaat yok. Bir kanaat ancak bir deneye, stratejiye veya işleme dayanıyorsa burada görünür.",
+  "Evidence before conviction.": "Önce kanıt, sonra inanç.",
+  "No beliefs yet. One only appears here when it cites an experiment, a strategy or a trade.": "Henüz bir inanç yok. Bir inanç ancak bir deneye, stratejiye veya işleme dayanıyorsa burada görünür.",
 
   // Open positions
   "All cash": "Tamamı nakit",
@@ -345,4 +345,8 @@ export default {
   "strategy record": "strateji kaydı",
   "Size:": "Büyüklük:",
   "Exact quantity": "Tam miktar",
+  "synthetic": "yapay veri",
+  "1D": "1G",
+  "1W": "1H",
+  "1M": "1A",
 };

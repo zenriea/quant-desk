@@ -70,8 +70,10 @@ function makeForm(key, note, title) {
 export function noteBox(target, title, redraw) {
   const box = document.createElement("div"), key = keyOf(target), find = () => notes.find((n) => keyOf(n) === key);
   box.className = "note-box";
+  let shown;  // which version of the note the box shows
   const show = (focus = false) => {
     const note = find(), form = forms.get(key);
+    shown = note?.updated_at;
     if (form) box.replaceChildren(form);
     else box.innerHTML = note ? noteHTML(note) : `<button type="button" class="btn small" data-note-edit>${t("Add a note")}</button>`;
     if (focus) $(form ? "textarea" : "[data-note-edit]", box).focus({ preventScroll: true });
@@ -121,7 +123,9 @@ export function noteBox(target, title, redraw) {
     else if (e.key === "Escape") { e.preventDefault(); cancel(); }
   });
   show();
-  return { box, show, edit };
+  // After the notes were loaded again: the box follows, unless someone is writing in it.
+  const refresh = () => { if (!forms.has(key) && shown !== find()?.updated_at) show(); };
+  return { box, refresh, edit };
 }
 
 const labels = (note) => [...note.mistakes.map((key) => `<span class="note-tag bad">${esc(mistakeText(key))}</span>`), ...note.tags.map((tag) => `<span class="note-tag">${esc(tag)}</span>`)].join("");

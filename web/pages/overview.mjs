@@ -5,6 +5,7 @@ import { ago, authorLabel, cap, dt, esc, pct, rich, signCls, until, venueName } 
 import { known, plural, t } from "../core/i18n.mjs";
 import { moreButton, researchIcon } from "../components/ui.mjs";
 import { renderEquityComparison } from "./equity.mjs";
+import { updatePipelineSection } from "./pipeline.mjs";
 import { focusRow, redraw } from "./records.mjs";
 
 const ACTIVITY = { starting: t("Getting ready"), researching: t("Looking for an idea"), testing: t("Testing an idea"), deciding: t("Deciding on a test"), trading: t("Running the strategies"),
@@ -30,9 +31,9 @@ export function renderKPIs(s) {
 export function renderEvents() {
   const link = (e) => { const r = e.refs || {};
     return r.order_id ? `data-order="${r.order_id}"` : r.experiment_id ? `data-exp="${r.experiment_id}"` : r.strategy_id ? `data-strat="${r.strategy_id}"` : 'data-nav="journal"'; };
-  $("#events").innerHTML = recentEvents(state.events).map((e) => { const kind = esc(KIND[e.kind] ?? cap(e.kind)), title = readable(e.title);
+  updatePipelineSection("#events", recentEvents(state.events).map((e) => { const kind = esc(KIND[e.kind] ?? cap(e.kind)), title = readable(e.title);
     return `<li><span class="kind ${esc(e.kind)}" title="${kind}"><span class="sr-only">${kind}</span></span>
-    <a href="#journal" ${link(e)} title="${esc(title)}">${rich(e.title)}</a><time title="${dt(e.ts)}">${ago(e.ts)}</time></li>`; }).join("") || `<li class="muted">${t("Nothing yet. Decisions, trades, reviews and risk events appear here.")}</li>`;
+    <a href="#journal" ${link(e)} title="${esc(title)}">${rich(e.title)}</a><time title="${dt(e.ts)}">${ago(e.ts)}</time></li>`; }).join("") || `<li class="muted">${t("Nothing yet. Decisions, trades, reviews and risk events appear here.")}</li>`);
 }
 
 export const actionTime = (n) => n.at == null ? "" :

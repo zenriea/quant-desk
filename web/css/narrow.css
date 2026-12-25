@@ -3,12 +3,28 @@
 @container desk (max-width: 1000px) {
   .research-tbl :is(td.gates, .cell-sub), .tbl.dense :is(.probe-chip, .strategy-chip, .status.probe) { white-space: normal; }
   #positions .pos-more { display: none; }
-  #positions .tbl :is(th, td) { padding-inline: 8px; }
-  #positions .tbl :is(th, td):first-child { padding-left: 0; }
+  #positions .tbl :is(th, td), .tbl:is(.stack-tbl, .research-tbl) :is(th, td) { padding-inline: 8px; }
+  #positions .tbl :is(th, td):first-child, .tbl:is(.stack-tbl, .research-tbl) :is(th, td):first-child { padding-left: 0; }
+  .research-tbl :is(th, th .sort) { white-space: normal; text-align: inherit; }
+  .tbl.research-tbl td.hyp { min-width: 170px; }
   .score-tables { grid-template-columns: minmax(0, 1fr); }
   #tab-body:has(> .market-price) { grid-template-columns: minmax(0, 1fr); }
   .market-events { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .market-events .event-h { display: block; }
+}
+
+/* strategies and the graveyard: a row becomes two lines, names above and labelled figures below */
+@container desk (max-width: 930px) {
+  .stack-tbl, .stack-tbl tbody { display: block; }
+  .stack-tbl thead { display: none; }
+  .stack-tbl tr { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px 14px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .stack-tbl tr:first-child { padding-top: 0; border-top: 0; }
+  .tbl.stack-tbl td:nth-child(n) { display: block; padding: 0; border: 0; background: none !important; text-align: left !important; min-width: 0 !important; }
+  .stack-tbl td:is(.hyp, .what) { grid-column: span 3; }
+  .grave-tbl td.r { grid-column: span 2; }
+  .grave-tbl .detail-row { display: block; padding: 0 0 10px; border: 0; }
+  .stack-tbl td.r { white-space: normal; }
+  .stack-tbl td[data-label]:not(.state)::before { content: attr(data-label); display: block; font-size: 14px; color: var(--text-muted); }
 }
 
 @container desk (max-width: 900px) {
@@ -16,6 +32,7 @@
   .pnl { grid-area: auto; }
   .trades-tbl :is(.tj-held, .tj-exit), .trades-tbl th:is(:nth-child(6), :nth-child(7)) { display: none; }  /* the opened row says both */
   .kpis { grid-template-columns: 1fr 1fr; gap: 14px 24px; }
+  #tab-body:has(> .sys-facts) { grid-template-columns: minmax(0, 1fr); }
 }
 
 @container desk (max-width: 900px) {
@@ -28,7 +45,7 @@
   /* the log's dates stand above their entries */
   .log-day { width: auto; height: auto; margin: 0 calc(-1 * var(--pad)); padding: 3px var(--pad); border: 0; background: var(--surface-2); }
   .entry { padding-left: 0; }
-  .desk, .pipeline-grid, .funnels { grid-template-columns: minmax(0, 1fr); }
+  .desk, .pipeline-grid { grid-template-columns: minmax(0, 1fr); }
   .pipeline-grid { grid-template-rows: none; } .pipeline-grid > .review { grid-row: auto; }
   #pipeline-totals { flex-direction: column; } #pipeline-totals > section + section { padding: 10px 0 0; border-width: 1px 0 0; }
   #positions .pos-qty { display: none; }
@@ -105,7 +122,8 @@
 @media (max-width: 640px) {
   :root { --gutter: 16px; }
   .topbar { min-height: 60px; gap: 8px; padding-block: 7px; }
-  .topbar .desk-health { flex: 1; }
+  .topbar .desk-health { flex: 1; gap: 7px; }
+  :root[lang="tr"] .topbar .desk-health b { font-size: 14px; }
   .topbar .desk-health b { font-size: 15px; line-height: 1.2; }
   .topbar .desk-health small, .topbar .spacer, .lbl-long, .session-next { display: none; }
   .lbl-short { display: inline; }
@@ -113,7 +131,7 @@
   .kill-cell { margin-left: 8px; }
   .btn, .range-control button, .alert-x, .fchip, .btn.small, .phone-sort select, #btc-toggle { min-height: 44px; }
   .range-control button { min-width: 44px; }
-  .operator-actions .btn { min-width: 44px; padding-inline: 12px; }
+  .operator-actions .btn { min-width: 44px; padding-inline: 9px; }
   .col { padding: 12px var(--gutter) 32px; }
   .page-h h1, .lobby-title { font-size: 42px; }
   :is(.card, .record-details, .why-fail, .idea-box, .floor-scene, .time-controls, .floor-key, .time-about, .empty-state):not(.card *), .pipeline-grid > div, #pipeline-totals, #pipeline-body > details, .time-grid section, #tab-body > :is(.section, .tbl-scroll, .empty) { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); clip-path: none; }
@@ -249,23 +267,23 @@
   #positions .pos-pct { min-width: 0; margin-left: 4px; }
   #positions .detail-row, #positions .detail-row td { display: block; }
   /* the research table becomes a list */
-  :is(.research-tbl, .stack-tbl), :is(.research-tbl, .stack-tbl) tbody { display: block; }
-  :is(.research-tbl, .stack-tbl) thead { display: none; }
+  .research-tbl, .research-tbl tbody { display: block; }
+  .research-tbl thead { display: none; }
   .phone-sort { display: flex; flex-wrap: wrap; flex: 1 0 100%; min-width: 0; align-items: center; gap: 10px; }
   .phone-sort label { white-space: nowrap; }
   .phone-sort select { flex: 1 1 110px; min-width: 0; }
   .drawer-lead { flex-wrap: wrap; } .drawer-lead > :first-child { flex: 1 1 100%; }
-  :is(.research-tbl, .stack-tbl) tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 14px; padding: 10px 0; border-top: 1px solid var(--border); }
-  .research-tbl tr { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .research-tbl tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 14px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .stack-tbl tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grave-tbl td.r { grid-column: auto; }
   .research-tbl td:is(.state, .gates) { grid-row: 2; grid-column: span 2; }
   .research-tbl td.state + td { grid-column: span 2; }
-  .grave-tbl .detail-row { display: block; padding: 0 0 10px; border: 0; }
   .grave .row-toggle { min-height: 44px; }
-  :is(.research-tbl, .stack-tbl) td { display: block; padding: 0; border: 0; background: none !important; text-align: left !important; min-width: 0 !important; }
+  .research-tbl td { display: block; padding: 0; border: 0; background: none !important; text-align: left !important; min-width: 0 !important; }
   .research-tbl td.id-cell { display: none; }
   :is(.research-tbl, .stack-tbl) td:is(.hyp, .what) { grid-column: 1 / -1; }
   .research-tbl :is(td.gates, .cell-sub), .tbl.dense .r { white-space: normal; }
-  :is(.research-tbl, .stack-tbl) td[data-label]:not(.state, .gates)::before { content: attr(data-label); display: block; font-size: 14px; color: var(--text-muted); }
+  .research-tbl td[data-label]:not(.state, .gates)::before { content: attr(data-label); display: block; font-size: 14px; color: var(--text-muted); }
   .research-tbl td .cell-sub { overflow-wrap: anywhere; }
 }
 

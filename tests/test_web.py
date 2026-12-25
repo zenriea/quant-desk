@@ -83,4 +83,15 @@ def test_every_api_error_has_a_turkish_text():
                         elif isinstance(part, ast.JoinedStr):
                             messages.add("".join(v.value if isinstance(v, ast.Constant) else "X" for v in part.values))
     assert len(messages) > 15
+    # Why a gate exists, what limits an experiment's data and what became of an order: fixed sentences inside a record.
+    written = {"gates.py": ("_g",), "experiment.py": ("notes.append",), "risk.py": ("reject",), "execution.py": ("oms.close_order",)}
+    for path in (ROOT / "quantdesk").rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and node.args and ast.unparse(node.func) in written.get(path.name, ()):
+                text = node.args[-1]
+                if isinstance(text, ast.Constant):
+                    messages.add(text.value)
+                elif isinstance(text, ast.JoinedStr):
+                    messages.add("".join(v.value if isinstance(v, ast.Constant) else "X" for v in text.values))
+    assert "Must survive doubled fees, spread and impact." in messages and "daily loss limit reached: no new risk today" in messages
     assert sorted(m for m in messages - by_hand if not any(shape.fullmatch(m) for shape in shapes)) == []

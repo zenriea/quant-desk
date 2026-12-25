@@ -25,7 +25,7 @@ function textsOfModule(path) {
 const used = new Set([...textsOfPage(read("index.html")), ...sources.flatMap(textsOfModule)]);
 
 // Words that are the same everywhere: names, symbols and units.
-const SAME = new Set(["QuantDesk", "1D", "1W", "1M"]);
+const SAME = new Set(["QuantDesk"]);
 for (const file of readdirSync(new URL("i18n/", web)).filter((name) => name.endsWith(".mjs"))) {
   const { default: words, server } = await import(new URL(`i18n/${file}`, web));
   test(`${file} has every text of the interface`, () => {

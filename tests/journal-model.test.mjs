@@ -135,6 +135,7 @@ test("a group is marked only with enough trades, and never because of one of the
 test("groups come largest first, weekdays and holding times in their own order, and tags count for each trade that has them", () => {
   const rows = [trade(1, { closed: at(2026, 12, 23), opened: at(2026, 12, 1) }), trade(2, { closed: at(2026, 12, 21), opened: at(2026, 12, 21, 10) }), trade(3, { symbol: "MSFT", closed: at(2026, 12, 23), opened: at(2026, 12, 18) })];
   const all = join(rows, [note({ fill_id: rows[0].id, tags: ["a", "b"] }), note({ fill_id: rows[2].id, tags: ["b"], emotion: "calm" })]);
+  assert.deepEqual([[true, true], [true, false]].map((probes) => groupTrades(all.slice(0, 2).map((x, i) => ({ ...x, symbol: "A", probe: probes[i] })), "symbol")[0].probe), [true, false]);
   const groups = (by) => groupTrades(all, by).map((g) => [g.key, g.n, g.net]);
   assert.deepEqual(groups("symbol"), [["AAPL", 2, 3], ["MSFT", 1, 3]]);
   assert.deepEqual(groups("weekday"), [["0", 1, 2], ["2", 2, 4]]);

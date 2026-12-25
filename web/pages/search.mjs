@@ -5,33 +5,35 @@ import { $, isOperator, state } from "../core/state.mjs";
 import { api } from "../core/api.mjs";
 import { day, esc } from "../core/format.mjs";
 import { lang, t } from "../core/i18n.mjs";
-import { goTo, operatorTab } from "../core/nav.mjs";
+import { goTo, operatorTab, setDeskMenu } from "../core/nav.mjs";
 import { EXP_STATUS, fail } from "../components/ui.mjs";
 import { openLog } from "./journal.mjs";
+import { openTrades, showView } from "./trade-journal.mjs";
+import { describe } from "./trade-notes.mjs";
 import { canWrite, writeSummary } from "./summary.mjs";
 import { openExperiment, openStrategy } from "./details.mjs";
 
 const RECENT = "qd-searches", FEW = 5, KEEP_MS = 60000;
 const GROUP = { recent: t("Recent searches"), suggestions: t("Suggestions"), pages: t("Pages"), symbols: t("Symbols"), strategies: t("Strategies and probes"), ideas: t("Ideas and tests"),
-  actions: t("Actions"), glossary: t("Glossary"), journal: t("Journal") };
+  notes: t("Your notes"), actions: t("Actions"), glossary: t("Glossary"), journal: t("Journal") };
 
 /* ------------------------------------------------------------------ where a result leads */
 async function show(page, selector, focus = selector) {
   goTo(page);
-  for (let i = 0; i < 60; i++) {  // a records tab fetches its content first
-    const el = $(selector);
+  for (let i = 0; i < 60; i++) {  // a records tab fetches its content first, and what stands there until then is about to go
+    const waits = !$("#records").hidden && $("#tab-body").getAttribute("aria-busy") === "true", el = waits ? null : $(selector);
     for (let fold; (fold = el?.closest("details:not([open])"));) fold.open = true;
     if (el?.checkVisibility()) { el.scrollIntoView({ block: "start" }); $(focus)?.focus({ preventScroll: true }); return; }
     await new Promise((done) => setTimeout(done, 50));
   }
 }
 // Shows a button of the top bar and presses nothing.
-const pointAt = (selector) => { const button = $(selector); button.scrollIntoView({ block: "nearest" }); button.focus(); };
+const pointAt = (selector) => { setDeskMenu(false); const button = $(selector); button.scrollIntoView({ block: "nearest" }); button.focus(); };
 
 const PAGES = [
   ["overview", t("Lobby"), t("Account value, summary, open positions and recent events")],
   ["performance", t("Scoreboard"), t("How the paper account is doing, next to simply holding the market and next to rivals that follow one fixed rule.")],
-  ["journal", t("Journal"), t("Everything the desk did and why, in the order it happened.")],
+  ["journal", t("Journal"), t("Closed trades with your notes, a calendar, patterns, and the desk's own log.")],
   ["market", t("Market"), t("Prices, the state of each market, and what a crash would do to this account.")],
   ["orders", t("Orders"), t("Every simulated order and fill, and why each closed trade was made.")],
   ["research", t("Research"), t("Every idea the analyst has tested, and how each one did on data it had never seen.")],
@@ -48,6 +50,12 @@ const pages = () => [
   { title: t("Open positions"), sub: t("Lobby"), run: () => show("overview", ".positions-card", "#overview") },
   { title: t("Rivals"), sub: t("Scoreboard"), run: () => show("performance", "#league-heading") },
   { title: t("Crash test for this account"), sub: t("Market"), run: () => show("market", "#crash", "#crash-form input") },
+  ...[["trades", t("Closed trades"), "win rate profit factor kazanma oranı kâr faktörü"], ["calendar", t("Calendar"), "days günler"], ["patterns", t("Patterns"), "mistakes hatalar"], ["log", t("Desk log"), "events decisions olaylar kararlar"]]
+    .map(([key, title, keywords]) => ({ title, sub: t("Journal"), keywords, run: () => { goTo("journal"); showView(key); } })),
+  { title: t("Fed days"), sub: t("Market"), keywords: "fomc interest rates faiz", run: () => show("market", "#market-fed", "#records") },
+  { title: t("Latest earnings reports"), sub: t("Market"), keywords: "bilanço 8-K", run: () => show("market", "#market-earnings", "#records") },
+  { title: t("News"), sub: t("Market"), keywords: "headlines haberler", run: () => show("market", "#market-news", "#records") },
+  { title: t("Market regime"), sub: t("Market"), keywords: "volatile calm rising falling", run: () => show("market", "#regimes", "#records") },
   ...isOperator() ? [
     { title: t("Ask the desk"), sub: t("Journal"), run: () => { if ($("#ask-panel")?.hidden) $("#btn-ask").click(); return show("journal", "#ask-input"); } },
     { title: t("Test your own idea"), sub: t("Research"), run: () => show("research", "#idea-text") },
@@ -60,6 +68,8 @@ function actions({ showShortcuts }) {
   return [
     { title: $("#btn-theme").title, sub: t("Appearance"), run: () => $("#btn-theme").click() },
     { title: rounded ? t("Use square corners") : t("Use rounded corners"), sub: t("Appearance"), run: look("corners", rounded ? "square" : "round") },
+    { title: document.documentElement.dataset.holiday === "on" ? t("Turn off the Christmas look") : t("Turn on the Christmas look"), sub: t("Appearance"), keywords: "snow xmas kar noel",
+      run: look("holiday", document.documentElement.dataset.holiday === "on" ? "off" : "on") },
     { title: lang === "tr" ? "English" : "Türkçe", sub: t("Change the language"), keywords: "language dil english turkish ingilizce türkçe", run: look("lang", lang === "tr" ? "en" : "tr") },
     { title: t("Keyboard shortcuts"), sub: t("Every key the desk listens to"), run: showShortcuts },
     ...!isOperator() || !controls ? [] : [
@@ -73,18 +83,28 @@ function actions({ showShortcuts }) {
 }
 
 /* ------------------------------------------------------------------ what the desk knows, asked for when the dialog opens */
+// The names people type for the symbols the desk starts with. A symbol added later is found by its ticker.
+const COMPANY = { AAPL: "Apple", MSFT: "Microsoft", NVDA: "Nvidia", AMZN: "Amazon", GOOGL: "Alphabet (Google)", META: "Meta (Facebook)", AVGO: "Broadcom", TSLA: "Tesla", COST: "Costco", NFLX: "Netflix",
+  AMD: "Advanced Micro Devices", PEP: "PepsiCo", ADBE: "Adobe", CSCO: "Cisco", INTC: "Intel", MU: "Micron", TSM: "TSMC (Taiwan Semiconductor)", UBER: "Uber", PYPL: "PayPal", CRWD: "CrowdStrike",
+  QQQ: "Nasdaq 100 ETF", SPY: "S&P 500 ETF", IWM: "Russell 2000 ETF", DIA: "Dow Jones ETF", SMH: "Semiconductor ETF", XLF: "Financials ETF", XLE: "Energy ETF",
+  "BTC-USD": "Bitcoin", "ETH-USD": "Ethereum (Ether)", "SOL-USD": "Solana", "XRP-USD": "XRP (Ripple)", "ADA-USD": "Cardano", "AVAX-USD": "Avalanche", "LINK-USD": "Chainlink", "LTC-USD": "Litecoin", "DOT-USD": "Polkadot", "BCH-USD": "Bitcoin Cash" };
 let records = { at: 0, items: [], error: "" };
 async function loadRecords() {
   if (Date.now() - records.at < KEEP_MS) return;
-  const [universe, strategies, experiments] = await Promise.all(["/api/universe", "/api/strategies", "/api/experiments?limit=500"].map((path) => api(path)));
+  // A visitor has no notes and no idea box.
+  const [universe, strategies, experiments, notes = [], own = { ideas: [] }] = await Promise.all(["/api/universe", "/api/strategies", "/api/experiments?limit=500",
+    ...isOperator() ? ["/api/journal/notes", "/api/ideas"] : []].map((path) => api(path)));
   const held = new Set((state.s?.positions ?? []).map((p) => p.symbol)), crypto = new Set(universe.CRYPTO);
   const symbols = [...new Set([...held, ...universe.NASDAQ, ...universe.CRYPTO])];
   records = { at: Date.now(), items: [
-    ...symbols.map((symbol) => ({ group: "symbols", title: symbol, sub: `${crypto.has(symbol) || symbol.includes("-") ? t("Crypto") : t("US stock")}${held.has(symbol) ? `, ${t("held now")}` : ""}`,
+    ...symbols.map((symbol) => ({ group: "symbols", title: symbol, keywords: COMPANY[symbol], sub: `${COMPANY[symbol] ? `${COMPANY[symbol]}, ` : ""}${crypto.has(symbol) || symbol.includes("-") ? t("Crypto") : t("US stock")}${held.has(symbol) ? `, ${t("held now")}` : ""}`,
       run: () => { state.symbol = symbol; goTo("market"); } })),
     ...strategies.map((s) => ({ group: "strategies", title: `${strategyName(s.name)} v${s.version}`, probe: Boolean(s.probe), keywords: `#${s.id} ${s.name}`,
       sub: s.status === "retired" ? t("No longer trades") : t("Trades paper money now"), run: () => openStrategy(s.id).catch(fail) })),
     ...experiments.map((e) => ({ group: "ideas", title: readable(e.title), keywords: `#${e.id}`, sub: `#${e.id}, ${EXP_STATUS[e.status] ?? e.status}`, run: () => openExperiment(e.id).catch(fail) })),
+    ...own.ideas.map((idea) => ({ group: "ideas", title: idea.text, sub: t("From your idea box"), run: () => idea.experiment_id ? openExperiment(idea.experiment_id).catch(fail) : show("research", "#idea-list", "#idea-text") })),
+    ...notes.map((note) => ({ group: "notes", title: note.note || note.setup || describe(note), keywords: describe(note), sub: note.day ? t("About {day}", { day: note.day }) : t("On a closed trade"),
+      run: () => openTrades((note.note || note.setup || describe(note)).split(/\s+/).slice(0, 6).join(" ")) })),
   ] };
 }
 

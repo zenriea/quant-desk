@@ -8,7 +8,7 @@ import { moreButton, spark } from "../components/ui.mjs";
 import { actionTime } from "./overview.mjs";
 import { focusRow, redraw } from "./records.mjs";
 
-// Keep native disclosures mounted. Skip unchanged sections so a storage update
+// Used by every part that is drawn again with each refresh. Keep native disclosures mounted. Skip unchanged sections so a storage update
 // doesn't disturb text selection or keyboard focus on a candidate or gate.
 const pipelineMarkup = new WeakMap();
 export function updatePipelineSection(selector, html) {
@@ -180,10 +180,10 @@ export function renderCheckin(s = state.s, v = s && tradingVerdict(s)) {
   const { text, next, nextLabel } = checkinSummary(s, v);
   $("#checkin").className = `checkin ${esc(v.tone)}`;
   $("#checkin").hidden = false;
-  $("#checkin-body").innerHTML = `<div class="verdict ${esc(v.tone)}"><span class="verdict-dot" aria-hidden="true"></span><p>${esc(readable(text))}</p></div>
+  updatePipelineSection("#checkin-body", `<div class="verdict ${esc(v.tone)}"><span class="verdict-dot" aria-hidden="true"></span><p>${esc(readable(text))}</p></div>
     <dl class="checkin-rows">
       ${last ? `<div><dt>${t("Latest")}</dt><dd><a href="#journal" data-nav="journal">${rich(journalPresentation(last).title)}</a> <span class="muted num">${ago(last.ts)}</span></dd></div>` : ""}
       ${v.exp ? `<div><dt>${t("Evidence")}</dt><dd>${experimentLink(v.exp)}${v.gates?.length ? ` <span class="muted">${t("Failed: {gates}", { gates: gateNames(v.gates) })}</span>` : ""}</dd></div>` : ""}
       ${next ? `<div><dt>${esc(nextLabel)}</dt><dd>${esc(readable(next.what))} ${actionTime(next)}</dd></div>` : ""}
-    </dl>`;
+    </dl>`);
 }

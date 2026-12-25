@@ -128,7 +128,7 @@ const mark = ({ n, net, best, worst }) => n < MIN_PATTERN ? "few" : net > 0 && n
 const ORDER = { weekday: "0123456".split(""), hold: HOLDS.map(([key]) => key) };
 export function groupTrades(trades, by) {
   const place = (key) => ORDER[by]?.indexOf(key) ?? 0;
-  return [...grouped(trades, (x) => keysOf(x, by))].map(([key, rows]) => { const stats = tradeStats(rows); return { key, ...stats, mark: mark(stats) }; })
+  return [...grouped(trades, (x) => keysOf(x, by))].map(([key, rows]) => { const stats = tradeStats(rows); return { key, ...stats, mark: mark(stats), probe: rows.every((x) => x.probe) }; })
     .sort((a, b) => place(a.key) - place(b.key) || b.n - a.n || a.net - b.net);
 }
 

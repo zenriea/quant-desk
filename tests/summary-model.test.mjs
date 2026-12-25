@@ -32,14 +32,15 @@ test("a problem is the headline, and the account moves down a line", () => {
   assert.match(texts(summary, "risks")[0], /drawdown limit was reached/);
 });
 
-test("no section is longer than three, and the soonest events come first", () => {
+test("every point is there, a probe is called one, and the soonest events come first", () => {
   const facts = [...quiet.slice(1), fact("closed", { n: 2, pnl: -3.5 }), fact("started:1", { strategy: 1, name: "a", probe: true }), fact("started:2", { strategy: 2, name: "b", probe: false }),
     fact("retired:3", { strategy: 3, name: "exp1_old_rule v2", probe: false, reason: "Trailed its test by 3.5 points. Longer story" }), fact("news:9", { headline: "Big claim", symbols: ["NVDA"] }),
     fact("fed", { when: NOW + 30 * DAY }), fact("stocks", { open: true, when: NOW + 7200 }), fact("holiday:a", { early: true, when: NOW + DAY }), fact("holiday:b", { early: false, when: NOW + 2 * DAY }),
     fact("research:NASDAQ", { venue: "NASDAQ", when: NOW + 9000 }), fact("research:CRYPTO", { venue: "CRYPTO", when: NOW + 600 })];
   const summary = freeSummary(facts);
-  assert.deepEqual(texts(summary, "developments"), ["2 trades closed in 24 hours: −$3.50 after costs.", "2 started trading paper money: a, b.", "“Old rule v2” was retired: Trailed its test by 3.5 points."]);
-  assert.deepEqual(summary.sections.coming.map((item) => item.facts), [["research:NASDAQ", "research:CRYPTO"], ["stocks"], ["holiday:a", "holiday:b"]]);
+  assert.deepEqual(texts(summary, "developments"), ["2 trades closed in 24 hours: −$3.50 after costs.", "2 started trading paper money: a (probe), b.", "“Old rule v2” was retired: Trailed its test by 3.5 points.", "NVDA: Big claim"]);
+  assert.deepEqual(summary.sections.coming.map((item) => item.facts), [["research:NASDAQ", "research:CRYPTO"], ["stocks"], ["holiday:a", "holiday:b"], ["fed"]]);
+  assert.equal(factText(fact("retired:4", { strategy: 4, name: "a", probe: true, reason: "" })), "The probe “a” was retired.");
   assert.equal(summary.headline, null);  // no account record yet, and nothing is wrong
 });
 

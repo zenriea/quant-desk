@@ -23,12 +23,13 @@ async function loadChart() {
     if (html) { box.removeAttribute("role"); box.removeAttribute("aria-label"); }
     else { box.setAttribute("role", "img"); box.setAttribute("aria-label", t("Price chart of {symbol}", { symbol })); }
   };
+  $("#quote").textContent = ""; replace(stateBox("loading", t("Loading…")));  // never one symbol's price under another's name
   let c, fills;
   try { [c, fills] = await Promise.all([api(`/api/candles?symbol=${encodeURIComponent(symbol)}&limit=500`), api(`/api/fills?symbol=${encodeURIComponent(symbol)}&limit=200`)]); }
   catch (err) { if (current()) replace(stateBox("error", t("The prices could not be loaded"), err.message, "chart")); return; }
   if (!current()) return;
   const q = c.quote;
-  $("#quote").textContent = q ? `${t("bid {bid}, ask {ask}, last {last}", { bid: px(q.bid), ask: px(q.ask), last: px(q.last) })}, ${q.source}, ${ago(q.ts)}` : t("no live quote");
+  $("#quote").textContent = q ? `${t("bid {bid}, ask {ask}, last {last}", { bid: px(q.bid), ask: px(q.ask), last: px(q.last) })}, ${q.source === "synthetic" ? t("synthetic") : q.source}, ${ago(q.ts)}` : t("no live quote");
   replace(c.bars.length ? "" : stateBox("empty", t("No prices stored for {symbol}", { symbol })));
   if (!c.bars.length) return;
   const chart = LightweightCharts.createChart(box, { ...themedChartOptions(), autoSize: true });
@@ -218,11 +219,11 @@ export async function renderMarket(body, version) {
   Object.assign(shown, STEP);
   const option = (s) => `<option ${s === state.symbol ? "selected" : ""}>${esc(s)}</option>`;
   const bars = () => state.s?.mode.market_data === "synthetic" ? t("Synthetic 15-minute bars for testing, not live market prices.")
-    : u.CRYPTO.includes(state.symbol) ? t("Coinbase 15-minute bars.") : t("15-minute bars of the regular session, adjusted for splits and dividends.");
+    : state.symbol.includes("-") ? t("Coinbase 15-minute bars.") : t("15-minute bars of the regular session, adjusted for splits and dividends.");
   const about = () => `${bars()} ${t("Markers show this account's simulated fills. Times are in {zone}.", { zone: zone(Date.now() / 1000) })}`;
   const event = (id, title, when = "", about = "") => `<div><div class="event-h"><h3>${title}</h3><span class="muted cell-sub" id="market-${id}-when">${when}</span></div><div id="market-${id}"></div>${about && `<p class="muted cell-sub">${about}</p>`}</div>`;
   body.innerHTML = `<div class="section market-price"><div class="market-pick">
-      <label class="sr-only" for="sym">${t("Symbol")}</label><select class="sel" id="sym"><optgroup label="${MARKET_NAME.NASDAQ}">${u.NASDAQ.map(option).join("")}</optgroup><optgroup label="${MARKET_NAME.CRYPTO}">${u.CRYPTO.map(option).join("")}</optgroup></select>
+      <label class="sr-only" for="sym">${t("Symbol")}</label><select class="sel" id="sym">${[...u.NASDAQ, ...u.CRYPTO].includes(state.symbol) ? "" : option(state.symbol)}<optgroup label="${MARKET_NAME.NASDAQ}">${u.NASDAQ.map(option).join("")}</optgroup><optgroup label="${MARKET_NAME.CRYPTO}">${u.CRYPTO.map(option).join("")}</optgroup></select>
       <span id="quote" class="num secondary"></span></div>
       <div class="chart-tip" id="px-tip"></div><div class="chart-wrap" id="px-chart">${stateBox("loading", t("Loading…"))}</div>
       <p class="muted cell-sub" id="px-about">${about()}</p></div>

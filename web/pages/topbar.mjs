@@ -4,6 +4,7 @@ import { $, isOperator, state } from "../core/state.mjs";
 import { plural, t } from "../core/i18n.mjs";
 import { ago, clock24, dt, esc, num, until } from "../core/format.mjs";
 import { icon } from "../components/ui.mjs";
+import { updatePipelineSection } from "./pipeline.mjs";
 
 const cents = (v) => money(v, v % 1 ? 2 : 0);
 export function renderBadges(s) {
@@ -44,8 +45,7 @@ export function renderBadges(s) {
   $("#nav-live-count").textContent = live ? t("{n} live", { n: live }) : t("empty");
   const health = deskHealth(s);
   $("#desk-health").className = `desk-health ${health.tone}`;
-  $("#desk-health").innerHTML = `<span class="health-indicator" aria-hidden="true"></span><div><b>${esc(health.label)}</b><small>${t("Updated {when}", { when: esc(clock24(Date.now() / 1000, true)) })}</small></div>`;
-  $("#desk-health").title = health.label;
+  sayHealth(health.label, t("Updated {when}", { when: clock24(Date.now() / 1000, true) }));
 }
 $("#badges").addEventListener("click", (e) => {
   if (!e.target.closest(".badge-more")) return;
@@ -53,6 +53,13 @@ $("#badges").addEventListener("click", (e) => {
   if (state.s) renderBadges(state.s);
   $("#badges .badge-more")?.focus();
 });
+// The state is read aloud only when it changes, not with every new time.
+export function sayHealth(label, detail) {
+  const said = $("#desk-health b");
+  if (said.textContent !== label) said.textContent = label;
+  $("#desk-health small").textContent = detail;
+  $("#desk-health").title = label;
+}
 export function renderAlerts(s) {
   const a = [], link = `<a href="#limits" data-nav="limits">${esc(t("Limits & controls"))}</a>`;
   const c = s.controls;
@@ -71,10 +78,8 @@ export function renderAlerts(s) {
   if (s.backups?.enabled && s.backups.result === "failed") a.push(["warning", icon.alert, `<b>${t("The last off-platform backup failed.")}</b> ${s.backups.last_verified ? t("The last verified one is from {when}.", { when: dt(s.backups.last_verified) }) : t("None has been verified yet.")} ${t("Check the worker log.")}`]);
   if (s.data.problems.length) a.push(["warning", icon.alert, `<b>${t("Data unavailable or stale:")}</b> ${s.data.problems.slice(0, 6).map((d) => esc(d.key)).join(", ")}${s.data.problems.length > 6 ? "…" : ""}. ${t("Dependent actions are stopped.")}`]);
   if (s.mode.llm === "demo" && !demoAcknowledged()) a.push(["info", icon.info, `<button type="button" class="alert-x" data-ack-demo aria-label="${t("Hide the demo notice; the DEMO badge stays")}">${t("Got it")}</button><b>${t("Demo mode.")}</b> ${t("Fixed rules stand in for the AI analyst, and their entries say “Rules engine”. The tests and paper trades are computed as usual.")}
-    ${isOperator() ? `<details class="alert-more"><summary>${t("Connect an AI provider")}</summary>${t("Set {keys} (or {other}) in {file}, then restart the worker.", { keys: "<code>QD_LLM_PROVIDER</code>, <code>QD_LLM_API_KEY</code>, <code>QD_LLM_MODEL</code>", other: "<code>ANTHROPIC_API_KEY</code>", file: "<code>.env</code>" })}</details>` : ""}`]);
-  const open = $("#alerts .alert-more")?.open;
-  $("#alerts").innerHTML = a.map(([k, i, text]) => `<div class="alert ${k}"><span class="icon">${i}</span><div>${text}</div></div>`).join("");
-  if (open && $("#alerts .alert-more")) $("#alerts .alert-more").open = true;
+    ${isOperator() ? `<details class="alert-more" id="connect-ai"><summary data-connect>${t("Connect an AI provider")}</summary>${t("Set {keys} (or {other}) in {file}, then restart the worker.", { keys: "<code>QD_LLM_PROVIDER</code>, <code>QD_LLM_API_KEY</code>, <code>QD_LLM_MODEL</code>", other: "<code>ANTHROPIC_API_KEY</code>", file: "<code>.env</code>" })}</details>` : ""}`]);
+  updatePipelineSection("#alerts", a.map(([k, i, text]) => `<div class="alert ${k}"><span class="icon">${i}</span><div>${text}</div></div>`).join(""));
 }
 
 // The demo notice can be hidden once; the DEMO badge keeps the mode visible.

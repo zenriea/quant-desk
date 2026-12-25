@@ -17,7 +17,7 @@ const repaint = () => Object.values(state.charts).forEach((chart) => chart?.them
 async function showHoliday(on) {
   if (on) root.dataset.holiday = "on"; else delete root.dataset.holiday;
   repaint();
-  if (on || holiday) (holiday ||= await import("../holiday.mjs")).decorate(on);  // nobody else downloads the snow
+  if (on || holiday) (holiday ||= await import("../holiday.mjs")).decorate(root.dataset.holiday === "on");  // nobody else downloads the snow; it may have been switched off meanwhile
 }
 let holiday = null;
 

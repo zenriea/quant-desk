@@ -6,8 +6,8 @@ import { t } from "./i18n.mjs";
 import { openFromHash, operatorTab } from "./nav.mjs";
 import { fail } from "../components/ui.mjs";
 import { showLogin, stopUpdates } from "../pages/login.mjs";
-import { renderAlerts, renderBadges } from "../pages/topbar.mjs";
-import { renderBeliefs, renderKPIs, renderNow } from "../pages/overview.mjs";
+import { renderAlerts, renderBadges, sayHealth } from "../pages/topbar.mjs";
+import { renderBeliefs, renderEvents, renderKPIs, renderNow } from "../pages/overview.mjs";
 import { SUMMARY, loadSummary } from "../pages/summary.mjs";
 import { loadEquity } from "../pages/equity.mjs";
 import { renderPipeline } from "../pages/pipeline.mjs";
@@ -21,11 +21,11 @@ export async function refresh() {
   try {
     const s = await api("/api/state"); state.s = s;
     state.lastRefresh = Date.now() / 1000; $("#connection-alert").classList.add("hidden");
-    renderBadges(s); renderAlerts(s); renderKPIs(s); renderPipeline(s); renderNow(s); renderBeliefs(s); renderPositions(s); renderFloor(); renderHouse();
+    renderBadges(s); renderAlerts(s); renderKPIs(s); renderPipeline(s); renderNow(s); renderBeliefs(s); renderPositions(s); renderFloor(); renderHouse(); if (state.events.length) renderEvents();
   } catch (err) {
     if (err.message !== "login required") {
       $("#desk-health").className = "desk-health bad";
-      $("#desk-health").innerHTML = `<span class="health-indicator"></span><div><b>${t("Connection interrupted")}</b><small>${t("Displayed values may be out of date")}</small></div>`;
+      sayHealth(t("Connection interrupted"), t("Displayed values may be out of date"));
       $("#connection-alert").textContent = t("Dashboard data is not updating: {error}. Last success: {when}. Retrying automatically.", { error: err.message, when: state.lastRefresh ? dt(state.lastRefresh) : t("never") });
       $("#connection-alert").classList.remove("hidden");
     }

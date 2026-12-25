@@ -133,6 +133,10 @@ def test_phone_warnings_follow_to_every_page(desk):  # noqa: F811
     connect = page.get_by_text("Connect an AI provider")
     connect.click()
     pw.expect(connect).to_be_focused()
+    page.clock.run_for(11000)  # the next refresh draws the notices again and leaves the keyboard where it is
+    pw.expect(page.locator("#desk-health [role=status]")).to_have_count(1)
+    pw.expect(page.locator("#desk-health [role=status]")).not_to_contain_text("Updated")
+    pw.expect(connect).to_be_focused()
     page.set_viewport_size({"width": 641, "height": 844})
     assert page.locator(".topbar, #statusbar, #alerts, #connection-alert, #checkin").evaluate_all(order) == [
         "topbar", "statusbar", "alerts", "connection-alert", "checkin"]  # beside the desk's state, in the top bar
@@ -144,3 +148,21 @@ def test_phone_warnings_follow_to_every_page(desk):  # noqa: F811
     page.locator('.rooms [data-nav="overview"]').evaluate("el => el.click()")
     pw.expect(page.locator("#badges .badge-more")).to_have_attribute("aria-expanded", "true")
     assert page.locator("#alerts .alert-more").evaluate("el => el.open")
+
+
+def test_a_refresh_leaves_what_did_not_change_alone(desk):  # noqa: F811
+    page, pw = desk
+    page.goto("http://desk.test/")
+    got_it, latest = page.locator("[data-ack-demo]"), page.locator("#checkin-body a").first
+    pw.expect(page.locator("#events li")).to_have_count(5, timeout=30000)
+    for part in (got_it, latest, page.locator("#events a").first):
+        part.focus()
+        with page.expect_response("**/api/state"):
+            page.clock.run_for(10000)
+        page.wait_for_timeout(100)
+        pw.expect(part).to_be_focused()
+    first = page.locator("#events time").first
+    before = first.inner_text()
+    with page.expect_response("**/api/state"):
+        page.clock.fast_forward("02:00:00")
+    pw.expect(first).not_to_have_text(before)  # the relative times go on

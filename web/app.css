@@ -101,7 +101,7 @@ summary { cursor: pointer; }
 .spacer { flex: 1; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.small-text, .cell-sub, .card-note { font-size: 14px; }
+.cell-sub, .card-note { font-size: 14px; }
 .link { padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 :root[data-role="viewer"] .operator-only { display: none !important; }
 :is([data-panel], [data-panel] h1, [data-panel] h2, #checkin):focus-visible { outline: none; }  /* focus follows a page change; the lit sign marks where you are */
@@ -332,7 +332,7 @@ kbd { display: inline-block; min-width: 28px; padding: 1px 7px; background: var(
 /* ------------------------------------------------------------------ corners: an experiment beside the notched look, chosen in the appearance menu */
 :root[data-corners="round"] { --r-s: 5px; --r-m: 8px; --r-l: 12px; --notch: none; }
 :root[data-corners="round"] :is(.card, .record-details, .why-fail, .idea-box, .pipeline-grid > div, #tab-body > :is(.section, .tbl-scroll, .empty), #tab-body > .story-list > li, .empty-state, .floor-scene, .floor-key, .time-about, .time-controls, .time-grid section, .toast) { border-radius: var(--r-l); }
-:root[data-corners="round"] :is(.card, .floor-scene) { overflow: clip; }
+:root[data-corners="round"] :is(.card:not(.pipeline-card), .floor-scene) { overflow: clip; }  /* the pipeline card reaches past its own edge on a phone */
 :root[data-corners="round"] .drawer { border-radius: var(--r-l) 0 0 var(--r-l); overflow: clip; }
 :root[data-corners="round"] .confirm-dialog { border-radius: var(--r-l); }
 :root[data-corners="round"] :is(.fchip, .range-control button, .alert-x, .input-unit, .rejudge-box, .sym, .caveat, .confirm-warn, .replay-first) { border-radius: var(--r-m); } :root[data-corners="round"] .input-unit { overflow: clip; }
