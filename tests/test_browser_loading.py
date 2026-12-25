@@ -28,7 +28,7 @@ def _loaded(page, pw):
     pw.expect(page.locator("#positions [data-pos]")).to_have_count(10, timeout=30000)
     page.evaluate("""async () => {
         const { state } = await import("/static/core/state.mjs");
-        while (!state.timers.length) await new Promise((done) => setTimeout(done, 20));  // set once everything has loaded
+        while (!state.timers.length) await new Promise((done) => setTimeout(done, 20));  // polling starts independently of the chart and journal
     }""")
 
 
@@ -125,16 +125,21 @@ def test_the_lobby_leaves_the_records_alone_until_they_are_opened(desk):  # noqa
 def test_a_hidden_browser_tab_rests_and_catches_up_when_it_returns(desk):  # noqa: F811
     page, pw = desk
     seen = _requests(page)
-    page.goto(URL)
-    _loaded(page, pw)
+    # This desk has more than one page of journal entries. Its initial filter request can
+    # now follow the start of polling, so let that request finish before checking for new ones.
+    with page.expect_response(re.compile(r"/api/journal\?.*\bbefore_id=")):
+        page.goto(URL)
+        _loaded(page, pw)
     page.evaluate(HIDE, True)
     seen.clear()
     page.clock.fast_forward(61000)
     page.wait_for_timeout(300)
     assert [path for path in seen if path != "/api/stream"] == []
-    page.evaluate(HIDE, False)
-    page.wait_for_timeout(300)
-    assert {"/api/state", "/api/equity", "/api/research/summary"} <= set(seen)
+    expected = {"/api/state", "/api/equity", "/api/research/summary"}
+    with (page.expect_request("**/api/state"), page.expect_request("**/api/equity"),
+          page.expect_request("**/api/research/summary")):
+        page.evaluate(HIDE, False)
+    assert expected <= set(seen)
 
 
 def test_the_building_is_resized_only_when_its_size_changes(desk):  # noqa: F811
