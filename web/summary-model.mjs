@@ -2,7 +2,7 @@
 // The facts come from alerts.briefing on the server. Each sentence names the facts it rests on, like the AI's version does.
 import { dateFormat, dt, formatMoney, readable, strategyName } from "./ui-model.mjs";
 import { ago, day, pct, until } from "./core/format.mjs";
-import { plural, t } from "./core/i18n.mjs";
+import { known, plural, t } from "./core/i18n.mjs";
 
 export const SECTIONS = ["movements", "developments", "risks", "coming"];
 export const PER_SECTION = 3;
@@ -59,7 +59,7 @@ export function factText(f) {
     case "live": return t("Trading paper money now. Strategies that passed: {strategies}. Probes: {probes}.", f);
     case "started": return f.probe ? t("The probe “{name}” started trading paper money.", values) : t("The strategy “{name}” started trading paper money.", values);
     case "retired": {
-      const reason = brief(readable(f.reason || ""));
+      const reason = brief(readable(known(f.reason || "")));
       return !reason ? t("“{name}” was retired.", values) : t("“{name}” was retired: {reason}.", { ...values, reason });
     }
     case "earnings": return t("{symbol} reported earnings on {day}.", { ...values, day: sessionDay(f.at) });
