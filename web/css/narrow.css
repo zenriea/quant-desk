@@ -144,7 +144,7 @@
   .log-day + .entry { border-color: transparent; }
   .seg :is(button, label > span) { min-height: 44px; justify-content: center; }
   .tj-bar [type="search"] { flex-basis: 100%; max-width: none; }
-  .tj-bar :is(input:not([type="checkbox"]), select), .tj-picks select, .note-form :is(.note-own, [name="setup"], select), .ask input, .journal-search input { min-height: 44px; }
+  .tj-bar :is(input:not([type="checkbox"]), select), .tj-picks select, .note-form :is(.note-own, [name="setup"], select), #ask-input, #journal-search { min-height: 44px; }
   .tj-check { min-height: 44px; }
   .tj-tools, .tj-sum, .tj-list, .tj-days, .tj-cal, .tj-so-far, .tj-group { padding-inline: var(--gutter) !important; }
   .tj-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -169,8 +169,16 @@
   .tj-group :is(th, td) { border: 0 !important; white-space: normal !important; }
   .tj-group .tbl :is(th, td):first-child { grid-column: 1 / -1; width: auto; }
   .tj-group .tbl :is(th, td):nth-child(2) { padding-left: 16px; text-align: left; }
+  .tj-group .tbl :is(th, td):first-child { position: static; }
   .tj-group .link { min-height: 32px; }
   .tj-mark { top: 8px; }
+  /* the whole line answers to a finger, not only the name in it */
+  .tj-group tr, .tj-so-far li { position: relative; }
+  .tj-so-far li { align-items: center; min-height: 44px; }
+  :is(.tj-group tr, .tj-so-far li) .link::after { content: ""; position: absolute; inset: 0; }
+  .tj-active .link, .tj-detail [data-strat], .tj-days summary { min-height: 44px; }
+  .tj-detail [data-strat] { display: inline-flex; align-items: center; }
+  .tj-days summary { line-height: 44px; }
   .cal { width: calc(100% + 4px); margin-inline: -2px; border-spacing: 2px; }
   .cal-day { height: 52px; padding: 4px 2px; }
   .cal-day b { overflow: hidden; font-size: 13px; letter-spacing: -.04em; white-space: nowrap; text-overflow: ellipsis; }

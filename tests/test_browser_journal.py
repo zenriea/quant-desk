@@ -150,6 +150,33 @@ def test_a_half_written_note_survives_new_trades_and_a_note_from_elsewhere(journ
     assert [n["note"] for n in trade_notes.listing()] == ["Written on the phone"]
 
 
+@pytest.mark.parametrize("next_role", ("operator", "viewer"))
+def test_a_half_written_note_waits_for_the_operator_to_sign_in_again(journal, next_role):
+    page, pw = journal
+    ended = lambda r: r.fulfill(status=401, content_type="application/json", body='{"detail": "login required"}')
+    page.goto(URL)
+    page.get_by_role("button", name="Add a note on AAPL, closed Nov 11").click(timeout=30000)
+    page.keyboard.type("Half a thought")
+    page.route("**/api/journal/notes", ended)
+    page.keyboard.press("Control+Enter")
+    page.locator("#login-pw").fill("test")
+    pw.expect(page.locator("#trade-view [data-row]")).to_have_count(0)  # nothing stays behind the sign-in page
+    page.unroute("**/api/journal/notes")
+    page.route("**/api/login", lambda r: r.fulfill(content_type="application/json", body='{"ok": true}'))
+    page.route("**/api/session", lambda r: r.fulfill(content_type="application/json", body=json.dumps({"authenticated": True, "role": next_role, "password_required": True})))
+    page.get_by_role("button", name="Sign in", exact=True).click()
+    pw.expect(rows(page)).to_have_count(12)
+    unsaved = page.get_by_role("button", name="Not saved yet")
+    if next_role == "viewer":
+        pw.expect(unsaved).to_have_count(0)
+        return
+    unsaved.click()
+    pw.expect(page.locator(".note-form textarea")).to_have_value("Half a thought")
+    page.keyboard.press("Control+Enter")
+    pw.expect(page.get_by_text("Note saved")).to_be_visible()
+    assert [n["note"] for n in trade_notes.listing()] == ["Half a thought"]
+
+
 def test_filters_narrow_the_list_and_the_figures_and_clear_in_one_click(journal):
     page, pw = journal
     trade_notes.add(close_trade("AAPL", 0, 1), None, note="Chased it", tags=["news"])
