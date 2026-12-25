@@ -321,7 +321,7 @@ def _in_place(text: str, f: dict) -> bool:
     return all(is_role(values, role) for values, role in zip(figures, order))
 
 
-def _regimes_fit(text: str, cited: list[dict]) -> bool:
+def _states_fit(text: str, cited: list[dict]) -> bool:
     """Whether each market state is one that its own market has."""
     places = sorted((m.start(), venue) for venue, words in _VENUE.items() for m in re.finditer(rf"\b(?:{words})\b", text, re.I))
     for word, label in _REGIME.items():
@@ -372,7 +372,7 @@ def check(answer: dict, facts: list[dict], lang: str) -> tuple[dict, int, int]:
             return None
         if not all(_in_place(said, f) for f in used if f["kind"] in _ROLES):
             return None
-        if "regime" in about and not _regimes_fit(text, [f for f in used if f["kind"] == "regime"]):
+        if "regime" in about and not _states_fit(text, [f for f in used if f["kind"] == "regime"]):
             return None
         return {"text": text, "facts": ids}
 
