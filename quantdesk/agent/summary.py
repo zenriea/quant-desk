@@ -45,7 +45,8 @@ Rules
 or a count must hold its figure. Give no reasons for a move.
 - Copy numbers, dates and times from those facts. You may round them. Use digits, keep the % or $, keep the + or - \
 in front of every change, profit and loss, and name the time zone that the fact names.
-- A sentence uses at most one fact that names a limit, and gives the figure before its limit.
+- A sentence uses at most one fact that names a limit, and gives the figure before its limit. It names at most one kind \
+of scheduled event. Say when an event comes, never how it will turn out.
 - Write symbols such as QQQ as they are, never the company's name. Do not write "today", "tomorrow" or "yesterday".
 - movements: how the account and the markets moved. developments: closed trades, tests, what started or retired, \
 company results, headlines. risks: halts, room left under the limits, missing data. coming: only scheduled events.
@@ -170,10 +171,10 @@ _DATE = re.compile(r"\b(?:(\d{1,2})\.?\s+(MONTH)|(MONTH)\s+(\d{1,2})\b(?!:))".re
 _ACCOUNT = r"\baccount\b|\bhesa[pb]\w*"
 # These facts are figures: a sentence about one of them that holds no number says something the check cannot see.
 _MEASURED = {"account", "move", "closed", "tested", "live", "drawdown", "exposure", "largest"}
-_UP = re.compile(r"\b(?:rises?|rose|gain(?:ed|s)?|climb(?:ed|s)?|jump(?:ed|s)?|rall(?:y|ies|ied)|(?<!coming )up(?! to\b| next\b)|higher(?! than\b)|"
-                 r"yüksel(?:di|irken|iş\w*)|art(?:tı|arken|ış\w*)|kaza(?:ndı|nç\w*))\b", re.I)
-_DOWN = re.compile(r"\b(?:falls?|fell|drop(?:ped|s)?|los(?:t|es?)|sl(?:id|ides?)|slump(?:ed|s)?|tumbled?|declin(?:ed?|es)|sank|sinks?|down|lower(?! than\b)|"
-                   r"düş(?:tü|erken|üş\w*)|gerile(?:di|rken|me\w*)|kay(?:betti|ıp|b[ıi]\w*)|azal(?:dı|ırken|ış\w*))\b", re.I)
+_UP = re.compile(r"\b(?:rises?|rose|gain(?:ed|s)?|climb(?:ed|s)?|jump(?:ed|s)?|rall(?:y|ies|ied)|(?<!coming )up(?! to\b| next\b)|higher(?! than\b)|profits?|grew|increas\w*|uptrend|"
+                 r"yüksel(?:di|irken|iş\w*|miş)|kâr(?:lı|la|da)?|art(?:tı|arken|ış\w*)|kaza(?:ndı\w*|nç\w*))\b", re.I)
+_DOWN = re.compile(r"\b(?:falls?|fell|drop(?:ped|s)?|los(?:t|es?)|sl(?:id|ides?)|slump(?:ed|s)?|tumbled?|declin(?:ed?|es)|sank|sinks?|down|lower(?! than\b)|loss(?:es)?|slip(?:ped|s)?|decreas\w*|downtrend|"
+                   r"düş(?:tü|erken|üş\w*)|gerile(?:di|rken|me\w*)|kay(?:betti|ıp|b[ıi]\w*)|zarar\w*|eri(?:di|yor)|azal(?:dı|ırken|ış\w*))\b", re.I)
 _CLAUSE = re.compile(r"[;,.]\s|\b(?:and|while|but|ve|ama|oysa)\b", re.I)
 # Names for what the lines call by its symbol, so that a figure given to a name is checked like one given to the symbol.
 _NAMES = {"bitcoin cash": "BCH", "bitcoin": "BTC", "ethereum": "ETH", "ether": "ETH", "solana": "SOL", "ripple": "XRP", "cardano": "ADA", "avalanche": "AVAX",
@@ -184,17 +185,27 @@ _NAMED = re.compile(rf"\b(?:({'|'.join(_NAMES)})|(?:the )?(?:benchmark|index|nas
 # The words that say which figure of a fact is meant, in the line's own order. A swap inside one fact would pass without them.
 _LIMIT = r"limit\w*|at most|en çok|en fazla"
 _ROLES = {"account": {"change": r"24 hours|24 saat\w*", "total": r"start|başlangıç\w*|başından"},
-          "tested": {"n": r"tested|test edil\w*|sına\w*|of(?= \d)|fikirden|fikrin", "ok": r"pass\w*|geç\w*"},
+          "tested": {"n": r"tested|test edil\w*|denendi|sına\w*|of(?= \d)|fikirden|fikrin", "ok": r"pass\w*|geç\w*"},
           "live": {"strategies": r"strate[gj]\w*", "probes": r"probes?|deneme\w*"},
           "drawdown": {"value": r"peak|zirve\w*", "limit": rf"stops?|halts?|dur\w*|{_LIMIT}"},
           "exposure": {"value": r"invested|exposure|yatır\w*", "limit": _LIMIT},
-          "largest": {"value": r"largest|biggest|en büyük\w*", "limit": _LIMIT}}
+          "largest": {"value": r"largest|biggest|of the account|en büyük\w*|hesabın", "limit": _LIMIT},
+          "stale": {"n": r"no (?:fresh|current)|güncel|fiyat\w*", "of": r"sembol\w*(?= \d)"}}
 _LIMITED = {"drawdown", "exposure", "largest"}
 _VENUE = {"NASDAQ": r"stocks?|QQQ|hisse\w*|borsa\w*", "CRYPTO": r"crypto\w*|BTC|kripto\w*"}
 _REGIME = {"rising": "rising", "falling": "falling", "calm": "calm", "volatile": "volatile", "yükselen": "rising", "yükseliyor": "rising",
            "düşen": "falling", "düşüyor": "falling", "sakin": "calm", "oynak": "volatile", "dalgalı": "volatile"}
+# A claim in the text needs its counterpart in the cited lines: a market that closes does not open, and no record says what the Fed will do.
+_CLAIMS = [(re.compile(rf"\b(?:{said})\b", re.I), re.compile(rf"\b(?:{needs})", re.I)) for said, needs in (
+    (r"opens|açıl\w*", "opens|reopen"), (r"clos(?:es?|ed|ing)|kapan\w*", "clos"), (r"start(?:s|ed)|başla(?:dı|r|yor|yacak)\w*", "start"),
+    (r"retire[ds]?|emekli\w*", "retire"), (r"pass(?:ed|es)?|geçti\w*", "pass"),
+    (r"above|exceed\w*|breach\w*|over (?:the|its) (?:\S+ )?limit|üzerinde|üstünde|aş(?:tı|ıyor|mış)\w*", "above|exceed|breach"),
+    (r"cuts?|indir\w*", "cut|lower|reduc"), (r"rais(?:es?|ed|ing)|hikes?|artır\w*|yükselt\w*", "rais|hike|increas"),
+    (r"strong\w*|güçlü\w*", "strong"), (r"weak\w*|zayıf\w*", "weak"), (r"record (?!s\b)(?:high|low|profit|revenue|sales)\w*|rekor\w*", "record"),
+    (r"each|every trade|hepsi|tümü", "each|every|all"))]
 # How a reason for a move is given away. "After costs" and "as of" give none.
 _REASON = re.compile(r"\b(?:(?<!well )[Aa]s(?! of\b| well\b)|[Aa]fter(?! (?:simulated )?costs\b)|[Ff]ollowing|on (?!paper\b|the\b|average\b)[a-z]\w*|"
+                     r"[Ss]ince (?!the\b|last\b|its\b)[a-z]\w*|demand|sentiment|optimism|hopes?|fears?|talep\w*|talebi\w*|beklenti\w*|"
                      r"(?<!maliyet )(?<!maliyetler )sonras\w*|üzerine)\b")
 # Advice, predictions, reasons, praise and links have no place in a summary of records.
 _BANNED = re.compile(r"https?:|www\.|\b(?:because|due to|thanks to|(?:driven|helped|boosted|lifted|fuell?ed|supported|hurt|hit|led) by|amid|prov(?:en?|es)|beat(?:s|ing)?|outperform\w*|çünkü|nedeniyle|yüzünden|sayesinde|sebebiyle|dolayı\w*|etkisiyle|desteğiyle|zira|"
@@ -226,11 +237,11 @@ def _dates(text: str) -> set[tuple[int, int]]:
     return {(int(a or d), _MONTH[(b or c).lower()[:3]]) for a, b, c, d in _DATE.findall(text)}
 
 
-def _spelled(text: str, lang: str, benchmark: str) -> str:
-    """The text with small counts as digits and with symbols in place of names."""
+def _spelled(text: str, lang: str, benchmark: str = "") -> str:
+    """The text with small counts as digits and with symbols in place of names. In a line "benchmark" is a role beside its symbol and stays."""
     words = _COUNTS[lang]
     text = re.sub(rf"\b(?:{'|'.join(words)})\b", lambda m: str(words.get(m[0].replace("İ", "i").lower(), m[0])), text, flags=re.I)
-    return _NAMED.sub(lambda m: _NAMES[m[1].lower()] if m[1] else benchmark, text)
+    return _NAMED.sub(lambda m: _NAMES[m[1].lower()] if m[1] else benchmark or m[0], text)
 
 
 def _in_facts(text: str, lines: list[str], symbols: set[str]) -> bool:
@@ -249,7 +260,8 @@ def _in_facts(text: str, lines: list[str], symbols: set[str]) -> bool:
         for sentence in re.split(r"(?<=\.) (?=[A-Z])", x):
             owner = frozenset(s for s in symbols if re.search(rf"\b{re.escape(s)}\b", sentence, re.I)) or owner
             numbers = _numbers(sentence)
-            ways = {sign for unit, sign, _ in numbers if unit} | ({"+"} if _UP.search(sentence) else set()) | ({"-"} if _DOWN.search(sentence) or "below" in sentence else set())
+            ways = {sign for unit, sign, _ in numbers if unit} | ({"+"} if _UP.search(sentence) or "rising" in sentence else set()) | \
+                ({"-"} if _DOWN.search(sentence) or "below" in sentence or "falling" in sentence else set())
             about.append((owner, numbers, ways))
     plain, single = any(not owner for owner, _, _ in about), len({owner for owner, _, _ in about}) == 1
     parts = re.split(rf"({'|'.join([rf'\b{re.escape(s)}\b' for s in sorted(symbols, key=len, reverse=True)] + [_ACCOUNT])})", text, flags=re.I)
@@ -268,7 +280,7 @@ def _in_facts(text: str, lines: list[str], symbols: set[str]) -> bool:
             continue
         numbers = _numbers(part)
         # "+5.00% for NVDA" and "+%5,00 ile NVDA": the last figure belongs to the symbol after it
-        joined = i + 1 < len(parts) and re.search(r"\d\W*(?:\w+ )?(?:for|in|by|from|ile) (?:the )?$", part, re.I)
+        joined = i + 1 < len(parts) and re.search(r"\d\W*(?:\w+ )?(?:for|in|by|from|ile) (?:the )?$", part, re.I) or i == 0 and re.search(r"\d%? $", part)
         # "TSLA lost -$520.70, for -$120.50 in total": the total is the account's
         head, *rest = re.split(r"(?<=[;,]) ", part)
         total = len(_numbers(head)) if plain and re.search(r"\b(?:total|altogether|toplam\w*)\b", " ".join(rest), re.I) else len(numbers)
@@ -291,13 +303,14 @@ def _in_facts(text: str, lines: list[str], symbols: set[str]) -> bool:
 def _in_place(text: str, f: dict) -> bool:
     """Whether the figures of this one fact stand where the text's words put them: "5 tested, 1 passed", not the other way round."""
     roles = {k: v for k, v in _ROLES[f["kind"]].items() if f[k] is not None}
+    counts = f["kind"] in ("tested", "live", "stale")
     if f["kind"] in ("tested", "live"):
         text = re.sub(r"\b24 (?:hours|saat\w*)", " ", text)
         text = re.sub(r"\b(\d+) (?:out )?of (?:the )?(\d+)\b", r"\2 of \1", text)  # "1 of 5 passed" in the line's order
         text = re.sub(r"\bof (?=\d)", "tested ", text)
         if f["kind"] == "tested" and f["ok"] != f["n"] and re.search(r"\ball\b(?! (?:the )?(?:tests|gates|checks))|\b(?:both|every one|hepsi|tümü|ikisi de)\b", text, re.I):
             return False
-    scale, unit = (1, "") if f["kind"] in ("tested", "live") else (100, "%")
+    scale, unit = (1, "") if counts else (100, "%")
 
     def is_role(values, role):
         return any(abs(v - abs(f[role]) * scale) <= off + 1e-6 for v, off in values)
@@ -341,17 +354,19 @@ def check(answer: dict, facts: list[dict], lang: str) -> tuple[dict, int, int]:
             return None
         if section == "coming" and not about & SCHEDULED:
             return None
-        if len(about & _LIMITED) > 1 or about & {"account", "move"} and _REASON.search(text):
+        if len(about & _LIMITED) > 1 or len(about & SCHEDULED) > 1 or about & {"account", "move"} and _REASON.search(text):
             return None
         if "news" not in about and len(_long_words(text) & news) > 1:  # it leans on a headline without saying so
             return None
         codes = [c for c in re.findall(r"\b[A-Z]{2,5}\b", text) if c in symbols] + re.findall(r"\b[^\W\d_]+\d\w*", text)  # NVDA, Q3
         if any(not re.search(rf"\b{re.escape(c)}\b", " ".join(cited), re.I) for c in codes):
             return None
+        if any(claim.search(text) and not any(needs.search(x) for x in cited) for claim, needs in _CLAIMS):
+            return None
         said, used = _spelled(text, lang, benchmark), [known[i] for i in ids]
         if about & {"tested", "live"}:  # elsewhere "one" and "no" are rarely counts
             said = re.sub(r"\b(?:one|biri)\b", "1", re.sub(r"\b(?:none|no|hiçbiri)\b", "0", said, flags=re.I), flags=re.I)
-        if not _in_facts(said, [_spelled(x, "en", benchmark) for x in cited], symbols):
+        if not _in_facts(said, [_spelled(x, "en") for x in cited], symbols):
             return None
         if about & _MEASURED and not _numbers(said):
             return None

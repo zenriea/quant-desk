@@ -232,6 +232,21 @@ def test_swapped_figures_reasons_and_wrong_directions_are_dropped(env):
         ("ABD hisseleri düşen ve oynak, kripto yükselen ve sakin.", "stocks crypto")], False) == []
 
 
+def test_a_claim_needs_its_word_in_the_records(env):
+    full_desk()  # the stock market is open, the Fed decides on 9 Dec, one strategy retired
+    fed, stocks, old = "fed", "stocks", next(f for f in facts(True) if f.startswith("retired:"))
+    assert kept("The Fed decides on interest rates on 9 Dec 2026 at 14:00 New York time.", fed, section="coming")
+    for text, ids, lang in (("The Fed will cut rates on 9 Dec 2026.", [fed], "en"), ("The Fed raises interest rates on 9 Dec 2026.", [fed], "en"),
+                            ("Fed 9 Aralık 2026'da faizi indirecek.", [fed], "tr"), ("US stocks open at 16:00 New York time.".replace("open", "opens"), [stocks], "en"),
+                            ("The Fed decides on 11 Nov 2026 at 16:00 New York time.", [fed, stocks], "en")):
+        assert not kept(text, *ids, section="coming", lang=lang), text
+    assert kept('The strategy "old rule" retired.', old, section="developments")
+    assert not kept('The strategy "old rule" started trading paper money.', old, section="developments")
+    assert not kept('The strategy "old rule" retired after it passed every test.', old, section="developments")
+    assert not kept("NVDA filed strong quarterly results.", "earnings:NVDA", section="developments")
+    assert not kept("NVDA is 15.0% of the account, over the 10.4% limit.", "largest", section="risks")
+
+
 def test_a_flat_account_may_say_so(env):
     flat = {**busy_day()[0], "change": 0.0, "total": 0.0, "benchmark_change": 0.0}
     for text, lang in (("The account moved +0.00% in 24 hours.", "en"), ("QQQ moved +0.00%.", "en"), ("The account moved 0.00% in 24 hours.", "en"), ("Hesap 24 saatte +%0,00 değişti.", "tr")):
