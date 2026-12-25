@@ -57,8 +57,8 @@ def portfolio_summary() -> dict:
                                     "WHERE status IN ('active','incubating')")]
     idle = ledger.sleeve_equity(ledger.OPERATOR_SLEEVE, 0.0)["invested_value"]
     return {**({"idle_cash_held_in_QQQ": round(idle, 2)} if idle else {}),  # in gross and positions, but no strategy's
-            "equity": round(eb["equity"], 2), "cash": round(eb["cash"], 2), "gross_exposure": round(eb["gross"], 2),
-            "positions": {s: {"qty": v["qty"], "value": round(v["value"], 2)} for s, v in eb["positions"].items()},
+            **ledger.reported_totals(eb),
+            "positions": {s: {"qty": v["qty"], "value": None if s in eb["unpriced"] else round(v["value"], 2)} for s, v in eb["positions"].items()},
             "active_strategies": strats}
 
 
@@ -732,7 +732,8 @@ def rejudge_experiment(eid: int, analyst=None) -> dict:
         return {"status": "done", "experiment_id": eid, "decision": "reject"}
     from ..trading.live import retire_strategy
     for p in db.q("SELECT * FROM strategies WHERE experiment_id=? AND probe=1 AND status IN ('active','incubating')", (eid,)):
-        retire_strategy(dict(p), f"Promoted experiment {eid} from probe to full strategy.", origin="operator")
+        # Not an operator exit: asking for a re-judge is no request to sell during an emergency stop.
+        retire_strategy(dict(p), f"Promoted experiment {eid} from probe to full strategy.")
     prop = {k: h[k] for k in ("title", "rationale", "prediction", "falsification")}
     obs = record_observation(venue)
     return _decide(venue, eid, h["id"], prop, spec, res, gres, obs, settings.get("benchmarks")[venue],

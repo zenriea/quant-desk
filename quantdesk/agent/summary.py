@@ -345,10 +345,12 @@ def _outcomes_fit(text: str, cited: list[dict]) -> bool:
             return False
         if f["kind"] != "closed":
             continue
-        if re.search(r"\b(?:all|every|each|both|none|winners?|losers?|profitable|won|hepsi|tüm\w*|her|hiçbiri|kârlı\w*|zararlı\w*)\b", text, re.I):
-            return False
-        # Dollar amounts already belong to the right symbol. Check the ranking words as well.
         for clause in _CLAUSE.split(text):
+            if any(x["kind"] == "tested" for x in cited) and re.search(r"\b(?:ideas?|tests?|fikir\w*|fikr\w*|test\w*)\b", clause, re.I):
+                continue  # "1 of 5 ideas passed every test" says nothing about the trades
+            if re.search(r"\b(?:all|every|each|both|none|winners?|losers?|profitable|won|hepsi|tüm\w*|her|hiçbiri|kârlı\w*|zararlı\w*)\b", clause, re.I):
+                return False
+            # Dollar amounts already belong to the right symbol. Check the ranking words as well.
             for key, words in (("best", r"best|en iyi\w*"), ("worst", r"worst|en kötü\w*")):
                 if re.search(rf"\b(?:{words})\b", clause, re.I):
                     trade = f[key]
@@ -413,7 +415,7 @@ def check(answer: dict, facts: list[dict], lang: str) -> tuple[dict, int, int]:
             return None
         if "regime" in about and not _states_fit(plain, [f for f in used if f["kind"] == "regime"]):
             return None
-        return _recorded_outcomes({"text": text, "facts": ids}, known, lang)
+        return {"text": text, "facts": ids}
 
     good = {name: [b for b in (kept(x, name) for x in answer[name]) if b] for name in SECTIONS}
     return ({"headline": kept(answer["headline"]), "sections": {name: v[:PER_SECTION] for name, v in good.items()}},
@@ -470,7 +472,7 @@ def write(lang: str, progress) -> dict:
 
 
 def _recorded_outcomes(sentence: dict, facts: dict, lang: str) -> dict:
-    """Let the model choose which results to highlight, but render them from the saved facts.
+    """Let the model choose which results to highlight, but render them from the saved facts, and cite only those.
     This also protects readers of summaries saved before the outcome checks were added."""
     ids = [i for i in sentence["facts"] if facts[i]["kind"] in ("tested", "closed")]
     if not ids:
@@ -488,7 +490,7 @@ def _recorded_outcomes(sentence: dict, facts: dict, lang: str) -> dict:
             return f"Son 24 saatte {n} işlem kapandı. Masraflardan sonra toplam sonuç {pnl}."
         return f"{n} {'trade' if n == 1 else 'trades'} closed in 24 hours for {pnl} after costs."
 
-    return {**sentence, "text": " ".join(describe(facts[i]) for i in ids)}
+    return {"text": " ".join(describe(facts[i]) for i in ids), "facts": ids}
 
 
 def _latest(lang: str, operator: bool) -> dict | None:
@@ -504,7 +506,9 @@ def _latest(lang: str, operator: bool) -> dict | None:
     for name, sentences in {"headline": [content["headline"]], **content["sections"]}.items():
         content["sections"][name] = [_recorded_outcomes(s, facts, row["lang"]) for s in sentences
                                      if s and all(i in facts for i in s["facts"])]
-    headline = content["sections"].pop("headline")
+    headline, first = content["sections"].pop("headline"), {}
+    for sentences in content["sections"].values():  # two bullets about one result read the same by now: keep the first
+        sentences[:] = [s for s in sentences if first.setdefault(s["text"], s) is s]
     used = {i for v in [headline, *content["sections"].values()] for s in v for i in s["facts"]}
     if not any(content["sections"].values()):
         return None

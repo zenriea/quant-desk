@@ -299,6 +299,8 @@ def flatten_strategy(strat: dict, reason: str, origin: str = "agent") -> list[in
     """Durable exit request: cancel entries, keep retrying until the sleeve is flat."""
     sid = strat["id"]
     with db.tx():
+        if origin != "operator" and db.get_meta(f"flatten_pending:{sid}"):
+            return []  # already closing; replacing an operator's request would cancel its exit during a stop
         for row in db.q("SELECT * FROM orders WHERE strategy_id IS ? "
                         "AND status IN ('intent','submitted','partially_filled')", (sid or None,)):
             oms.close_order(dict(row), "cancelled", "Superseded by flatten request: " + reason)

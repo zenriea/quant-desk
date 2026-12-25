@@ -508,6 +508,27 @@ def test_emergency_stop_supersedes_old_exits_but_allows_a_fresh_flatten(client):
     assert ledger.sleeve_qty(sid, "AAPL") == 0
 
 
+def test_a_probe_that_ends_during_a_stop_keeps_the_operators_exit(client):
+    from conftest import make_strategy, put_quote
+    from test_ledger import _order
+    from quantdesk import clock, db, worker
+    from quantdesk.trading import execution, ledger
+
+    sid = make_strategy()
+    db.ex("UPDATE strategies SET probe=1, created_at=0 WHERE id=?", (sid,))
+    put_quote("AAPL", 100, 100.02)
+    ledger.apply_fill(_order(sid, "AAPL", "buy", 10), 10, 100, 0, {})
+    client.post("/api/login", json={"password": "correct horse"})
+    for action in ("emergency_stop", "flatten_all"):
+        assert client.post("/api/control/" + action, headers={"X-QD": "1"}).status_code == 200
+    worker.signals_tick()  # retires the probe, which asks for an exit of its own
+    assert db.q1("SELECT status FROM strategies WHERE id=?", (sid,))["status"] == "retired"
+    clock.advance(4)
+    put_quote("AAPL", 100, 100.02)
+    assert len(execution.process_orders()) == 1
+    assert ledger.sleeve_qty(sid, "AAPL") == 0
+
+
 def test_clear_stop_always_leaves_the_agent_paused(client):
     from quantdesk import settings
 
@@ -551,3 +572,10 @@ def test_missing_mark_hides_dependent_totals_and_keeps_other_prices(client):
     rows = {p["symbol"]: p for p in state["positions"]}
     assert rows["AAPL"]["value"] == 1000 and rows["AAPL"]["weight"] is None
     assert all(rows["QQQ"][k] is None for k in ("mark", "value", "unrealized", "unrealized_pct", "weight"))
+
+    # What the AI reads: the missing price is named, not booked as a loss.
+    from quantdesk.agent import qa, research_loop
+    portfolio = research_loop.portfolio_summary()
+    for totals in (qa.gather("How is the account?")["account"], portfolio):
+        assert totals["equity"] is None and totals["gross_exposure"] is None and totals["holdings_without_a_price"] == ["QQQ"]
+    assert portfolio["positions"]["QQQ"]["value"] is None and portfolio["positions"]["AAPL"]["value"] == 1000

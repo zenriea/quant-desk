@@ -511,3 +511,19 @@ def test_saved_outcomes_use_the_original_facts_even_for_older_summaries(env, lan
     assert net in written["headline"]["text"]
     assert passed in written["sections"]["developments"][0]["text"]
     assert "won" not in str(written) and "failed" not in str(written)
+
+
+def test_a_true_sentence_about_trades_and_tests_is_kept(env):
+    assert lost("en", [("3 trades closed for -$120.50 after costs, and 1 of 5 tested ideas passed every test.", "closed tested")], True) == []
+    assert lost("en", [("All 3 trades were profitable, and 1 of 5 tested ideas passed every test.", "closed tested")], False) == []
+
+
+def test_one_result_is_one_bullet_and_cites_only_what_it_says(env):
+    content = {"headline": s("The account moved -0.50% in 24 hours.", "account"), "sections": {
+        "movements": [s("The account moved -0.50% in 24 hours; 3 trades closed for -$120.50 in total.", "account", "closed")],
+        "developments": [s("TSLA was the worst trade at -$520.70.", "closed"), s("5 ideas were tested and 1 passed.", "tested"),
+                         s("1 of 5 tested ideas passed.", "tested")]}}
+    db.ex("INSERT INTO summaries(ts,lang,status,content,facts) VALUES(?,'en','ok',?,?)", (NOW, db.dumps(content), db.dumps(busy_day())))
+    sections = summary.view("en", True)["written"]["sections"]
+    assert [(b["text"], b["facts"]) for name in ("movements", "developments") for b in sections[name]] == [
+        ("3 trades closed in 24 hours for -$120.50 after costs.", ["closed"]), ("5 ideas were tested in 24 hours. 1 passed.", ["tested"])]
