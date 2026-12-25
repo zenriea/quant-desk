@@ -736,16 +736,16 @@ async def market_regimes():
     return await run_in_threadpool(regimes.report)
 
 
-@app.get("/api/events", dependencies=[Depends(require_auth)])
-async def events_calendar():
+@app.get("/api/events")
+async def events_calendar(role: str = Depends(require_auth)):
     from ..marketdata import events
-    return await run_in_threadpool(events.calendar)
+    return await run_in_threadpool(events.calendar, role == OPERATOR)
 
 
 @app.get("/api/news", dependencies=[Depends(require_operator)])  # licensed text: never on a public page
 async def news():
     from ..marketdata import events
-    return await run_in_threadpool(events.headlines)
+    return await run_in_threadpool(events.news)
 
 
 @app.get("/api/crash", dependencies=[Depends(require_auth)])

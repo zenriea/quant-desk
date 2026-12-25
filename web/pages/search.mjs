@@ -7,6 +7,7 @@ import { day, esc } from "../core/format.mjs";
 import { lang, t } from "../core/i18n.mjs";
 import { goTo, operatorTab } from "../core/nav.mjs";
 import { EXP_STATUS, fail } from "../components/ui.mjs";
+import { openLog } from "./journal.mjs";
 import { canWrite, writeSummary } from "./summary.mjs";
 import { openExperiment, openStrategy } from "./details.mjs";
 
@@ -22,12 +23,6 @@ async function show(page, selector, focus = selector) {
     if (el?.checkVisibility()) { el.scrollIntoView({ block: "start" }); $(focus)?.focus({ preventScroll: true }); return; }
     await new Promise((done) => setTimeout(done, 50));
   }
-}
-function openJournal(query) {
-  goTo("journal");
-  const field = $("#journal-search");
-  field.value = query;
-  field.dispatchEvent(new Event("input", { bubbles: true }));
 }
 // Shows a button of the top bar and presses nothing.
 const pointAt = (selector) => { const button = $(selector); button.scrollIntoView({ block: "nearest" }); button.focus(); };
@@ -142,7 +137,7 @@ function openSearch(help) {
       parts.push(`<div role="group" aria-labelledby="search-g-${group}"><div class="search-h" id="search-g-${group}">${GROUP[group]}${all ? "" : ` <span class="muted">${found.length}${group === "journal" && journal.more ? "+" : ""}</span>`}</div>${
         found.slice(0, open || rest === 1 ? undefined : FEW).map(({ item, marks }) => option(item, marks)).join("")}${
         !open && rest > 1 ? option({ title: t("Show {n} more", { n: rest }), quiet: true, keep: true, run: () => { opened.add(group); draw(); } }, []) : ""}${
-        group === "journal" ? option({ title: t("Open all matches in the journal"), quiet: true, run: () => openJournal(q) }, []) : ""}</div>`);
+        group === "journal" ? option({ title: t("Open all matches in the journal"), quiet: true, run: () => openLog(q) }, []) : ""}</div>`);
     }
     list.innerHTML = parts.join("");
     const lines = [];
@@ -182,7 +177,7 @@ function openSearch(help) {
     try {
       const rows = await api(`/api/journal?limit=${FEW + 1}&q=${encodeURIComponent(q)}`, { signal: mine.signal });
       if (mine.signal.aborted) return;
-      journal = { state: "done", more: rows.length > FEW, rows: rows.slice(0, FEW).map((j) => ({ group: "journal", title: readable(journalPresentation(j).title), sub: day(j.ts), run: () => openJournal(`#${j.id}`) })) };
+      journal = { state: "done", more: rows.length > FEW, rows: rows.slice(0, FEW).map((j) => ({ group: "journal", title: readable(journalPresentation(j).title), sub: day(j.ts), run: () => openLog(`#${j.id}`) })) };
     } catch (err) {
       if (mine.signal.aborted) return;
       journal = { state: "failed", rows: [], error: err.message };

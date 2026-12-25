@@ -499,13 +499,11 @@ def run_idea(now: float) -> None:
 def events_tick() -> None:
     """Earnings filings and headlines, off the market loop. A failure is retried after 5 minutes."""
     cfg = load_config()
-    if cfg.market_data_mode == "synthetic":
-        return
     symbols = market_symbols()
     for job, every, fn, syms in (("earnings", events.EARNINGS_SEC, events.update_earnings, symbols["NASDAQ"]),
                                  ("news", events.NEWS_SEC, events.update_news, [s for v in symbols.values() for s in v])):
         failed = db.q1("SELECT 1 FROM jobs WHERE name=? AND last_status='error'", (job,))
-        if (job != "news" or cfg.alpaca_configured) and job_due(job, 300 if failed else every):
+        if not events.off(job, cfg) and job_due(job, 300 if failed else every):
             run_job(job, fn, syms)
 
 
