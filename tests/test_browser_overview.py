@@ -22,7 +22,7 @@ def test_the_chart_is_on_the_first_laptop_screen(desk):  # noqa: F811
     order = [page.locator(s).evaluate(BOX)[1] for s in ("#checkin", "#kpis", "#equity-chart", "#positions", "#events")]
     assert order == sorted(order)
     heights = page.locator("#positions [data-pos]").evaluate_all("rows => rows.map(r => r.getBoundingClientRect().height)")
-    assert all(44 <= h <= 52 for h in heights), heights
+    assert all(26 <= h <= 34 for h in heights), heights
 
 
 @pytest.mark.parametrize("width", [320, 390])

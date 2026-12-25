@@ -100,4 +100,21 @@ export default {
   "Checking every citation against the records": "Her kaynak kayıtlarla karşılaştırılıyor",
   "Asking {model}": "{model} modeline soruluyor",
   "{model} answered": "{model} yanıtladı",
+
+  // the summary in the Lobby
+  "Reading the desk's records": "Masanın kayıtları okunuyor",
+  "Checking every sentence against the records": "Her cümle kayıtlarla karşılaştırılıyor",
+  "A summary is being written already.": "Şu anda zaten bir özet yazılıyor.",
+  "No AI is connected.": "Bağlı yapay zekâ yok.",
+  "{n} summaries a day is the limit. It resets at 00:00 UTC.": "Sınır günde {n} özet. 00:00 UTC’de sıfırlanır.",
+  "The next one can start in {n} seconds.": "Bir sonraki {n} saniye sonra başlatılabilir.",
+  "Only {n} of {total} sentences matched the records.": "{total} cümleden yalnızca {n} tanesi kayıtlarla uyuştu.",
+  "worst-case cost {cost} exceeds remaining budget (day {day}, month {month})": "olabilecek en yüksek maliyet {cost}, kalan bütçeyi aşıyor (gün {day}, ay {month})",
+  "Provider returned HTTP {code}": "Sağlayıcı HTTP {code} döndürdü",
+  "Provider request failed ({error})": "Sağlayıcıya istek başarısız oldu ({error})",
+  "Provider returned an invalid JSON response": "Sağlayıcı geçersiz bir JSON yanıtı döndürdü",
+  "model declined": "model yanıt vermeyi reddetti",
+  "response hit max_tokens before completing": "yanıt tamamlanmadan uzunluk sınırına ulaştı",
+  "no AI provider configured": "yapay zekâ sağlayıcısı ayarlı değil",
+  "{model} failed: {error} - trying the next model": "{model} başarısız oldu: {error}. Sıradaki model deneniyor",
 };

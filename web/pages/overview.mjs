@@ -2,18 +2,21 @@
 import { displayedActivity, equityInRange, formatMoney as money, limitUsage, readable, recentEvents } from "../ui-model.mjs";
 import { $, state } from "../core/state.mjs";
 import { ago, authorLabel, cap, dt, esc, pct, rich, signCls, until, venueName } from "../core/format.mjs";
+import { t } from "../core/i18n.mjs";
 import { researchIcon } from "../components/ui.mjs";
 import { renderEquityComparison } from "./equity.mjs";
+
+const KIND = { decision: t("Decision made"), fill: t("Order filled"), risk: t("Risk event"), review: t("Strategy review") };
 
 export function renderKPIs(s) {
   const a = s.account;
   const usage = limitUsage(a.exposure, s.limits.max_gross_pct), drawdown = limitUsage(a.drawdown, s.limits.max_drawdown_pct);
   const track = (value) => `<div class="metric-track ${value >= 100 ? "bad" : value >= 80 ? "warn" : ""}" aria-hidden="true"><span style="width:${value}%"></span></div>`;
   const k = [
-    ["Paper account", money(a.equity), `${money(a.cash)} in cash`, ""],
-    ["Profit or loss", `<span class="${signCls(a.pnl)}">${a.pnl > 0 ? "+" : ""}${money(a.pnl)}</span>`, `<span class="${signCls(a.return)}">(${pct(a.return)})</span> since the start, after simulated costs`, ""],
-    ["Exposure", pct(a.exposure, 1, false), `${money(a.gross)} invested. Limit ${pct(s.limits.max_gross_pct, 0, false)}`, track(usage)],
-    ["Below its peak", `<span class="${a.drawdown < 0 ? "down" : ""}">${pct(a.drawdown, 2, false)}</span>`, `Trading halts at −${(s.limits.max_drawdown_pct * 100).toFixed(1)}%`, track(drawdown)],
+    [t("Paper account"), money(a.equity), t("{cash} in cash", { cash: money(a.cash) }), ""],
+    [t("Total profit or loss"), `<span class="${signCls(a.pnl)}">${a.pnl > 0 ? "+" : ""}${money(a.pnl)}</span>`, t("{return} since the start, after costs", { return: `<span class="${signCls(a.return)}">${pct(a.return)}</span>` }), ""],
+    [t("Exposure"), pct(a.exposure, 1, false), t("{money} invested. Limit {limit}", { money: money(a.gross), limit: pct(s.limits.max_gross_pct, 0, false) }), track(usage)],
+    [t("Below its peak"), `<span class="${a.drawdown < 0 ? "down" : ""}">${pct(a.drawdown, 2, false)}</span>`, t("Trading halts at {limit}", { limit: pct(-s.limits.max_drawdown_pct, 1) }), track(drawdown)],
   ];
   $("#kpis").innerHTML = k.map(([l, v, sub, meter]) => `<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${sub}</div>${meter}</div>`).join("");
   $("#performance-stats").innerHTML = `
@@ -30,8 +33,9 @@ export function renderKPIs(s) {
 export function renderEvents() {
   const link = (e) => { const r = e.refs || {};
     return r.order_id ? `data-order="${r.order_id}"` : r.experiment_id ? `data-exp="${r.experiment_id}"` : r.strategy_id ? `data-strat="${r.strategy_id}"` : 'data-nav="journal"'; };
-  $("#events").innerHTML = recentEvents(state.events).map((e) => `<li><time>${dt(e.ts)}</time><span class="kind ${esc(e.kind)}">${esc(cap(e.kind))}</span>
-    <a href="#journal" ${link(e)}>${rich(e.title)}</a></li>`).join("") || `<li class="muted">Nothing yet. Decisions, trades, reviews and risk events appear here.</li>`;
+  $("#events").innerHTML = recentEvents(state.events).map((e) => { const kind = esc(KIND[e.kind] ?? cap(e.kind)), title = readable(e.title);
+    return `<li><span class="kind ${esc(e.kind)}" title="${kind}"><span class="sr-only">${kind}</span></span>
+    <a href="#journal" ${link(e)} title="${esc(title)}">${rich(e.title)}</a><time title="${dt(e.ts)}">${ago(e.ts)}</time></li>`; }).join("") || `<li class="muted">${t("Nothing yet. Decisions, trades, reviews and risk events appear here.")}</li>`;
 }
 
 export const actionTime = (n) => n.at == null ? "" :

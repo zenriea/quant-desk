@@ -5,6 +5,7 @@ import { esc } from "./core/format.mjs";
 import { goTo, operatorTab } from "./core/nav.mjs";
 import { boot } from "./core/boot.mjs";
 import { closeDrawer } from "./components/drawer.mjs";
+import { fail } from "./components/ui.mjs";
 import "./components/look.mjs";
 import "./pages/journal.mjs";
 import "./pages/controls.mjs";
@@ -44,8 +45,9 @@ new ResizeObserver(([e]) => document.documentElement.style.setProperty("--topbar
   .observe($(".topbar"));
 // Shortcuts navigate or change presentation only. Desk controls are explicit buttons.
 const TAB_KEYS = ["research", "strategies", "graveyard", "orders", "market", "limits", "system"];
+const SEARCH_KEY = /Mac|iP/.test(navigator.platform) ? "⌘ K" : t("Ctrl K");
 const shortcutList = () => [
-  ["?", t("Show this list")], ["/", isOperator() ? t("Ask the desk") : null], ["O", t("Lobby")], ["P", t("Scoreboard")], ["J", t("Journal")], ["F", t("Trading floor")],
+  [SEARCH_KEY, t("Search everything")], ["?", t("Show this list")], ["/", isOperator() ? t("Ask the desk") : null], ["O", t("Lobby")], ["P", t("Scoreboard")], ["J", t("Journal")], ["F", t("Trading floor")],
   [`1–${isOperator() ? 7 : 5}`, `${t("Views:")} ${TAB_KEYS.filter((k) => !operatorTab(k) || isOperator()).map((k) => $(`#tabs [data-tab="${k}"]`).textContent).join(", ")}`],
   ["T", t("Switch between day and night")], ["Esc", t("Close a drawer or dialog")],
 ].filter(([, what]) => what);
@@ -80,9 +82,22 @@ const GLOSSARY = [
   [t("Exposure"), t("The share of the account that is invested. The rest is cash.")],
   [t("Basis point (bp)"), t("One hundredth of a percent. 10 bp on a $1,000 order is $1.")],
 ];
-document.addEventListener("click", (e) => { if (e.target.closest("[data-glossary]")) infoDialog("glossary", t("Glossary"),
-  `<dl tabindex="0">${GLOSSARY.map(([term, what]) => `<dt>${term}</dt><dd>${what}</dd>`).join("")}</dl>`); });
+function showGlossary(term) {
+  infoDialog("glossary", t("Glossary"), `<dl tabindex="0">${GLOSSARY.map(([name, what]) => `<dt>${name}</dt><dd>${what}</dd>`).join("")}</dl>`);
+  [...document.querySelectorAll(".glossary dt")].find((dt) => dt.textContent === term)?.scrollIntoView({ block: "center" });
+}
+document.addEventListener("click", (e) => { if (e.target.closest("[data-glossary]")) showGlossary(); });
+// Few visits need the search, so its code arrives when it is asked for.
+const toggleSearch = () => import("./pages/search.mjs").then((search) => search.toggleSearch({ glossary: GLOSSARY, showGlossary, showShortcuts })).catch(fail);
+$("#btn-search kbd").textContent = SEARCH_KEY;
+$("#btn-search").addEventListener("click", toggleSearch);
 document.addEventListener("keydown", (e) => {
+  // Also while typing, and over an open record; the browser would jump to its own address bar.
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    if (!e.repeat && !$("#app").classList.contains("hidden") && !document.querySelector("dialog[open]:not(.search-dialog)")) toggleSearch();
+    return;
+  }
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || $("#app").classList.contains("hidden")) return;
   const at = e.target;
   if (at.closest?.("input, textarea, select, [contenteditable='true']") || document.querySelector("dialog[open]") || closeDrawer) return;

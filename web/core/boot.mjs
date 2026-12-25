@@ -8,6 +8,7 @@ import { fail } from "../components/ui.mjs";
 import { showLogin, stopUpdates } from "../pages/login.mjs";
 import { renderAlerts, renderBadges } from "../pages/topbar.mjs";
 import { renderBeliefs, renderKPIs, renderNow } from "../pages/overview.mjs";
+import { SUMMARY, loadSummary } from "../pages/summary.mjs";
 import { loadEquity } from "../pages/equity.mjs";
 import { renderPipeline } from "../pages/pipeline.mjs";
 import { loadResearchTotals, placeHouse, renderHouse } from "../pages/house.mjs";
@@ -32,7 +33,8 @@ export async function refresh() {
 }
 const safe = (fn) => () => fn().catch((err) => { if (err.message !== "login required") fail(err); });
 const updateTab = () => { if (recordsOpen() && ["research", "strategies", "orders"].includes(state.tab) && !$("#drawer-root").innerHTML) renderTab({ quiet: true }); };
-const UPDATES = [[refresh, 10000], [safe(loadEquity), 60000], [safe(loadResearchTotals), 60000], [updateTab, 30000]];
+const updateSummary = () => { if ($("#dashboard").dataset.view === "overview") loadSummary({ quiet: true }); };
+const UPDATES = [[refresh, 10000], [safe(loadEquity), 60000], [updateSummary, 60000], [safe(loadResearchTotals), 60000], [updateTab, 30000]];
 // A browser tab in the background asks for nothing and catches up when it is shown again.
 document.addEventListener("visibilitychange", () => { if (!document.hidden && state.timers.length) for (const [update] of UPDATES) update(); });
 export async function boot() {
@@ -40,7 +42,7 @@ export async function boot() {
   state.booting = true;
   stopUpdates();
   try {
-  askEarly(["/api/state", "/api/equity", FIRST_PAGE, "/api/research/summary"]);
+  askEarly(["/api/state", "/api/equity", FIRST_PAGE, SUMMARY, "/api/research/summary"]);
   const sess = await fetch("/api/session").then((r) => r.json()).catch(() => ({ authenticated: false }));
   if (!sess.authenticated) { showLogin(); return; }
   state.publicView = !!sess.public_view; state.anonymous = !!sess.anonymous;
@@ -58,7 +60,7 @@ export async function boot() {
   restoreJournalFilters(); renderFilters();
   await refresh();
   const journal = safe(loadJournal)();  // the check-in names its latest entry. The chart can wait: drawing it takes a phone most of a second.
-  await Promise.race([journal, late]);
+  await Promise.race([Promise.all([journal, loadSummary()]), late]);
   show();
   if ($("#app").classList.contains("hidden")) return;
   const routedTab = openFromHash();

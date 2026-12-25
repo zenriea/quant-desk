@@ -439,7 +439,7 @@ FREE_PRESETS = {
     "gemini": ("GEMINI_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai", "QD_GEMINI_MODEL", "gemini-3.8-flash"),
 }
 # Frequent, long-prompt work goes to free models first; the paid model is the fallback.
-FREE_FIRST = {"hypothesis", "hypothesis_repair", "review", "question"}
+FREE_FIRST = {"hypothesis", "hypothesis_repair", "review", "question", "summary"}
 
 
 def _split_models(spec: str) -> list[str]:

@@ -6,6 +6,7 @@ sizing must never read them (tests/test_regimes.py checks the agent package).
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 
 import numpy as np
 
@@ -41,6 +42,11 @@ def label_days(closes, year: int) -> list[str | None]:
     return out
 
 
+@lru_cache(maxsize=4)  # slow over years of closes, and the answer changes once a day
+def _labels(closes: tuple[float, ...], year: int) -> list[str | None]:
+    return label_days(closes, year)
+
+
 def label_at(days: np.ndarray, labels: list[str | None], ts: float) -> str | None:
     """The label known when that day began: it uses only days that had already ended."""
     i = int(np.searchsorted(days, ts // 86400, side="left")) - 1
@@ -59,13 +65,13 @@ def by_regime(points: list[tuple[float, float]], days: np.ndarray, labels: list[
     return {name: {"return": g - 1, "days": len(seen[name])} for name, g in growth.items()}
 
 
-def report() -> dict:
-    """Today's label per market, and what each traded strategy earned per label, live and in its sealed test."""
-    markets, history = [], {}
+def markets() -> tuple[list[dict], dict]:
+    """Today's label per market, and each market's labelled days."""
+    rows, history = [], {}
     for venue, year in YEAR.items():
         symbol = settings.get("benchmarks")[venue]
         days, closes = store.daily_closes(symbol, clock.now())
-        labels = label_days(closes, year)
+        labels = _labels(tuple(closes.tolist()), year)
         history[venue] = days, labels
         row = {"venue": venue, "symbol": symbol, "label": labels[-1] if labels else None}
         if row["label"]:
@@ -75,7 +81,13 @@ def report() -> dict:
             row |= {"since": int(days[start]) * 86400, "as_of": int(days[-1]) * 86400,
                     "vs_average": closes[-1] / closes[-TREND_DAYS:].mean() - 1,
                     "swing": swings[-1] * math.sqrt(year), "usual_swing": float(np.nanmedian(swings[-year:])) * math.sqrt(year)}
-        markets.append(row)
+        rows.append(row)
+    return rows, history
+
+
+def report() -> dict:
+    """Today's label per market, and what each traded strategy earned per label, live and in its sealed test."""
+    today, history = markets()
     strategies = []
     for s in db.q("SELECT s.id, s.name, s.version, s.venue, s.status, s.probe, b.started_at, e.equity_curve FROM forward_books b "
                   "JOIN strategies s ON s.id=b.strategy_id LEFT JOIN experiments e ON e.id=s.experiment_id "
@@ -87,4 +99,4 @@ def report() -> dict:
         strategies.append({"id": s["id"], "name": f"{s['name']} v{s['version']}", "venue": s["venue"], "status": s["status"],
                            "probe": bool(s["probe"]), "live": by_regime(live, *history[s["venue"]]),
                            "test": by_regime(list(zip(test["ts"], test["v"])), *history[s["venue"]])})
-    return {"names": NAMES, "markets": markets, "strategies": strategies}
+    return {"names": NAMES, "markets": today, "strategies": strategies}

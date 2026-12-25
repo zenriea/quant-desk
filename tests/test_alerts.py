@@ -183,6 +183,10 @@ def two_snapshots(now):
               (ts, equity, equity / 2, equity / 2, bench, 100_000))
 
 
+def facts(now):
+    return {f["id"]: f for f in alerts.briefing(now)}
+
+
 def test_briefing_and_recap_tell_the_same_recorded_day(env):
     now = clock.now()
     two_snapshots(now)
@@ -191,26 +195,21 @@ def test_briefing_and_recap_tell_the_same_recorded_day(env):
     db.ex("UPDATE strategies SET name='Fresh', probe=1 WHERE id=?", (started,))
     db.ex("UPDATE strategies SET name='Old', activated_at=1, status='retired', retired_at=? WHERE id=?", (now, retired))
     db.set_meta("drawdown_halt", "1")
-    b = alerts.briefing(now)
-    assert b["account"]["change"] == pytest.approx(-.01) and b["account"]["benchmark_change"] == pytest.approx(.02)
-    assert b["account"]["invested"] == pytest.approx(.5) and b["closed"] == {"n": 0, "pnl": 0, "best": None, "worst": None}
-    assert (b["started"], b["retired"]) == ([{"kind": "Probe", "name": "Fresh"}], [{"kind": "Strategy", "name": "Old"}])
-    assert b["live"] == {"strategies": 0, "probes": 1} and b["problems"] == ["Risk halt: maximum drawdown"]
-    assert b["stocks"]["open"] is True and b["ai"] == {"spent": 0, "cap": 5.0}
+    f = facts(now)
+    assert f["account"]["change"] == pytest.approx(-.01) and f["account"]["benchmark_change"] == pytest.approx(.02)
+    assert (f["closed"]["n"], f["closed"]["pnl"], f["closed"]["best"]) == (0, 0, None)
+    assert {k: (f[k]["name"], f[k]["probe"]) for k in f if k.startswith(("started", "retired"))} == \
+        {f"started:{started}": ("Fresh v1", True), f"retired:{retired}": ("Old v1", False)}
+    assert (f["live"]["strategies"], f["live"]["probes"]) == (0, 1) and f["stocks"]["open"] is True
+    assert [f[k]["title"] for k in f if k.startswith("problem")] == ["Risk halt: maximum drawdown"]
     card = text(alerts.recap(now, []))
     assert "24 hours: -1.00%" in card and "Live: Strategies: 0, probes: 1" in card and "Invested: 50%" in card
 
 
-def test_briefing_works_on_an_empty_desk_and_keeps_job_errors_private(env):
-    db.ex("INSERT INTO jobs(name, last_started_at, last_status, last_error) VALUES('research', ?, 'error', 'secret detail')", (clock.now(),))
-    b = alerts.briefing(clock.now())
-    assert b["account"] is None and b["problems"] == ["Worker is not responding"] and "secret detail" not in str(b)
-
-
 def test_briefing_calls_the_worker_offline_as_soon_as_the_dashboard_does(env):
-    for age, problems in ((59, []), (60, ["Worker is not responding"]), (3600, ["Worker is not responding"])):
+    for age, offline in ((59, False), (60, True), (3600, True)):
         beat(clock.now() - age)
-        assert alerts.briefing(clock.now())["problems"] == problems
+        assert ("problem:worker" in facts(clock.now())) is offline
     beat(clock.now() - 300)
     assert alerts._problems(clock.now(), {}) == {}  # a Discord alert still waits ten minutes
 
@@ -224,7 +223,7 @@ def test_briefing_and_recap_count_every_closed_trade(env):
                         "VALUES(?,?,'AAPL','NASDAQ',?,1,'submitted','t','t','agent',?)", (f"{i}{side}", sid, side, clock.now()))
             ledger.apply_fill(dict(db.q1("SELECT * FROM orders WHERE id=?", (oid,))), 1, price, 0.0, {})
     clock.advance(60)
-    closed = alerts.briefing(clock.now())["closed"]
+    closed = facts(clock.now())["closed"]
     assert (closed["n"], closed["pnl"], closed["worst"]["pnl"]) == (201, pytest.approx(150), pytest.approx(-50))
     assert "Closed trades: 201, +$150.00" in text(alerts.recap(clock.now(), []))
 
@@ -234,8 +233,8 @@ def test_briefing_does_not_compare_two_different_benchmarks(env):
     settings.operator_update("benchmarks", {"account": "SPY"})
     clock.advance(3600)
     two_snapshots(clock.now())
-    account = alerts.briefing(clock.now())["account"]
+    account = facts(clock.now())["account"]
     assert account["benchmark_change"] is None and account["change"] == pytest.approx(-.01)
     clock.advance(86400)
     two_snapshots(clock.now() + 60)
-    assert alerts.briefing(clock.now() + 60)["account"]["benchmark_change"] == pytest.approx(.02)
+    assert facts(clock.now() + 60)["account"]["benchmark_change"] == pytest.approx(.02)

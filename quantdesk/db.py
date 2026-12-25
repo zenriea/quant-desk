@@ -167,6 +167,11 @@ CREATE TABLE IF NOT EXISTS trade_notes (
   fill_id INTEGER UNIQUE, day TEXT UNIQUE, note TEXT NOT NULL, setup TEXT NOT NULL, tags TEXT NOT NULL,
   mistakes TEXT NOT NULL, emotion TEXT, followed_plan INTEGER, CHECK ((fill_id IS NULL) != (day IS NULL)));
 
+-- AI summaries of the desk's records (agent/summary.py). `facts` are the records the model was given.
+CREATE TABLE IF NOT EXISTS summaries (
+  id INTEGER PRIMARY KEY, ts REAL NOT NULL, lang TEXT NOT NULL, status TEXT NOT NULL, error TEXT,
+  model TEXT, cost_usd REAL, llm_call_id INTEGER, content TEXT, facts TEXT NOT NULL);
+
 -- When a company filed its results, and recent headlines (marketdata/events.py).
 CREATE TABLE IF NOT EXISTS earnings (symbol TEXT NOT NULL, ts REAL NOT NULL, PRIMARY KEY (symbol, ts)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS news (
