@@ -66,6 +66,7 @@
 @media (max-width: 640px), (min-width: 1100px) and (max-width: 1799px) { .summary-card:not(.open) .summary-parts li:nth-child(n+3) { display: none; } }
 @media (min-width: 1100px) and (max-width: 1799px) { .events a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 @container desk (max-width: 700px) { #overview .pos-mark { display: none; } }
+@media (max-width: 640px) { .summary-foot :is(.link, .btn), .summary-card .segments button { min-height: 44px; } }
 
 /* ------------------------------------------------------------------ the search dialog */
 .search-dialog { width: min(660px, calc(100vw - 24px)); max-height: min(640px, calc(100vh - 80px)); margin: 56px auto auto; padding: 0; border: 0; border-top: 8px solid var(--lamp); background: var(--surface-1); color: var(--text-primary); }
