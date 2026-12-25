@@ -529,6 +529,33 @@ def test_a_probe_that_ends_during_a_stop_keeps_the_operators_exit(client):
     assert ledger.sleeve_qty(sid, "AAPL") == 0
 
 
+def test_pressing_flatten_all_twice_keeps_the_first_exits(client):
+    from conftest import make_strategy, put_quote
+    from test_ledger import _order
+    from quantdesk import clock, db
+    from quantdesk.trading import execution, ledger, oms
+
+    sid = make_strategy()
+    for sleeve, symbol in ((sid, "AAPL"), (None, "QQQ")):
+        put_quote(symbol, 100, 100.02)
+        ledger.apply_fill(_order(sleeve, symbol, "buy", 10), 10, 100, 0, {})
+    waiting = _order(sid, "AAPL", "buy", 5)["id"]
+    client.post("/api/login", json={"password": "correct horse"})
+
+    def flatten():
+        assert client.post("/api/control/flatten_all", headers={"X-QD": "1"}).status_code == 200
+        return [(o["id"], o["side"], o["symbol"]) for o in oms.open_orders()]
+
+    first = flatten()
+    assert sorted(o[1:] for o in first) == [("sell", "AAPL"), ("sell", "QQQ")]
+    assert db.q1("SELECT status FROM orders WHERE id=?", (waiting,))["status"] == "cancelled"  # entries still go
+    clock.advance(4)
+    assert flatten() == first
+    for symbol in ("AAPL", "QQQ"):
+        put_quote(symbol, 100, 100.02)
+    assert len(execution.process_orders()) == 2 and not ledger.sleeve_positions()
+
+
 def test_clear_stop_always_leaves_the_agent_paused(client):
     from quantdesk import settings
 

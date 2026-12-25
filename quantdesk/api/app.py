@@ -972,13 +972,11 @@ async def control(action: str):
             settings.operator_update("agent", {"emergency_stop": False, "paused": True})
             journal.write("system", "Emergency stop cleared", "The agent remains paused until resumed.", author="operator")
         elif action == "flatten_all":
-            ids = []
             with db.tx():
                 settings.operator_update("agent", {"paused": True})
-                oms.cancel_all("Operator requested flatten-all.")
                 for s in [{"id": ledger.OPERATOR_SLEEVE}, *db.q("SELECT * FROM strategies")]:
-                    ids += live.flatten_strategy(dict(s), "Operator requested flatten-all.", origin="operator")
-            journal.write("risk", "Operator: flatten all positions", f"{len(ids)} sell order(s) created; they fill at the "
+                    live.flatten_strategy(dict(s), "Operator requested flatten-all.", origin="operator")
+            journal.write("risk", "Operator: flatten all positions", f"{len(oms.open_orders())} closing order(s) open; they fill at the "
                            "next usable quotes (NASDAQ orders wait for the session). The agent is paused to prevent "
                            "new entries; exits retry until flat.", author="operator")
         elif action == "correct_invalid_peak":
