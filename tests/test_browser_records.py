@@ -63,7 +63,7 @@ def test_results_are_filtered_sorted_and_shown_in_parts(results):
     assert "Idea 37" not in names.all_text_contents()[:36]  # a missing return sinks to the end in both directions
     by_return.click()
     pw.expect(names.first).to_have_text("Idea 36")
-    for width in (720, 390):  # a table wider than its sheet scrolls inside it, and takes the "+1" of a long gate list along
+    for width in (720, 390, 320):  # a table wider than its sheet scrolls inside it, and takes the "+1" of a long gate list along
         page.set_viewport_size({"width": width, "height": 900})
         assert page.evaluate("document.documentElement.scrollWidth") == width
 

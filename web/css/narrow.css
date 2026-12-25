@@ -176,9 +176,10 @@
   /* the research table becomes a list */
   :is(.research-tbl, .stack-tbl), :is(.research-tbl, .stack-tbl) tbody { display: block; }
   :is(.research-tbl, .stack-tbl) thead { display: none; }
-  .phone-sort { display: flex; flex: 1 0 100%; align-items: center; gap: 10px; }
+  .phone-sort { display: flex; flex-wrap: wrap; flex: 1 0 100%; min-width: 0; align-items: center; gap: 10px; }
   .phone-sort label { white-space: nowrap; }
-  .phone-sort select { flex: 1; min-width: 0; }
+  .phone-sort select { flex: 1 1 110px; min-width: 0; }
+  .drawer-lead { flex-wrap: wrap; } .drawer-lead > :first-child { flex: 1 1 100%; }
   :is(.research-tbl, .stack-tbl) tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 14px; padding: 10px 0; border-top: 1px solid var(--border); }
   .research-tbl tr { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .research-tbl td:is(.state, .gates) { grid-row: 2; grid-column: span 2; }
