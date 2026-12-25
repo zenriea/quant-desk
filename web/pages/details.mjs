@@ -1,6 +1,6 @@
 // What the drawer shows for each kind of record: the figures that matter first, long parts behind a line that says what is inside.
 import { behaviorRows, compareExperiments, directionText, formatMoney as money, formatQty as qty, gateCount, gateLabel, holdoutLabel, holdText,
-  readable, showAnnualizedReturn, sizingText, strategyName } from "../ui-model.mjs";
+  readable, showAnnualizedReturn, sideName, sizingText, strategyName } from "../ui-model.mjs";
 import { $, isOperator, state } from "../core/state.mjs";
 import { plural, t } from "../core/i18n.mjs";
 import { authorLabel, cap, clock24, day, dt, esc, exactQty, kv, num, pct, px, rich, signCls, technical, zone, venueName } from "../core/format.mjs";
@@ -25,15 +25,13 @@ function pages(box, items, html, name) {
     box.insertAdjacentHTML("beforeend", html(items.slice(from, shown = Math.min(from + step, items.length)), from));
     if (from) holder.nextElementSibling.remove();
     holder.insertAdjacentHTML("afterend", moreButton(name, shown, items.length, 24));
-    const button = shown < items.length ? holder.nextElementSibling : null;
-    if (button) button.onclick = () => next(24);
-    if (from) focusRow(box, first, button);
+    if (shown < items.length) holder.nextElementSibling.onclick = () => next(24);
+    if (from) focusRow(box, first);
   })(12);
 }
 const windowText = (w) => w ? `${dateSpan(w.start, w.end)}, ${t("{n} bars", { n: num(w.bars || 0, 0) })}` : "–";
 const experimentLink = (id) => `<a href="#" data-exp="${id}">${t("experiment #{id}", { id })}</a>`;
-const SIDE = { buy: t("buy"), sell: t("sell"), short: t("short"), cover: t("cover") };
-const side = (s) => SIDE[s] ?? esc(s);
+const side = (s) => esc(sideName(s));
 const ORDER_STATUS = { intent: t("intent"), submitted: t("submitted"), partially_filled: t("partially filled"), filled: t("filled"),
   cancelled: t("cancelled"), expired: t("expired"), rejected: t("rejected") };
 const orderStatus = (s) => ORDER_STATUS[s] ?? esc(String(s).replaceAll("_", " "));
@@ -267,7 +265,7 @@ export async function openOrder(id) {
   if (!o) return;
   const fills = o.fills, checks = o.risk_check?.checks || [], missed = checks.filter((c) => !c.pass), passed = checks.filter((c) => c.pass), note = o.risk_check?.reason || o.status_note;
   const risk = (rows) => `<div class="gate-list">${rows.map((c) => `<div class="gate ${c.pass ? "pass" : "fail"}"><span class="mark">${c.pass ? MARK.pass : MARK.fail}</span><div><b>${esc(cap(readable(c.check)))}</b> <span class="muted">${esc(readable(c.detail))}</span></div></div>`).join("")}</div>`;
-  drawer(t("Order #{id}: {side} {symbol}", { id: o.id, side: SIDE[o.side] ?? o.side, symbol: o.symbol }), `
+  drawer(t("Order #{id}: {side} {symbol}", { id: o.id, side: sideName(o.side), symbol: o.symbol }), `
     <div class="section"><span class="status ${esc(o.status)}">${orderStatus(o.status)}</span> <span class="muted">${o.origin === "operator" ? t("sent by the operator") : o.origin === "agent" ? t("sent by the desk") : esc(o.origin)}, ${esc(o.client_order_id)}</span></div>
     <div class="section">${figures([[t("Quantity"), qty(o.qty)], [t("Filled"), qty(o.filled_qty)], [t("Average price"), px(o.avg_price)], [t("Fees"), money(o.fees, 2)]])}
       ${o.sizing ? `<p>${rich(sizingText(o.sizing, o.side === "short"))}</p>` : ""}${o.eligible_at ? `<p class="muted cell-sub">${t("Could fill from {from} until {until}.", { from: dt(o.eligible_at), until: dt(o.expires_at) })}</p>` : ""}</div>

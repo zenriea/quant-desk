@@ -69,8 +69,12 @@ export function redraw(body, html) {
   for (const id of open) { const el = document.getElementById(id); if (el) el.open = true; }
   if (same) body.querySelector(at.localName + same)?.focus({ preventScroll: true });
 }
-// After "Show more" the keyboard goes on at the first new row.
-export const focusRow = (list, index) => list?.children[index]?.querySelector("a, button, summary")?.focus({ preventScroll: true });
+// After "Show more" the keyboard goes on at the first new row: at its link or button, or at the row itself.
+export function focusRow(list, index) {
+  const row = list?.children[index], inside = row?.querySelector("a, button, summary");
+  if (row && !inside) row.tabIndex = -1;
+  (inside ?? row)?.focus({ preventScroll: true });
+}
 
 $("#tab-body").addEventListener("click", async (e) => {
   if (e.target.closest('[data-retry="tab"]')) { $("#tab-body").replaceChildren(); $("#tab-body").focus({ preventScroll: true }); renderTab(); return; }

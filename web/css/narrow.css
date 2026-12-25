@@ -11,8 +11,13 @@
   .performance-stat .label { min-height: 0; }
 }
 
+@container desk (max-width: 900px) {
+  .time-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .time-grid > :last-child:nth-child(3) { grid-column: 1 / -1; }
+}
+
 @container desk (max-width: 760px) {
-  .desk, .pipeline-grid, .funnels, .time-grid { grid-template-columns: minmax(0, 1fr); }
+  .desk, .pipeline-grid, .funnels { grid-template-columns: minmax(0, 1fr); }
   #positions .pos-qty { display: none; }
 }
 
@@ -26,10 +31,12 @@
   .funnel { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 20px; }
   .bars li { grid-template-columns: 124px minmax(0, 1fr) 30px; gap: 10px; }
   .detail-grid { grid-template-columns: 1fr; }
-  .time-controls .btn { flex: 1; }
-  .time-controls label { margin: 0; flex-basis: 100%; }
+  .time-steps, .time-figures { flex: 1 0 100%; }
+  .time-figures .figures { display: grid; grid-template-columns: 1fr 1fr; }
+  .time-steps .btn { flex: 1; }
+  .time-steps label { margin: 0; flex-basis: 100%; }
   .time-controls [type="datetime-local"] { flex: 1; min-width: 0; }
-  .time-journal li { flex-direction: column; gap: 2px; }
+  .time-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 @container floor (max-width: 900px) {

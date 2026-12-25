@@ -261,13 +261,16 @@
       <section class="col time" data-panel="time" hidden id="time" tabindex="-1" aria-labelledby="time-heading">
         <header class="page-h"><h1 id="time-heading">Time machine</h1><p>Pick any past moment and see what the desk knew, held and decided then.</p></header>
         <form class="time-controls" id="time-controls">
-          <button class="btn" type="button" data-step="earlier">Earlier entry</button>
-          <button class="btn" type="button" data-step="later">Later entry</button>
-          <label>Go to <input type="datetime-local" id="time-exact" required></label>
+          <div class="time-now" id="time-now" role="status"><h3 id="time-at"></h3><p id="time-summary"></p></div>
+          <div class="time-figures" id="time-figures"></div>
+          <div class="time-steps">
+            <button class="btn" type="button" data-step="earlier" aria-disabled="true">Earlier entry</button>
+            <button class="btn" type="button" data-step="later" aria-disabled="true">Later entry</button>
+            <label>Go to <input type="datetime-local" id="time-exact" required></label>
+          </div>
           <div class="time-track"><div id="time-line" aria-hidden="true"></div>
             <input type="range" id="time-slider" step="any" disabled aria-label="Moment to look at"></div>
         </form>
-        <div class="time-now" id="time-now" role="status"><h3 id="time-at"></h3><p id="time-summary"></p></div>
         <div class="time-grid" id="time-grid"></div>
         <details class="record-details time-about"><summary>What this can and cannot show</summary>
           <p>Everything above was on record at that moment. Later changes, such as a new verdict on a test or a strategy that was retired, are taken back out. Record numbers match the other pages, which show today's version.</p>
