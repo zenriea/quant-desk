@@ -126,7 +126,7 @@ def test_a_visitor_can_read_but_not_write(lobby):
     pw.expect(page.locator("#summary-left")).to_be_empty()
 
 
-@pytest.mark.parametrize("width, height, screens", [(1366, 768, 1.35), (1440, 900, 1.2), (1920, 1080, 1.2)])
+@pytest.mark.parametrize("width, height, screens", [(1366, 768, 1.3), (1440, 900, 1.2), (1920, 1080, 1.2)])
 def test_the_lobby_fits_about_one_laptop_screen(lobby, width, height, screens):
     page, pw, go, _, _ = lobby
     page.set_viewport_size({"width": width, "height": height})
