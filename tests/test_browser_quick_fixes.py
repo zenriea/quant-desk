@@ -45,8 +45,8 @@ def desk(env, monkeypatch):
         url = urlsplit(route.request.url)
         if url.hostname != "desk.test" or url.path == "/api/stream":
             return route.fulfill(status=204)
-        kwargs = {"headers": {"X-QD": "1"}} if route.request.method == "POST" else {}
-        r = client.request(route.request.method, url.path + ("?" + url.query if url.query else ""), **kwargs)
+        sent = {k: v for k, v in route.request.headers.items() if k in ("x-qd", "content-type")}
+        r = client.request(route.request.method, url.path + ("?" + url.query if url.query else ""), headers=sent, content=route.request.post_data_buffer)
         route.fulfill(status=r.status_code, content_type=r.headers.get("content-type"), body=r.content)
 
     with pw.sync_playwright() as runtime:
@@ -62,6 +62,7 @@ def desk(env, monkeypatch):
 
 
 OVERFLOW = "(el) => el.scrollWidth - el.clientWidth"
+OPEN_LOG = "localStorage.setItem('qd-journal-view', 'log')"  # the journal opens on its trades otherwise
 
 
 def test_no_column_is_clipped_on_a_laptop(desk):
@@ -133,6 +134,7 @@ def test_probes_are_violet_and_retire_lives_in_the_drawer(desk):
 def test_journal_pages_without_gaps_and_still_filters_and_searches(desk):
     page, pw = desk
     page.goto("http://desk.test/#journal")
+    page.get_by_role("button", name="Desk log", exact=True).click(timeout=30000)
     entries, more = page.locator("#feed .entry"), page.get_by_role("button", name="Load more", exact=True)
     page.locator("#filters").get_by_role("button", name="All", exact=True).click()
     pw.expect(entries).to_have_count(20, timeout=30000)
@@ -187,6 +189,7 @@ def test_a_reworded_entry_outside_the_loaded_page_is_found(desk):
     journal.write("risk", "Risk engine resized buy SPY", "resized from 2 to 1 by strategy_allocation")
     for i in range(30):
         journal.write("observation", f"Later note {i}", "Breadth was flat.", author="rules")
+    page.add_init_script(OPEN_LOG)
     page.goto("http://desk.test/#journal")
     pw.expect(page.locator("#feed .entry")).to_have_count(20, timeout=30000)
     page.get_by_label("Search journal").fill("allocation limit")
@@ -197,7 +200,7 @@ def test_a_reworded_entry_outside_the_loaded_page_is_found(desk):
 def test_load_more_shows_entries_already_loaded_without_asking_the_server(desk):
     page, pw = desk
     page.add_init_script("window.EventSource = class { constructor() { window.stream = this; this.on = {}; } "
-                         "addEventListener(type, run) { this.on[type] = run; } close() {} }; localStorage.setItem('qd-journal-section', '');")  # opens on All
+                         "addEventListener(type, run) { this.on[type] = run; } close() {} }; localStorage.setItem('qd-journal-section', '');" + OPEN_LOG)  # opens on All
     page.goto("http://desk.test/#journal")
     entries, more = page.locator("#feed .entry"), page.get_by_role("button", name="Load more", exact=True)
     for count in (20, 40, 60):
@@ -221,7 +224,7 @@ def test_load_more_shows_entries_already_loaded_without_asking_the_server(desk):
 def test_a_filter_pushed_out_of_the_cache_offers_its_entries_again(desk):
     page, pw = desk
     page.add_init_script("window.EventSource = class { constructor() { window.stream = this; this.on = {}; } "
-                         "addEventListener(type, run) { this.on[type] = run; } close() {} };")
+                         "addEventListener(type, run) { this.on[type] = run; } close() {} };" + OPEN_LOG)
     page.goto("http://desk.test/#journal")
     page.wait_for_load_state("networkidle")
     entries, more = page.locator("#feed .entry"), page.get_by_role("button", name="Load more", exact=True)

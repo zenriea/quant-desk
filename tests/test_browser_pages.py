@@ -77,6 +77,7 @@ def test_settings_and_logs_are_separate_pages(desk):  # noqa: F811
 def test_the_journal_opens_on_decisions_and_remembers_the_section(desk):  # noqa: F811
     page, pw = desk
     page.goto("http://desk.test/#journal")
+    page.get_by_role("button", name="Desk log", exact=True).click(timeout=30000)
     sections, entries = page.locator("#filters"), page.locator("#feed .entry")
     pw.expect(sections.locator('[aria-pressed="true"]')).to_have_text("Decisions", timeout=30000)
     assert sections.get_by_role("button").all_text_contents() == ["Decisions", "Trading", "Research", "System", "All"]
