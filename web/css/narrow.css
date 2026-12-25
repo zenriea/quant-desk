@@ -40,9 +40,8 @@
 }
 
 @container floor (max-width: 900px) {
-  .floor-scene > * { --px: 2px; }
-  .floor-wall { height: 112px; }
-  .floor-board { margin-bottom: 10px; }
+  .floor-rooms section { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .floor-rooms h3 { padding: 10px 14px 0; }
 }
 
 @container floor (max-width: 620px) {
@@ -50,10 +49,10 @@
   .floor-rooms section:nth-child(n) { grid-column: 1 / -1; }
   .floor-rooms ul, .floor-rooms section:nth-child(2) ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .floor-wall { height: 96px; }
-  .floor-board { width: calc(100% - 16px); border-width: 4px; }
+  .floor-board { width: calc(100% - 16px); }
   .floor-board > div { padding: 6px 8px; }
   .floor-board dt span { display: block; }
-  .floor-board dd { font-size: 28px; }
+  .floor-desk b { -webkit-line-clamp: none; }
   .floor-board dd.since { display: none; }
   .floor-key dl > div { grid-template-columns: 1fr; gap: 0; }
 }
