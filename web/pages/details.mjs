@@ -224,7 +224,7 @@ function replaySide({ shadow: s, live: l }) {
     : s.skip ? t("{reason}; not filled ({why})", { reason: reasonText(s.reason), why: reasonText(s.skip) }) : s.executes ? reasonText(s.reason) : t("{reason}; the fill falls after the replay", { reason: reasonText(s.reason) });
   const paper = !l ? `<span class="muted">${t("no order")}</span>` : `<a href="#" data-order="${l.order_id}">${t("order #{id}", { id: l.order_id })}</a> ${l.fill
     ? `${t("{status} at {price}", { status: orderStatus(l.status), price: px(l.fill.px) })} <span class="muted">(${dt(l.fill.ts)}${l.fill.spread_bps != null ? `, ${t("spread {value}", { value: t("{n} bp", { n: num(l.fill.spread_bps, 1) }) })}` : ""})</span>`
-    : `${orderStatus(l.status)}${l.status_note && l.status !== "filled" ? ` <span class="muted">${esc(readable(l.status_note))}</span>` : ""}`}`;
+    : `${orderStatus(l.status)}${l.status_note && l.status !== "filled" ? ` <span class="muted">${esc(known(readable(l.status_note)))}</span>` : ""}`}`;
   return { back, paper };
 }
 function firstDivergence(row, delay) {

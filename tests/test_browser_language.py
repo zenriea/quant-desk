@@ -46,3 +46,21 @@ def test_no_page_keeps_english_in_turkish(desk):  # noqa: F811
         page.wait_for_load_state("networkidle")
         left += [f"{name}: {x}" for x in page.evaluate(LEFT, [ENGLISH, RECORDED])]
     assert not left, "\n".join(left)
+
+
+def test_why_an_order_was_stopped_is_told_in_turkish(desk):  # noqa: F811
+    from quantdesk import clock, db
+
+    page, pw = desk
+    checks = [{"check": "market_open", "pass": False, "detail": "venue closed"}, {"check": "daily_loss", "pass": True, "detail": "off"}]
+    oid = db.ex("INSERT INTO orders(client_order_id, strategy_id, symbol, venue, side, qty, status, reason, rationale, origin, created_at, status_note, risk_check) "
+                "VALUES('late',1,'NVDA','NASDAQ','buy',5,'rejected','entry','t','agent',?,'NASDAQ is closed',?)",
+                (clock.now(), db.dumps({"approved": False, "qty": 0, "checks": checks, "reason": "NASDAQ is closed", "resized": False})))
+    page.add_init_script("localStorage.setItem('qd-lang', 'tr')")
+    page.goto("http://desk.test/#orders")
+    page.locator("#tab-body").get_by_role("button", name="Emirler").click(timeout=30000)
+    pw.expect(page.locator(f"tr[data-order='{oid}']")).to_contain_text("NASDAQ kapalı")
+    page.locator(f"td a[data-order='{oid}']").first.click()
+    record = page.get_by_role("dialog")
+    pw.expect(record.locator(".gate.fail")).to_have_text("Piyasa açık piyasa kapalı")
+    pw.expect(record.locator(".gate.pass b")).to_have_text("Günlük zarar", use_inner_text=False)

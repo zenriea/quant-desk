@@ -152,3 +152,14 @@ def test_the_time_machine_says_when_the_first_moment_fails_and_tries_again(past)
     pw.expect(page.locator("#time-grid")).to_contain_text("Latest in the journal")
     pw.expect(page.locator("#time")).to_be_focused()
     pw.expect(failed).to_have_count(0)
+
+
+def test_a_graveyard_row_on_a_tablet_keeps_its_three_figures_on_one_line(results):
+    page, pw = results
+    page.set_viewport_size({"width": 1024, "height": 768})
+    page.goto(URL + "#graveyard")
+    row = page.locator("#tab-body .grave").first
+    pw.expect(row).to_be_visible(timeout=30000)
+    pw.expect(row.locator(".wide-col")).to_be_hidden()
+    tops = row.locator("td.r").evaluate_all("els => els.filter((e) => e.checkVisibility()).map((e) => Math.round(e.getBoundingClientRect().top))")
+    assert len(tops) == 3 and len(set(tops)) == 1, tops

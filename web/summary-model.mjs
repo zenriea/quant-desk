@@ -99,7 +99,7 @@ export function freeSummary(facts) {
   const regimes = of("regime"), state = (venue) => regimes.find((f) => f.venue === venue)?.label;
   const headline = say([problems[0] ?? worth].filter(Boolean))[0] ?? null;
 
-  const held = moves("held").slice(0, 3), others = held.length ? held : moves("watched"), main = moves("benchmark");
+  const held = moves("held"), others = held.length ? held : moves("watched"), main = moves("benchmark");
   const movements = [...problems.length && worth ? say([worth]) : [], ...say(main, t("Markets: {list}.", { list: moved(main) })),
     ...say(others, held.length ? t("Held: {list}.", { list: moved(others) }) : t("Watched: {list}.", { list: moved(others) })), 
     ...regimes.length > 1 ? say(regimes, t("Stocks are {stocks}, crypto is {crypto}.", { stocks: REGIME[state("NASDAQ")], crypto: REGIME[state("CRYPTO")] })) : each(regimes)];
@@ -109,7 +109,7 @@ export function freeSummary(facts) {
   const list = (kind) => ({ n: of(kind).length, list: few(of(kind).map((f) => f.probe ? t("{name} (probe)", { name: strategyName(f.name) }) : strategyName(f.name)), 2) });
   const developments = [...each(happened("closed")), ...switched("started", t("{n} started trading paper money: {list}.", list("started"))),
     ...switched("retired", t("{n} were retired: {list}.", list("retired"))),
-    ...quiet.length > 1 ? say(quiet, t("No trade closed and no idea was tested in 24 hours.")) : each(happened("tested")), ...each(of("earnings")), ...each(of("news").slice(0, 1))];
+    ...quiet.length > 1 ? say(quiet, t("No trade closed and no idea was tested in 24 hours.")) : each(happened("tested")), ...each(of("earnings")), ...each(of("news"))];
 
   // The limits come last, the one with the least room first.
   const limits = of("drawdown", "exposure", "largest").sort((a, b) => b.value / b.limit - a.value / a.limit);

@@ -269,6 +269,9 @@ def test_patterns_mark_only_groups_with_enough_trades(journal):
     pw.expect(summary).to_contain_text("not proof of what comes next")
     pw.expect(summary.get_by_role("listitem").filter(has_text="Symbol: AAPL")).to_contain_text("+$280.00 10 trades")
     pw.expect(summary).not_to_contain_text("DOGE-USD")  # four losing trades are too few to say anything
+    for width in (820, 1280):  # a short name is never cut to make room for its figures
+        page.set_viewport_size({"width": width, "height": 800})
+        assert summary.get_by_role("button", name="Symbol: AAPL").evaluate("el => el.scrollWidth <= el.clientWidth + 1"), width
     doge = page.get_by_role("row").filter(has=page.get_by_role("button", name="DOGE-USD"))
     pw.expect(doge).to_contain_text("−$68.00")
     pw.expect(doge.get_by_text("Probe", exact=True)).to_be_visible()  # a group of probes never reads as a strategy that passed

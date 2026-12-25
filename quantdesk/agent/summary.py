@@ -45,7 +45,8 @@ Rules
 or a count must hold its figure. Give no reasons for a move.
 - Copy numbers, dates and times from those facts. You may round them. Use digits, keep the % or $, keep the + or - \
 in front of every change, profit and loss, and name the time zone that the fact names.
-- Write symbols such as QQQ as they are. Do not write "today", "tomorrow" or "yesterday".
+- A sentence uses at most one fact that names a limit, and gives the figure before its limit.
+- Write symbols such as QQQ as they are, never the company's name. Do not write "today", "tomorrow" or "yesterday".
 - movements: how the account and the markets moved. developments: closed trades, tests, what started or retired, \
 company results, headlines. risks: halts, room left under the limits, missing data. coming: only scheduled events.
 - At most three bullets per section, the most important first. Leave a section empty when it has nothing to say.
@@ -169,12 +170,34 @@ _DATE = re.compile(r"\b(?:(\d{1,2})\.?\s+(MONTH)|(MONTH)\s+(\d{1,2})\b(?!:))".re
 _ACCOUNT = r"\baccount\b|\bhesa[pb]\w*"
 # These facts are figures: a sentence about one of them that holds no number says something the check cannot see.
 _MEASURED = {"account", "move", "closed", "tested", "live", "drawdown", "exposure", "largest"}
-_UP = re.compile(r"\b(?:rose|gain(?:ed|s)|climbed|jumped|rallied|yükseldi|arttı|kazandı)\b", re.I)
-_DOWN = re.compile(r"\b(?:fell|dropped|lost|slid|declined|sank|düştü|geriledi|kaybetti|azaldı)\b", re.I)
+_UP = re.compile(r"\b(?:rises?|rose|gain(?:ed|s)?|climb(?:ed|s)?|jump(?:ed|s)?|rall(?:y|ies|ied)|(?<!coming )up(?! to\b| next\b)|higher(?! than\b)|"
+                 r"yüksel(?:di|irken|iş\w*)|art(?:tı|arken|ış\w*)|kaza(?:ndı|nç\w*))\b", re.I)
+_DOWN = re.compile(r"\b(?:falls?|fell|drop(?:ped|s)?|los(?:t|es?)|sl(?:id|ides?)|slump(?:ed|s)?|tumbled?|declin(?:ed?|es)|sank|sinks?|down|lower(?! than\b)|"
+                   r"düş(?:tü|erken|üş\w*)|gerile(?:di|rken|me\w*)|kay(?:betti|ıp|b[ıi]\w*)|azal(?:dı|ırken|ış\w*))\b", re.I)
+_CLAUSE = re.compile(r"[;,.]\s|\b(?:and|while|but|ve|ama|oysa)\b", re.I)
+# Names for what the lines call by its symbol, so that a figure given to a name is checked like one given to the symbol.
+_NAMES = {"bitcoin cash": "BCH", "bitcoin": "BTC", "ethereum": "ETH", "ether": "ETH", "solana": "SOL", "ripple": "XRP", "cardano": "ADA", "avalanche": "AVAX",
+          "chainlink": "LINK", "litecoin": "LTC", "polkadot": "DOT", "apple": "AAPL", "microsoft": "MSFT", "nvidia": "NVDA", "amazon": "AMZN", "alphabet": "GOOGL",
+          "google": "GOOGL", "facebook": "META", "broadcom": "AVGO", "tesla": "TSLA", "costco": "COST", "netflix": "NFLX", "pepsico": "PEP", "adobe": "ADBE",
+          "cisco": "CSCO", "intel": "INTC", "micron": "MU", "paypal": "PYPL", "crowdstrike": "CRWD"}
+_NAMED = re.compile(rf"\b(?:({'|'.join(_NAMES)})|(?:the )?(?:benchmark|index|nasdaq(?:[ -]100)?|gösterge\w*|endeks\w*))\b", re.I)
+# The words that say which figure of a fact is meant, in the line's own order. A swap inside one fact would pass without them.
+_LIMIT = r"limit\w*|at most|en çok|en fazla"
+_ROLES = {"account": {"change": r"24 hours|24 saat\w*", "total": r"start|başlangıç\w*|başından"},
+          "tested": {"n": r"tested|test edil\w*|sına\w*|of(?= \d)|fikirden|fikrin", "ok": r"pass\w*|geç\w*"},
+          "live": {"strategies": r"strate[gj]\w*", "probes": r"probes?|deneme\w*"},
+          "drawdown": {"value": r"peak|zirve\w*", "limit": rf"stops?|halts?|dur\w*|{_LIMIT}"},
+          "exposure": {"value": r"invested|exposure|yatır\w*", "limit": _LIMIT},
+          "largest": {"value": r"largest|biggest|en büyük\w*", "limit": _LIMIT}}
+_LIMITED = {"drawdown", "exposure", "largest"}
+_VENUE = {"NASDAQ": r"stocks?|QQQ|hisse\w*|borsa\w*", "CRYPTO": r"crypto\w*|BTC|kripto\w*"}
 _REGIME = {"rising": "rising", "falling": "falling", "calm": "calm", "volatile": "volatile", "yükselen": "rising", "yükseliyor": "rising",
            "düşen": "falling", "düşüyor": "falling", "sakin": "calm", "oynak": "volatile", "dalgalı": "volatile"}
+# How a reason for a move is given away. "After costs" and "as of" give none.
+_REASON = re.compile(r"\b(?:(?<!well )[Aa]s(?! of\b| well\b)|[Aa]fter(?! (?:simulated )?costs\b)|[Ff]ollowing|on (?!paper\b|the\b|average\b)[a-z]\w*|"
+                     r"(?<!maliyet )(?<!maliyetler )sonras\w*|üzerine)\b")
 # Advice, predictions, reasons, praise and links have no place in a summary of records.
-_BANNED = re.compile(r"https?:|www\.|\b(?:because|due to|thanks to|driven by|amid|prov(?:en?|es)|beat(?:s|ing)?|outperform\w*|çünkü|nedeniyle|yüzünden|sayesinde|"
+_BANNED = re.compile(r"https?:|www\.|\b(?:because|due to|thanks to|(?:driven|helped|boosted|lifted|fuell?ed|supported|hurt|hit|led) by|amid|prov(?:en?|es)|beat(?:s|ing)?|outperform\w*|çünkü|nedeniyle|yüzünden|sayesinde|sebebiyle|dolayı\w*|etkisiyle|desteğiyle|zira|"
                      r"kanıtla\w*|should|recommend\w*|advis\w+|ought to|forecast\w*|predict\w*|(?:likely|expected) to|"
                      r"(?:will|may|might|could) (?:likely |probably )?(?:rise|fall|gain|drop|climb|rally|recover|continue|improve)|"
                      r"tavsiye\w*|öneri(?:l|yor)\w*|(?:al|sat|artır|azalt|kapat)mal[ıi]\w*|(?:yüksel|düş|art|toparlan)(?:ecek|acak|ebilir|abilir)\w*)\b", re.I)
@@ -203,35 +226,96 @@ def _dates(text: str) -> set[tuple[int, int]]:
     return {(int(a or d), _MONTH[(b or c).lower()[:3]]) for a, b, c, d in _DATE.findall(text)}
 
 
-def _in_facts(text: str, lines: list[str], lang: str, symbols: set[str]) -> bool:
+def _spelled(text: str, lang: str, benchmark: str) -> str:
+    """The text with small counts as digits and with symbols in place of names."""
+    words = _COUNTS[lang]
+    text = re.sub(rf"\b(?:{'|'.join(words)})\b", lambda m: str(words.get(m[0].replace("İ", "i").lower(), m[0])), text, flags=re.I)
+    return _NAMED.sub(lambda m: _NAMES[m[1].lower()] if m[1] else benchmark, text)
+
+
+def _in_facts(text: str, lines: list[str], symbols: set[str]) -> bool:
     """Whether every time, date and number in the text is in one of these lines, give or take rounding, with the same unit and sign,
-    and whether every % and $ stands behind the symbol (or the account) that the line gives it to."""
+    and whether every %, every $ and every "rose" or "fell" stands with the symbol (or the account) that the line gives it to."""
     for time in _TIME.findall(text):  # with the zone its line names, or 14:00 in New York reads as 14:00 here
         if not any(time.zfill(5) in _TIME.findall(x) and ("New York" if "New York time" in x else "UTC") in text for x in lines):
             return False
     if not _dates(text) <= {d for x in lines for d in _dates(x)}:
         return False
-    words = _COUNTS[lang]
-    text = re.sub(rf"\b(?:{'|'.join(words)})\b", lambda m: str(words.get(m[0].replace("İ", "i").lower(), m[0])), text, flags=re.I)
 
-    # Who each sentence of a line is about. One without a symbol goes on about the symbol before it.
-    about: list[tuple[set[str], list]] = []
+    # Who each sentence of a line is about, its figures, and which way it went. One without a symbol goes on about the symbol before it.
+    about: list[tuple[frozenset[str], list, set[str]]] = []
     for x in lines:
-        owner: set[str] = set()
+        owner: frozenset[str] = frozenset()
         for sentence in re.split(r"(?<=\.) (?=[A-Z])", x):
-            owner = {s for s in symbols if re.search(rf"\b{re.escape(s)}\b", sentence, re.I)} or owner
-            about.append((owner, _numbers(sentence)))
-    plain = any(not owner for owner, _ in about)
+            owner = frozenset(s for s in symbols if re.search(rf"\b{re.escape(s)}\b", sentence, re.I)) or owner
+            numbers = _numbers(sentence)
+            ways = {sign for unit, sign, _ in numbers if unit} | ({"+"} if _UP.search(sentence) else set()) | ({"-"} if _DOWN.search(sentence) or "below" in sentence else set())
+            about.append((owner, numbers, ways))
+    plain, single = any(not owner for owner, _, _ in about), len({owner for owner, _, _ in about}) == 1
     parts = re.split(rf"({'|'.join([rf'\b{re.escape(s)}\b' for s in sorted(symbols, key=len, reverse=True)] + [_ACCOUNT])})", text, flags=re.I)
     who: str | None = None
+
+    def named(part: str) -> str | None:
+        return part.upper() if part.upper() in symbols else None if plain else who
+
+    def of(who: str | None) -> list:
+        """What the lines say about it. Without a name in the text it is the account, or the only thing the lines are about."""
+        return [x for x in about if (who in x[0] if who else not x[0] or single)]
+
     for i, part in enumerate(parts):
         if i % 2:
-            who = part.upper() if part.upper() in symbols else None if plain else who
+            who = named(part)
             continue
-        for unit, sign, values in _numbers(part):
-            pool = [n for owner, ns in about if not unit or (who in owner if who else not owner or not plain) for n in ns]
+        numbers = _numbers(part)
+        # "+5.00% for NVDA" and "+%5,00 ile NVDA": the last figure belongs to the symbol after it
+        joined = i + 1 < len(parts) and re.search(r"\d\W*(?:\w+ )?(?:for|in|by|from|ile) (?:the )?$", part, re.I)
+        # "TSLA lost -$520.70, for -$120.50 in total": the total is the account's
+        head, *rest = re.split(r"(?<=[;,]) ", part)
+        total = len(_numbers(head)) if plain and re.search(r"\b(?:total|altogether|toplam\w*)\b", " ".join(rest), re.I) else len(numbers)
+        for k, (unit, sign, values) in enumerate(numbers):
+            owner = named(parts[i + 1]) if joined and k == len(numbers) - 1 else None if k >= total else who
+            pool = [n for x in (of(owner) if unit else about) for n in x[1]]
             if not any(unit == u and any(abs(v - known[0][0]) <= off + 1e-9 for v, off in values)
-                       and (sign == s if s and known[0][0] else sign != "+") for u, s, known in pool):
+                       and (not known[0][0] or (sign == s if s else sign != "+")) for u, s, known in pool):
+                return False
+        ways = set().union(*(x[2] for x in of(who)))
+        if _UP.search(part) and "+" not in ways or _DOWN.search(part) and "-" not in ways:
+            return False
+    for clause in _CLAUSE.split(text):
+        signs = {sign for unit, sign, _ in _numbers(clause) if unit and sign}
+        if signs and (_UP.search(clause) and "+" not in signs or _DOWN.search(clause) and "-" not in signs):
+            return False
+    return True
+
+
+def _in_place(text: str, f: dict) -> bool:
+    """Whether the figures of this one fact stand where the text's words put them: "5 tested, 1 passed", not the other way round."""
+    roles = {k: v for k, v in _ROLES[f["kind"]].items() if f[k] is not None}
+    if f["kind"] in ("tested", "live"):
+        text = re.sub(r"\b24 (?:hours|saat\w*)", " ", text)
+        text = re.sub(r"\b(\d+) (?:out )?of (?:the )?(\d+)\b", r"\2 of \1", text)  # "1 of 5 passed" in the line's order
+        text = re.sub(r"\bof (?=\d)", "tested ", text)
+        if f["kind"] == "tested" and f["ok"] != f["n"] and re.search(r"\ball\b(?! (?:the )?(?:tests|gates|checks))|\b(?:both|every one|hepsi|tümü|ikisi de)\b", text, re.I):
+            return False
+    scale, unit = (1, "") if f["kind"] in ("tested", "live") else (100, "%")
+
+    def is_role(values, role):
+        return any(abs(v - abs(f[role]) * scale) <= off + 1e-6 for v, off in values)
+
+    figures = [values for u, _, values in _numbers(text) if u == unit and any(is_role(values, role) for role in roles)]
+    said = {role: m.start() for role, words in roles.items() if (m := re.search(rf"\b(?:{words})\b", text, re.I))}
+    order = sorted(said, key=said.get) + [role for role in roles if role not in said]
+    return all(is_role(values, role) for values, role in zip(figures, order))
+
+
+def _regimes_fit(text: str, cited: list[dict]) -> bool:
+    """Whether each market state is one that its own market has."""
+    places = sorted((m.start(), venue) for venue, words in _VENUE.items() for m in re.finditer(rf"\b(?:{words})\b", text, re.I))
+    for word, label in _REGIME.items():
+        for m in re.finditer(rf"\b{word}\b", text, re.I):
+            before, after = [v for at, v in places if at < m.start()], [v for at, v in places if at > m.start()]
+            venue = before[-1] if before else after[0] if after else None
+            if not any(label in f["label"] for f in cited if venue in (None, f["venue"])):
                 return False
     return True
 
@@ -242,8 +326,10 @@ def _long_words(text: str) -> set[str]:
 
 def check(answer: dict, facts: list[dict], lang: str) -> tuple[dict, int, int]:
     """The answer without the sentences its facts do not carry, how many of its bullets are left, and how many it had."""
-    lines, kinds = {f["id"]: line(f) for f in facts}, {f["id"]: f["kind"] for f in facts}
+    known, lines = {f["id"]: f for f in facts}, {f["id"]: line(f) for f in facts}
+    kinds = {f["id"]: f["kind"] for f in facts}
     symbols = {s.split("-")[0] for v in settings.get("universe").values() for s in v} | {f["symbol"].split("-")[0] for f in facts if "symbol" in f}
+    benchmark = next((f["benchmark"].split("-")[0] for f in facts if f.get("benchmark")), "QQQ")
     news = _long_words(" ".join(x for i, x in lines.items() if kinds[i] == "news")) - \
         _long_words(" ".join(x for i, x in lines.items() if kinds[i] != "news"))
 
@@ -255,18 +341,23 @@ def check(answer: dict, facts: list[dict], lang: str) -> tuple[dict, int, int]:
             return None
         if section == "coming" and not about & SCHEDULED:
             return None
+        if len(about & _LIMITED) > 1 or about & {"account", "move"} and _REASON.search(text):
+            return None
         if "news" not in about and len(_long_words(text) & news) > 1:  # it leans on a headline without saying so
             return None
         codes = [c for c in re.findall(r"\b[A-Z]{2,5}\b", text) if c in symbols] + re.findall(r"\b[^\W\d_]+\d\w*", text)  # NVDA, Q3
-        if any(not re.search(rf"\b{re.escape(c)}\b", " ".join(cited), re.I) for c in codes) or not _in_facts(text, cited, lang, symbols):
+        if any(not re.search(rf"\b{re.escape(c)}\b", " ".join(cited), re.I) for c in codes):
             return None
-        numbers = _numbers(text)
-        if about & _MEASURED and not numbers:
+        said, used = _spelled(text, lang, benchmark), [known[i] for i in ids]
+        if about & {"tested", "live"}:  # elsewhere "one" and "no" are rarely counts
+            said = re.sub(r"\b(?:one|biri)\b", "1", re.sub(r"\b(?:none|no|hiçbiri)\b", "0", said, flags=re.I), flags=re.I)
+        if not _in_facts(said, [_spelled(x, "en", benchmark) for x in cited], symbols):
             return None
-        signs = {sign for unit, sign, _ in numbers if unit}
-        if _UP.search(text) and "+" not in signs or _DOWN.search(text) and "-" not in signs:
+        if about & _MEASURED and not _numbers(said):
             return None
-        if "regime" in about and any(re.search(rf"\b{w}\b", text, re.I) and label not in " ".join(cited) for w, label in _REGIME.items()):
+        if not all(_in_place(said, f) for f in used if f["kind"] in _ROLES):
+            return None
+        if "regime" in about and not _regimes_fit(text, [f for f in used if f["kind"] == "regime"]):
             return None
         return {"text": text, "facts": ids}
 
@@ -305,14 +396,12 @@ def write(lang: str, progress) -> dict:
         before = db.q1("SELECT COALESCE(MAX(id),0) id FROM llm_calls")["id"]
         try:
             answer, call = llm.call("summary", SYSTEM, _prompt(facts, lang, now), SCHEMA, max_tokens=4000)
-        except BudgetExceeded as e:
-            raise Refused("budget", str(e).removeprefix("summary: ")) from None
-        except LLMError as e:
+        except (BudgetExceeded, LLMError) as e:  # a free model may have answered before the paid one had no budget left
             answered = db.q1("SELECT id FROM llm_calls WHERE purpose='summary' AND id>? AND status IN ('invalid_json','refused','truncated') ORDER BY id DESC", (before,))
             if answered:  # it was paid for, so it counts like any other run
                 db.ex("INSERT INTO summaries(ts, lang, status, error, model, cost_usd, llm_call_id, content, facts) VALUES(?,?,'failed',?,?,?,?,'{}','[]')",
                       (now, lang, str(e)[:300], _model_of(answered["id"]), _cost(before), answered["id"]))
-            raise Refused("provider", str(e).removeprefix("summary: ")) from None
+            raise Refused("budget" if isinstance(e, BudgetExceeded) else "provider", str(e).removeprefix("summary: ")) from None
         progress("check", "Checking every sentence against the records")
         content, left, had = check(answer, facts, lang)
         ok = left >= 2 and left * 2 >= had

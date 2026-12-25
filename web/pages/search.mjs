@@ -13,7 +13,7 @@ import { describe } from "./trade-notes.mjs";
 import { canWrite, writeSummary } from "./summary.mjs";
 import { openExperiment, openStrategy } from "./details.mjs";
 
-const RECENT = "qd-searches", FEW = 5, KEEP_MS = 60000;
+const RECENT = "qd-searches", FEW = 5;
 const GROUP = { recent: t("Recent searches"), suggestions: t("Suggestions"), pages: t("Pages"), symbols: t("Symbols"), strategies: t("Strategies and probes"), ideas: t("Ideas and tests"),
   notes: t("Your notes"), actions: t("Actions"), glossary: t("Glossary"), journal: t("Journal") };
 
@@ -23,9 +23,22 @@ async function show(page, selector, focus = selector) {
   for (let i = 0; i < 60; i++) {  // a records tab fetches its content first, and what stands there until then is about to go
     const waits = !$("#records").hidden && $("#tab-body").getAttribute("aria-busy") === "true", el = waits ? null : $(selector);
     for (let fold; (fold = el?.closest("details:not([open])"));) fold.open = true;
-    if (el?.checkVisibility()) { el.scrollIntoView({ block: "start" }); $(focus)?.focus({ preventScroll: true }); return; }
+    if (el?.checkVisibility()) { hold(selector); $(focus)?.focus({ preventScroll: true }); return; }
     await new Promise((done) => setTimeout(done, 50));
   }
+}
+// Sections above the target may still be loading and push it away, so it is kept in view for a moment, or until the reader acts.
+function hold(selector) {
+  const acted = new AbortController(), end = performance.now() + 4000;
+  for (const kind of ["wheel", "touchstart", "pointerdown", "keydown"]) addEventListener(kind, () => acted.abort(), { signal: acted.signal, passive: true });
+  let top = null;
+  const step = () => {
+    const el = $(selector);
+    if (acted.signal.aborted || !el?.checkVisibility() || performance.now() > end) { acted.abort(); return; }
+    if (top === null || Math.abs(el.getBoundingClientRect().top - top) > 2) { el.scrollIntoView({ block: "start" }); top = el.getBoundingClientRect().top; }
+    requestAnimationFrame(step);
+  };
+  step();
 }
 // Shows a button of the top bar and presses nothing.
 const pointAt = (selector) => { setDeskMenu(false); const button = $(selector); button.scrollIntoView({ block: "nearest" }); button.focus(); };
@@ -88,15 +101,16 @@ const COMPANY = { AAPL: "Apple", MSFT: "Microsoft", NVDA: "Nvidia", AMZN: "Amazo
   AMD: "Advanced Micro Devices", PEP: "PepsiCo", ADBE: "Adobe", CSCO: "Cisco", INTC: "Intel", MU: "Micron", TSM: "TSMC (Taiwan Semiconductor)", UBER: "Uber", PYPL: "PayPal", CRWD: "CrowdStrike",
   QQQ: "Nasdaq 100 ETF", SPY: "S&P 500 ETF", IWM: "Russell 2000 ETF", DIA: "Dow Jones ETF", SMH: "Semiconductor ETF", XLF: "Financials ETF", XLE: "Energy ETF",
   "BTC-USD": "Bitcoin", "ETH-USD": "Ethereum (Ether)", "SOL-USD": "Solana", "XRP-USD": "XRP (Ripple)", "ADA-USD": "Cardano", "AVAX-USD": "Avalanche", "LINK-USD": "Chainlink", "LTC-USD": "Litecoin", "DOT-USD": "Polkadot", "BCH-USD": "Bitcoin Cash" };
-let records = { at: 0, items: [], error: "" };
+// They are asked for again on every opening. Until the answer comes, the ones from last time show, but only to the role that loaded them.
+let records = { operator: null, items: [] };
+const recordItems = () => records.operator === isOperator() ? records.items : [];
 async function loadRecords() {
-  if (Date.now() - records.at < KEEP_MS) return;
-  // A visitor has no notes and no idea box.
+  const operator = isOperator();  // a visitor has no notes and no idea box
   const [universe, strategies, experiments, notes = [], own = { ideas: [] }] = await Promise.all(["/api/universe", "/api/strategies", "/api/experiments?limit=500",
-    ...isOperator() ? ["/api/journal/notes", "/api/ideas"] : []].map((path) => api(path)));
+    ...operator ? ["/api/journal/notes", "/api/ideas"] : []].map((path) => api(path)));
   const held = new Set((state.s?.positions ?? []).map((p) => p.symbol)), crypto = new Set(universe.CRYPTO);
   const symbols = [...new Set([...held, ...universe.NASDAQ, ...universe.CRYPTO])];
-  records = { at: Date.now(), items: [
+  records = { operator, items: [
     ...symbols.map((symbol) => ({ group: "symbols", title: symbol, keywords: COMPANY[symbol], sub: `${COMPANY[symbol] ? `${COMPANY[symbol]}, ` : ""}${crypto.has(symbol) || symbol.includes("-") ? t("Crypto") : t("US stock")}${held.has(symbol) ? `, ${t("held now")}` : ""}`,
       run: () => { state.symbol = symbol; goTo("market"); } })),
     ...strategies.map((s) => ({ group: "strategies", title: `${strategyName(s.name)} v${s.version}`, probe: Boolean(s.probe), keywords: `#${s.id} ${s.name}`,
@@ -138,7 +152,7 @@ function openSearch(help) {
       const here = document.documentElement.dataset.room, places = pages().filter(({ key }) => key && key !== here);
       return [["recent", recent], ["suggestions", [...places.slice(0, 4), ...actions(help).slice(-3)]]].filter(([, items]) => items.length).map(([group, items]) => [group, items.map((item) => ({ item, marks: [] })), true]);
     }
-    const found = search([...pages(), ...records.items, ...actions(help), ...help.glossary.map(([title, sub]) => ({ group: "glossary", title, sub, run: () => help.showGlossary(title) }))], q);
+    const found = search([...pages(), ...recordItems(), ...actions(help), ...help.glossary.map(([title, sub]) => ({ group: "glossary", title, sub, run: () => help.showGlossary(title) }))], q);
     // The journal answers later than the rest, so it stands last: nothing above it moves when it arrives.
     if (journal.rows.length) found.push(["journal", journal.rows.map((item) => match(item, q) ?? { item, marks: [] })]);
     return found;

@@ -5,6 +5,7 @@ import { dateFormat, formatMoney } from "../ui-model.mjs";
 import { $, isOperator } from "../core/state.mjs";
 import { day, dt, esc, num, pct, rich, until } from "../core/format.mjs";
 import { api } from "../core/api.mjs";
+import { goTo } from "../core/nav.mjs";
 import { plural, t } from "../core/i18n.mjs";
 import { arrow, MARK, moreButton, segments, stateBox } from "../components/ui.mjs";
 import { describe, EMOTION, forgetNotes, loadNotes, mistakeText, noteBox, noteLine, notes, unsaved } from "./trade-notes.mjs";
@@ -309,7 +310,7 @@ function patternsHTML(found) {
   const dims = [...SETS.desk, ...(isOperator() ? SETS.mine : [])].map((by) => [by, groupTrades(found, by).map((g) => ({ ...g, by, mark: g.n < found.length ? g.mark : "all" }))]);
   const marked = dims.flatMap(([, groups]) => groups), top = (kind) => marked.filter((g) => g.mark === kind).sort((a, b) => Math.abs(b.net) - Math.abs(a.net)).slice(0, 4);
   const link = (by, key, text) => `<button type="button" class="link" data-group="${by}:${esc(key)}">${esc(text)}</button>`;
-  const list = (kind, title) => `<div><h3>${kind === "losing" ? MARK.down : MARK.up}${title}</h3>${top(kind).length ? `<ul>${top(kind).map((g) => `<li title="${esc(nameOf(g.by, g.key))}">${link(g.by, g.key, `${DIM[g.by]}: ${nameOf(g.by, g.key)}`)} ${g.probe ? PROBE : ""} <span class="num">${cash(g.net)}</span> <span class="muted">${plural(g.n, "1 trade", "{n} trades")}</span></li>`).join("")}</ul>`
+  const list = (kind, title) => `<div><h3>${kind === "losing" ? MARK.down : MARK.up}${title}</h3>${top(kind).length ? `<ul>${top(kind).map((g) => `<li title="${esc(nameOf(g.by, g.key))}">${link(g.by, g.key, `${DIM[g.by]}: ${nameOf(g.by, g.key)}`)} <span class="tj-figures">${g.probe ? PROBE : ""} <span class="num">${cash(g.net)}</span> <span class="muted">${plural(g.n, "1 trade", "{n} trades")}</span></span></li>`).join("")}</ul>`
     : `<p class="muted">${t("No group stands out.")}</p>`}</div>`;
   const tables = dims.filter(([by, groups]) => groups.length && (!isOperator() || SETS[compare].includes(by)));
   const table = ([by, groups]) => { const count = by === "weekday" || by === "hold" ? 7 : shown[by] ?? GROUP_PAGE; return `<section class="card tj-group"><table class="tbl"><thead><tr><th scope="col">${DIM[by]}</th><th scope="col" class="r">${t("Trades")}</th><th scope="col" class="r">${t("Won")}</th><th scope="col" class="r">${t("Net P&L")}</th><th scope="col" class="r">${t("Average return")}</th></tr></thead><tbody>

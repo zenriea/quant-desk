@@ -64,3 +64,10 @@ test("an old text, one in another language and one resting on headlines are told
   assert.deepEqual(standing({ ts: NOW - 60, lang: "en" }, NOW, "en"), { old: false, foreign: false });
   assert.ok(unconfirmed({ facts: ["account", "news:7"] }) && !unconfirmed({ facts: ["account"] }));
 });
+
+test("the opened card has every headline and every held move", () => {
+  const symbols = ["NVDA", "AAPL", "MSFT", "TSLA"], news = [1, 2, 3].map((n) => fact(`news:${n}`, { headline: `Claim ${n}`, symbols: ["NVDA"] }));
+  const summary = freeSummary([account, ...symbols.map((symbol) => move(symbol, .05, "held")), ...news]);
+  assert.deepEqual(summary.sections.developments.flatMap((item) => item.facts), news.map((f) => f.id));
+  assert.ok(symbols.every((symbol) => summary.sections.movements.some((item) => item.text.includes(symbol) && item.facts.includes(`move:${symbol}`))));
+});

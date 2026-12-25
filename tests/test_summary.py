@@ -8,7 +8,7 @@ from conftest import NASDAQ_OPEN_TS, make_strategy
 from quantdesk import alerts, clock, db, settings
 from quantdesk.agent import summary
 from quantdesk.agent.analyst import LLMAnalyst
-from quantdesk.agent.llm import LLM, LLMError, Router
+from quantdesk.agent.llm import LLM, BudgetExceeded, LLMError, Router
 from quantdesk.marketdata.base import Bar
 from quantdesk.marketdata.store import upsert_bars
 from test_agent import FakeClient
@@ -161,6 +161,83 @@ def test_a_figure_stays_with_its_symbol_and_a_claim_needs_a_figure(env):
     assert not kept("Hesap 24 saatte +%1,00, QQQ -%0,50 değişti.", "account", lang="tr")
 
 
+def busy_day():
+    """Facts whose figures all differ, so that a swap of any two is one."""
+    move = {"kind": "move", "at": NOW, "since": NOW - DAY}
+    return [{"id": i, **f} for i, f in {
+        "account": {"kind": "account", "at": NOW, "since": NOW - DAY, "equity": 100_800.0, "change": -0.005, "total": 0.008, "benchmark": "QQQ", "benchmark_change": 0.01},
+        "NVDA": {**move, "symbol": "NVDA", "role": "held", "change": 0.05}, "QQQ": {**move, "symbol": "QQQ", "role": "benchmark", "change": 0.01},
+        "AAPL": {**move, "symbol": "AAPL", "role": "held", "change": -0.0213}, "BTC": {**move, "symbol": "BTC-USD", "role": "watched", "change": 0.031},
+        "stocks": {"kind": "regime", "venue": "NASDAQ", "symbol": "QQQ", "label": "rising and calm", "since": NOW - 9 * DAY},
+        "crypto": {"kind": "regime", "venue": "CRYPTO", "symbol": "BTC-USD", "label": "falling and volatile", "since": NOW - 3 * DAY},
+        "closed": {"kind": "closed", "n": 3, "pnl": -120.5, "best": {"symbol": "AAPL", "pnl": 400.2}, "worst": {"symbol": "TSLA", "pnl": -520.7}},
+        "tested": {"kind": "tested", "n": 5, "ok": 1}, "live": {"kind": "live", "strategies": 2, "probes": 6},
+        "exposure": {"kind": "exposure", "value": 0.42, "limit": 1.0}, "drawdown": {"kind": "drawdown", "value": 0.0031, "limit": 0.1},
+        "largest": {"kind": "largest", "symbol": "NVDA", "value": 0.104, "limit": 0.15}}.items()]
+
+
+def lost(lang, rows, wanted):
+    """The sentences that were not treated as wanted: (text, ids) each."""
+    def one(text, ids):
+        return summary.check(answer(movements=[s(text, *ids.split())]), busy_day(), lang)[1] == 1
+    return [text for text, ids in rows if one(text, ids) != wanted]
+
+
+def test_ordinary_true_sentences_are_kept(env):
+    assert lost("en", [(summary.line(f), f["id"]) for f in busy_day() if len(summary.line(f)) <= 240], True) == []
+    assert lost("en", [
+        ("The account moved -0.50% in 24 hours and is +0.80% since the start.", "account"),
+        ("The account is worth $100,800, up +0.80% since the start.", "account"),
+        ("The account fell -0.50% while the benchmark rose +1.00%.", "account"),
+        ("NVDA rose +5.00%, while AAPL fell -2.13%.", "NVDA AAPL"),
+        ("NVDA is up +5.00%, QQQ +1.00% and AAPL is down -2.13%.", "NVDA QQQ AAPL"),
+        ("The day brought +5.00% for NVDA and -2.13% for AAPL.", "NVDA AAPL"),
+        ("Bitcoin gained +3.10% in 24 hours.", "BTC"),
+        ("3 trades closed for -$120.50 in total after costs.", "closed"),
+        ("TSLA was the worst trade at -$520.70, for -$120.50 in total.", "closed"),
+        ("AAPL was the best trade at +$400.20 and TSLA the worst at -$520.70.", "closed"),
+        ("5 ideas were tested in 24 hours and 1 passed.", "tested"), ("1 of 5 tested ideas passed every test.", "tested"),
+        ("Five ideas were tested and one passed.", "tested"), ("2 strategies and 6 probes are trading paper money.", "live"),
+        ("6 probes and 2 strategies are running.", "live"), ("42% of the account is invested, against a limit of 100%.", "exposure"),
+        ("The account is 0.31% below its peak; new positions stop at 10%.", "drawdown"), ("The account is down 0.31% from its peak.", "drawdown"),
+        ("NVDA is the largest position at 10.4%, limit 15%.", "largest"), ("US stocks are rising and calm, crypto is falling and volatile.", "stocks crypto")], True) == []
+    assert lost("tr", [
+        ("Hesap 24 saatte -%0,50 değişti, başlangıçtan beri +%0,80.", "account"), ("Hesap -%0,50 düştü, QQQ +%1,00 yükseldi.", "account"),
+        ("+%5,00 ile NVDA, +%1,00 ile QQQ yükseldi.", "NVDA QQQ"), ("NVDA +%5,00 yükselirken AAPL -%2,13 geriledi.", "NVDA AAPL"),
+        ("5 fikir test edildi, 1 tanesi geçti.", "tested"), ("5 fikirden 1 tanesi bütün testleri geçti.", "tested"),
+        ("2 strateji ve 6 deneme sanal parayla işlem yapıyor.", "live"), ("Hesabın %42 kadarı yatırımda, limit %100.", "exposure"),
+        ("Hesap zirvesinin %0,31 altında; yeni pozisyonlar %10 altında durur.", "drawdown"), ("En büyük pozisyon NVDA: %10,4, limit %15.", "largest"),
+        ("ABD hisseleri yükselen ve sakin, kripto düşen ve oynak.", "stocks crypto"), ("En kötüsü TSLA: -$520,70, toplamda -$120,50.", "closed")], True) == []
+
+
+def test_swapped_figures_reasons_and_wrong_directions_are_dropped(env):
+    assert lost("en", [
+        ("+5.00% for QQQ and +1.00% for NVDA.", "NVDA QQQ"), ("Moves of +1.00% and +5.00% for QQQ and NVDA.", "NVDA QQQ"),
+        ("Nvidia moved +1.00% and the Nasdaq moved +5.00%.", "NVDA QQQ"), ("The benchmark moved -0.50%.", "account"), ("Apple moved -0.50%.", "account AAPL"),
+        ("The account moved +0.80% in 24 hours.", "account"), ("The account is -0.50% since the start.", "account"),
+        ("TSLA lost -$120.50.", "closed"), ("AAPL made -$520.70 and TSLA +$400.20.", "closed"),
+        ("5 ideas were tested and 5 passed every test.", "tested"), ("1 idea was tested.", "tested"), ("5 ideas were tested and all passed.", "tested"),
+        ("5 ideas were tested, none passed.", "tested"), ("6 strategies that passed and 2 probes are trading.", "live"),
+        ("100% of the account is invested; the limit is 42%.", "exposure"), ("The account is fully invested at 100%.", "exposure"),
+        ("The account is 10% below its peak.", "drawdown"), ("NVDA is the largest position at 15%.", "largest"),
+        ("NVDA moved +5.00% on strong demand for chips.", "NVDA"), ("NVDA moved +5.00% as investors cheered its results.", "NVDA"),
+        ("NVDA moved +5.00%, helped by chip demand.", "NVDA"), ("NVDA moved +5.00% following its results.", "NVDA"),
+        ("NVDA is down +5.00%.", "NVDA"), ("The account is up -0.50%.", "account"), ("NVDA fell, AAPL moved -2.13%.", "NVDA AAPL"),
+        ("US stocks are falling and volatile, crypto is rising and calm.", "stocks crypto")], False) == []
+    assert lost("tr", [
+        ("+%5,00 ile QQQ ve +%1,00 ile NVDA yükseldi.", "NVDA QQQ"), ("NVDA, çip talebi sebebiyle +%5,00 yükseldi.", "NVDA"),
+        ("NVDA çip talebi sonrası +%5,00 yükseldi.", "NVDA"), ("NVDA güçlü talep dolayısıyla +%5,00 yükseldi.", "NVDA"), ("NVDA talebin etkisiyle +%5,00 yükseldi.", "NVDA"),
+        ("NVDA +%5,00 düşüşte.", "NVDA"), ("5 fikir test edildi, hepsi geçti.", "tested"), ("5 fikirden 5 tanesi geçti.", "tested"),
+        ("6 strateji ve 2 deneme çalışıyor.", "live"), ("Hesabın %100 kadarı yatırımda.", "exposure"),
+        ("ABD hisseleri düşen ve oynak, kripto yükselen ve sakin.", "stocks crypto")], False) == []
+
+
+def test_a_flat_account_may_say_so(env):
+    flat = {**busy_day()[0], "change": 0.0, "total": 0.0, "benchmark_change": 0.0}
+    for text, lang in (("The account moved +0.00% in 24 hours.", "en"), ("QQQ moved +0.00%.", "en"), ("The account moved 0.00% in 24 hours.", "en"), ("Hesap 24 saatte +%0,00 değişti.", "tr")):
+        assert summary.check(answer(movements=[s(text, "account")]), [flat], lang)[1] == 1, text
+
+
 def test_coming_holds_only_scheduled_events_with_the_recorded_time(env):
     full_desk()
     assert kept("US stocks close on Wed 11 Nov 2026 at 16:00 New York time.", "stocks", section="coming")
@@ -192,6 +269,25 @@ def test_an_answer_that_was_paid_for_counts_even_when_it_cannot_be_used(env, mon
     row = db.q1("SELECT * FROM summaries")
     assert row["status"] == "failed" and row["cost_usd"] > 0 and row["llm_call_id"] and asked == len(fc.calls)
     assert summary.view("en", True)["written"] is None
+
+
+def test_a_helpers_unusable_answer_counts_when_no_budget_is_left(env, monkeypatch):
+    full_desk()
+
+    class Helper:
+        notify = None
+
+        def call(self, *a, **kw):
+            db.ex("INSERT INTO llm_calls(ts, purpose, model, status, cost_usd) VALUES(?,'summary','helper','invalid_json',0)", (clock.now(),))
+            raise BudgetExceeded("summary: no budget left")
+
+    monkeypatch.setattr(summary, "get_analyst", lambda: SimpleNamespace(llm=Helper()))
+    codes = []
+    for _ in range(2):
+        with pytest.raises(summary.Refused) as e:
+            summary.write("en", quiet)
+        codes.append(e.value.code)
+    assert codes == ["budget", "gap"] and db.q1("SELECT COUNT(*) n FROM llm_calls")["n"] == 1
 
 
 def test_turkish_numbers_are_read_the_turkish_way(env):

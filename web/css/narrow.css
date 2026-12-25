@@ -25,6 +25,7 @@
   .stack-tbl tr { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px 14px; padding: 10px 0; border-top: 1px solid var(--border); }
   .stack-tbl tr:first-child { padding-top: 0; border-top: 0; }
   .tbl.stack-tbl td:nth-child(n) { display: block; padding: 0; border: 0; background: none !important; text-align: left !important; min-width: 0 !important; }
+  .tbl.stack-tbl td.wide-col:nth-child(n) { display: none; }
   .stack-tbl td:is(.hyp, .what) { grid-column: span 3; }
   .grave-tbl td.r { grid-column: span 2; }
   .grave-tbl .detail-row { display: block; padding: 0 0 10px; border: 0; }

@@ -260,3 +260,57 @@ def test_a_section_is_found_from_another_page_of_records_too(desk):  # noqa: F81
     field.fill("crash test for")
     page.keyboard.press("Enter")
     pw.expect(page.locator("#crash-form")).to_be_in_viewport()
+
+
+def test_a_note_opens_on_enter_and_is_found_right_after_it_was_written(desk):  # noqa: F811
+    from quantdesk import trade_notes
+
+    page, pw = desk
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    field = _open(page, pw)
+    field.fill("penguin")
+    pw.expect(page.locator("#search-notes")).to_contain_text("Nothing found")
+    page.keyboard.press("Escape")
+    trade_notes.add(None, "2026-11-09", note="A penguin crossed the screen")
+    page.keyboard.press("Control+k")
+    field.fill("penguin")
+    pw.expect(page.locator("#search-list .search-title").first).to_have_text("A penguin crossed the screen")
+    page.keyboard.press("Enter")
+    pw.expect(page.locator("#trade-view")).to_contain_text("A penguin crossed the screen")
+    assert errors == []
+
+
+def test_what_the_operator_loaded_is_gone_for_the_visitor_after_them(desk):  # noqa: F811
+    from quantdesk import trade_notes
+
+    page, pw = desk
+    trade_notes.add(None, "2026-11-09", note="Private narwhal thought")
+    field = _open(page, pw)
+    field.fill("narwhal")
+    pw.expect(page.locator("#search-list .search-title").first).to_have_text("Private narwhal thought")
+    page.keyboard.press("Escape")
+    page.route("**/api/universe", lambda route: route.abort())  # nothing new arrives, so only what was kept could show
+    page.evaluate("import('/static/core/state.mjs').then((m) => { m.state.role = 'viewer'; })")
+    page.keyboard.press("Control+k")
+    field.fill("narwhal")
+    pw.expect(page.locator("#search-notes")).to_contain_text("could not be loaded")
+    pw.expect(page.locator("#search-list .search-title")).to_have_count(0)
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_a_section_stays_in_view_while_slow_parts_above_it_arrive(desk, width):  # noqa: F811
+    from quantdesk import clock, db
+
+    page, pw = desk
+    for i in range(6):
+        db.ex("INSERT INTO news(id, ts, headline, source, url, symbols) VALUES(?,?,?,'x','https://example.com','[\"NVDA\"]')", (i + 1, clock.now() - 60 * i, f"Sample headline {i} " * 6))
+    page.set_viewport_size({"width": width, "height": 600})
+    page.add_init_script("""const quick = window.fetch; window.fetch = async (...asked) => {
+        if (/events|news|regimes|candles|fills/.test(asked[0])) await new Promise((done) => setTimeout(done, 400)); return quick(...asked); };""")
+    field = _open(page, pw)
+    field.fill("crash test for")
+    page.keyboard.press("Enter")
+    pw.expect(page.locator("#crash-form")).to_be_visible()
+    page.wait_for_timeout(1500)  # the slow parts are in by now
+    pw.expect(page.locator("#crash-form")).to_be_in_viewport(ratio=1)

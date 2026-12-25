@@ -56,7 +56,7 @@ const PARTS = {
   orders: {
     name: t("Orders"), empty: t("No orders yet."),
     heads: [["#"], [t("Symbol")], [t("Side")], [t("Quantity"), "r"], [t("Filled"), "r"], [t("Average price"), "r"], [t("Status")], [t("Reason"), "wide"], [t("Created"), "r"]],
-    row: (o) => { const note = [REASON[o.reason] ?? esc(readable(o.reason)), o.status_note && o.status_note !== "approved" ? esc(readable(o.status_note)) : ""].filter(Boolean).join(": ");
+    row: (o) => { const note = [REASON[o.reason] ?? esc(readable(o.reason)), o.status_note && o.status_note !== "approved" ? esc(known(readable(o.status_note))) : ""].filter(Boolean).join(": ");
       return `<tr class="clickable" data-order="${o.id}"><td class="num"><a href="#" data-order="${o.id}">${o.id}</a></td><td class="a1"><a href="#" data-order="${o.id}"><b>${esc(o.symbol)}</b></a></td><td class="a2">${esc(sideName(o.side))}</td>
         <td class="r num">${qty(o.qty)}</td><td class="r num">${qty(o.filled_qty)}</td><td class="r num">${px(o.avg_price)}</td><td class="b1">${status(o.status)}</td><td class="wide secondary"><div class="cut" title="${note}">${note}</div></td><td class="r muted b2">${dt(o.created_at)}</td></tr>`; },
     foot: `<p class="muted">${t("An <b>intent</b> is written down with its reason before the risk checks. A <b>fill</b> is a simulated trade against a live quote. They are never the same row.")}</p>`,

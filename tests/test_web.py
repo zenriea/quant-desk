@@ -84,7 +84,7 @@ def test_every_api_error_has_a_turkish_text():
                             messages.add("".join(v.value if isinstance(v, ast.Constant) else "X" for v in part.values))
     assert len(messages) > 15
     # Why a gate exists, what limits an experiment's data and what became of an order: fixed sentences inside a record.
-    written = {"gates.py": ("_g",), "experiment.py": ("notes.append",), "risk.py": ("reject",), "execution.py": ("oms.close_order",)}
+    written = {"gates.py": ("_g",), "experiment.py": ("notes.append",), "risk.py": ("reject",), "execution.py": ("oms.close_order",), "oms.py": ("close_order",)}
     for path in (ROOT / "quantdesk").rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Call) and node.args and ast.unparse(node.func) in written.get(path.name, ()):
@@ -93,5 +93,9 @@ def test_every_api_error_has_a_turkish_text():
                     messages.add(text.value)
                 elif isinstance(text, ast.JoinedStr):
                     messages.add("".join(v.value if isinstance(v, ast.Constant) else "X" for v in text.values))
+    # The page shows the name of a risk check with a capital first letter when it has several words.
+    names = re.findall(r'note\("([a-z_]+)"', (ROOT / "quantdesk" / "trading" / "risk.py").read_text(encoding="utf-8"))
+    messages |= {name.replace("_", " ").capitalize() if "_" in name else name for name in names} - {"Emergency stop"}  # the button has it
+    assert "Market open" in messages and "drawdown" in messages
     assert "Must survive doubled fees, spread and impact." in messages and "daily loss limit reached: no new risk today" in messages
     assert sorted(m for m in messages - by_hand if not any(shape.fullmatch(m) for shape in shapes)) == []
