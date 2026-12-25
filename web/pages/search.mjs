@@ -29,8 +29,9 @@ async function show(page, selector, focus = selector) {
 }
 // Sections above the target may still be loading and push it away, so it is kept in view for a moment, or until the reader acts.
 function hold(selector) {
-  const acted = new AbortController(), end = performance.now() + 4000;
-  for (const kind of ["wheel", "touchstart", "pointerdown", "keydown"]) addEventListener(kind, () => acted.abort(), { signal: acted.signal, passive: true });
+  const acted = new AbortController(), began = performance.now(), end = began + 4000;
+  const act = (event) => { if (event.timeStamp > began) acted.abort(); };  // the Enter that chose the result is still on its way here
+  for (const kind of ["wheel", "touchstart", "pointerdown", "keydown"]) addEventListener(kind, act, { signal: acted.signal, passive: true });
   let top = null;
   const step = () => {
     const el = $(selector);

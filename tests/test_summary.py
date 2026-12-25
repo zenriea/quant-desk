@@ -210,6 +210,39 @@ def test_ordinary_true_sentences_are_kept(env):
         ("ABD hisseleri yükselen ve sakin, kripto düşen ve oynak.", "stocks crypto"), ("En kötüsü TSLA: -$520,70, toplamda -$120,50.", "closed")], True) == []
 
 
+def test_everyday_wordings_of_true_facts_are_kept(env):
+    full_desk()
+    for f in alerts.briefing(clock.now(), True):  # each record, word for word
+        part = "coming" if f["kind"] in summary.SCHEDULED else "movements"
+        assert kept(summary.line(f), f["id"], section=part), summary.line(f)
+    assert kept("The next research cycle for US stocks starts on Wed 11 Nov 2026 at 16:00 UTC.", "research:NASDAQ", section="coming")
+    assert kept("ABD hisseleri için araştırma döngüsü 11 Kasım 2026 16:00 UTC'de başlayacak.", "research:NASDAQ", section="coming", lang="tr")
+    assert lost("en", [
+        ("BTC-USD, the crypto benchmark, moved +3.10% in 24 hours.", "BTC"), ("The Nasdaq 100 moved +1.00%.", "QQQ"),
+        ("US stocks are in an uptrend and crypto is in a downtrend.", "stocks crypto"),
+        ("3 trades closed and 5 ideas were tested in the last 24 hours.", "closed tested")], True) == []
+    assert lost("tr", [
+        ("BTC-USD (gösterge) 24 saatte +%3,10 değişti.", "BTC"), ("BİTCOİN 24 saatte +%3,10 yükseldi.", "BTC"),
+        ("Geçtiğimiz 24 saatte 3 işlem kapandı, toplam -$120,50.", "closed"), ("Hesap geçtiğimiz 24 saatte -%0,50 geriledi.", "account"),
+        ("Geçen 24 saatte 5 araştırma fikri test edildi, 1'i tüm testleri geçti.", "tested"),
+        ("ABD hisseleri yükselişte, kripto ise düşüşte.", "stocks crypto")], True) == []
+    assert lost("en", [("US stocks are in a downtrend and crypto is in an uptrend.", "stocks crypto")], False) == []
+
+    def one(text, *facts):
+        return summary.check(answer(movements=[s(text, *(f["id"] for f in facts))]), list(facts), "en")[1] == 1
+    # The same figure in two facts: a day after the peak, and a young desk full of zeros
+    account, drawdown = busy_day()[0], {"id": "drawdown", "kind": "drawdown", "value": 0.005, "limit": 0.1}
+    tested, live = {"id": "tested", "kind": "tested", "n": 5, "ok": 0}, {"id": "live", "kind": "live", "strategies": 0, "probes": 6}
+    assert one("The account moved -0.50% in 24 hours and is 0.50% below its peak.", account, drawdown)
+    assert one("5 ideas were tested and none passed; 6 probes are trading paper money.", tested, live)
+    for n, ok, strategies, probes in ((5, 1, 1, 5), (3, 3, 3, 6), (5, 3, 3, 5), (4, 0, 0, 0), (2, 1, 2, 1)):
+        facts2 = {**tested, "n": n, "ok": ok}, {**live, "strategies": strategies, "probes": probes}
+        assert one(f"{n} ideas were tested, {ok} passed; {strategies} strategies and {probes} probes are trading paper money.", *facts2), (n, ok, strategies, probes)
+    stale = {"id": "stale", "kind": "stale", "n": 4, "of": 37, "held": [], "unpriced": []}
+    assert one("Of 37 followed symbols, 4 have no fresh price.", stale) and one("4 of 37 followed symbols have no fresh price.", stale)
+    assert not one("37 of 4 followed symbols have no fresh price.", stale) and not one("Of 4 followed symbols, 37 have no fresh price.", stale)
+
+
 def test_swapped_figures_reasons_and_wrong_directions_are_dropped(env):
     assert lost("en", [
         ("+5.00% for QQQ and +1.00% for NVDA.", "NVDA QQQ"), ("Moves of +1.00% and +5.00% for QQQ and NVDA.", "NVDA QQQ"),

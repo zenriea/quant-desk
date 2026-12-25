@@ -314,3 +314,23 @@ def test_a_section_stays_in_view_while_slow_parts_above_it_arrive(desk, width): 
     pw.expect(page.locator("#crash-form")).to_be_visible()
     page.wait_for_timeout(1500)  # the slow parts are in by now
     pw.expect(page.locator("#crash-form")).to_be_in_viewport(ratio=1)
+
+
+def test_a_result_chosen_with_enter_is_held_in_view_too(desk):  # noqa: F811
+    page, pw = desk
+    page.set_viewport_size({"width": 390, "height": 844})
+    field = _open(page, pw)
+    page.evaluate("document.documentElement.style.overflowAnchor = document.body.style.overflowAnchor = 'none'")  # Safari has no anchoring
+    field.fill("open positions")
+    page.keyboard.press("Enter")
+    heading = page.locator("#positions")
+    pw.expect(heading).to_be_in_viewport()
+    top = heading.evaluate("el => el.getBoundingClientRect().top")
+    grow = """(id) => { const late = document.createElement("div"); late.id = id; late.style.height = "300px"; document.querySelector("#positions").closest(".card, section").before(late); }"""
+    page.evaluate(grow, "late")
+    page.wait_for_timeout(200)
+    assert abs(heading.evaluate("el => el.getBoundingClientRect().top") - top) < 5
+    page.keyboard.press("Shift")  # from the reader's first key on, the page is theirs
+    page.evaluate(grow, "later")
+    page.wait_for_timeout(200)
+    assert heading.evaluate("el => el.getBoundingClientRect().top") > top + 250

@@ -165,7 +165,7 @@ _SCALE = {"k": 1e3, "thousand": 1e3, "bin": 1e3, "million": 1e6, "milyon": 1e6}
 _COUNTS = {"en": {w: i for i, w in enumerate("two three four five six seven eight nine ten".split(), 2)},
            "tr": {"iki": 2, "üç": 3, "dört": 4, "beş": 5, "yedi": 7, "sekiz": 8, "dokuz": 9}}  # altı and on are also other words
 _MONTH = {m: i % 12 + 1 for i, m in enumerate(("jan feb mar apr may jun jul aug sep oct nov dec oca şub mar nis may haz tem ağu eyl eki kas ara").split())}
-_DATE = re.compile(r"\b(?:(\d{1,2})\.?\s+(MONTH)|(MONTH)\s+(\d{1,2})\b(?!:))".replace("MONTH", (
+_DATE = re.compile(r"\b(?:(\d{1,2})\.?\s+(MONTH)(?:[dt][ae]n?)?\b|(MONTH)\s+(\d{1,2})\b(?!:))".replace("MONTH", (
     "jan(?:uary)?|feb(?:ruary)?|mar(?:ch|t)?|apr(?:il)?|may(?:ıs)?|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|"
     "ocak?|şub(?:at)?|nis(?:an)?|haz(?:iran)?|tem(?:muz)?|ağu(?:stos)?|eyl(?:ül)?|ekim?|kas(?:ım)?|ara(?:lık)?")), re.I)
 _ACCOUNT = r"\baccount\b|\bhesa[pb]\w*"
@@ -180,24 +180,26 @@ _CLAUSE = re.compile(r"[;,.]\s|\b(?:and|while|but|ve|ama|oysa)\b", re.I)
 _NAMES = {"bitcoin cash": "BCH", "bitcoin": "BTC", "ethereum": "ETH", "ether": "ETH", "solana": "SOL", "ripple": "XRP", "cardano": "ADA", "avalanche": "AVAX",
           "chainlink": "LINK", "litecoin": "LTC", "polkadot": "DOT", "apple": "AAPL", "microsoft": "MSFT", "nvidia": "NVDA", "amazon": "AMZN", "alphabet": "GOOGL",
           "google": "GOOGL", "facebook": "META", "broadcom": "AVGO", "tesla": "TSLA", "costco": "COST", "netflix": "NFLX", "pepsico": "PEP", "adobe": "ADBE",
-          "cisco": "CSCO", "intel": "INTC", "micron": "MU", "paypal": "PYPL", "crowdstrike": "CRWD"}
-_NAMED = re.compile(rf"\b(?:({'|'.join(_NAMES)})|(?:the )?(?:benchmark|index|nasdaq(?:[ -]100)?|gösterge\w*|endeks\w*))\b", re.I)
+          "cisco": "CSCO", "intel": "INTC", "micron": "MU", "paypal": "PYPL", "crowdstrike": "CRWD", "nasdaq 100": "QQQ", "nasdaq-100": "QQQ", "nasdaq": "QQQ"}
+_NAMED = re.compile(rf"\b(?:{'|'.join(_NAMES)})\b", re.I)
+_BENCHMARK = re.compile(r"\b(?:the )?(?:benchmark|index|gösterge\w*|endeks\w*)\b", re.I)
+_BESIDE = re.compile(r"\b[A-Z]{2,5}(?:-USD)?\s?[(,]\s?(?:\w+ ){0,2}$")  # "BTC-USD, the crypto benchmark" needs no name put in
 # The words that say which figure of a fact is meant, in the line's own order. A swap inside one fact would pass without them.
 _LIMIT = r"limit\w*|at most|en çok|en fazla"
 _ROLES = {"account": {"change": r"24 hours|24 saat\w*", "total": r"start|başlangıç\w*|başından"},
-          "tested": {"n": r"tested|test edil\w*|denendi|sına\w*|of(?= \d)|fikirden|fikrin", "ok": r"pass\w*|geç\w*"},
+          "tested": {"n": r"tested|test edil\w*|denendi|sına\w*|of(?= (?:the )?\d)|fikirden|fikrin", "ok": r"pass\w*|geç\w*"},
           "live": {"strategies": r"strate[gj]\w*", "probes": r"probes?|deneme\w*"},
           "drawdown": {"value": r"peak|zirve\w*", "limit": rf"stops?|halts?|dur\w*|{_LIMIT}"},
           "exposure": {"value": r"invested|exposure|yatır\w*", "limit": _LIMIT},
           "largest": {"value": r"largest|biggest|of the account|en büyük\w*|hesabın", "limit": _LIMIT},
-          "stale": {"n": r"no (?:fresh|current)|güncel|fiyat\w*", "of": r"sembol\w*(?= \d)"}}
+          "stale": {"n": r"no (?:fresh|current)|güncel|fiyat\w*", "of": r"sembol\w*(?= \d)|of(?= (?:the )?\d)"}}
 _LIMITED = {"drawdown", "exposure", "largest"}
 _VENUE = {"NASDAQ": r"stocks?|QQQ|hisse\w*|borsa\w*", "CRYPTO": r"crypto\w*|BTC|kripto\w*"}
-_REGIME = {"rising": "rising", "falling": "falling", "calm": "calm", "volatile": "volatile", "yükselen": "rising", "yükseliyor": "rising",
-           "düşen": "falling", "düşüyor": "falling", "sakin": "calm", "oynak": "volatile", "dalgalı": "volatile"}
+_REGIME = {"rising": "rising", "falling": "falling", "calm": "calm", "volatile": "volatile", "yükselen": "rising", "yükseliyor": "rising", r"yükseliş\w*": "rising", "uptrend": "rising",
+           "düşen": "falling", "düşüyor": "falling", r"düşüş\w*": "falling", "downtrend": "falling", "sakin": "calm", "oynak": "volatile", "dalgalı": "volatile"}
 # A claim in the text needs its counterpart in the cited lines: a market that closes does not open, and no record says what the Fed will do.
 _CLAIMS = [(re.compile(rf"\b(?:{said})\b", re.I), re.compile(rf"\b(?:{needs})", re.I)) for said, needs in (
-    (r"opens|açıl\w*", "opens|reopen"), (r"clos(?:es?|ed|ing)|kapan\w*", "clos"), (r"start(?:s|ed)|başla(?:dı|r|yor|yacak)\w*", "start"),
+    (r"opens|açıl\w*", "opens|reopen"), (r"clos(?:es?|ed|ing)|kapan\w*", "clos"), (r"start(?:s|ed)|başl(?:adı|ar|ayacak|ıyor)\w*", "start|due"),
     (r"retire[ds]?|emekli\w*", "retire"), (r"pass(?:ed|es)?|geçti\w*", "pass"),
     (r"above|exceed\w*|breach\w*|over (?:the|its) (?:\S+ )?limit|üzerinde|üstünde|aş(?:tı|ıyor|mış)\w*", "above|exceed|breach"),
     (r"cuts?|indir\w*", "cut|lower|reduc"), (r"rais(?:es?|ed|ing)|hikes?|artır\w*|yükselt\w*", "rais|hike|increas"),
@@ -234,14 +236,15 @@ def _numbers(text: str) -> list[tuple[str, str, list[tuple[float, float]]]]:
 
 
 def _dates(text: str) -> set[tuple[int, int]]:
-    return {(int(a or d), _MONTH[(b or c).lower()[:3]]) for a, b, c, d in _DATE.findall(text)}
+    return {(int(a or d), _MONTH[(b or c).lower()[:3]]) for a, b, c, d in _DATE.findall(text.replace("İ", "i"))}
 
 
 def _spelled(text: str, lang: str, benchmark: str = "") -> str:
-    """The text with small counts as digits and with symbols in place of names. In a line "benchmark" is a role beside its symbol and stays."""
+    """The text with small counts as digits and with symbols in place of names, and of "the benchmark" where the account's is meant."""
     words = _COUNTS[lang]
-    text = re.sub(rf"\b(?:{'|'.join(words)})\b", lambda m: str(words.get(m[0].replace("İ", "i").lower(), m[0])), text, flags=re.I)
-    return _NAMED.sub(lambda m: _NAMES[m[1].lower()] if m[1] else benchmark or m[0], text)
+    text = re.sub(rf"\b(?:{'|'.join(words)})\b", lambda m: str(words.get(m[0].lower(), m[0])), text.replace("İ", "i"), flags=re.I)
+    text = _NAMED.sub(lambda m: _NAMES[m[0].lower()], text)
+    return _BENCHMARK.sub(lambda m: m[0] if _BESIDE.search(m.string[:m.start()]) else benchmark, text) if benchmark else text
 
 
 def _in_facts(text: str, lines: list[str], symbols: set[str]) -> bool:
@@ -255,6 +258,7 @@ def _in_facts(text: str, lines: list[str], symbols: set[str]) -> bool:
 
     # Who each sentence of a line is about, its figures, and which way it went. One without a symbol goes on about the symbol before it.
     about: list[tuple[frozenset[str], list, set[str]]] = []
+    states: list[set[str]] = []  # the ways of the markets as a whole, which a text names without a symbol
     for x in lines:
         owner: frozenset[str] = frozenset()
         for sentence in re.split(r"(?<=\.) (?=[A-Z])", x):
@@ -263,6 +267,8 @@ def _in_facts(text: str, lines: list[str], symbols: set[str]) -> bool:
             ways = {sign for unit, sign, _ in numbers if unit} | ({"+"} if _UP.search(sentence) or "rising" in sentence else set()) | \
                 ({"-"} if _DOWN.search(sentence) or "below" in sentence or "falling" in sentence else set())
             about.append((owner, numbers, ways))
+            if ", judged by " in sentence:
+                states.append(ways)
     plain, single = any(not owner for owner, _, _ in about), len({owner for owner, _, _ in about}) == 1
     parts = re.split(rf"({'|'.join([rf'\b{re.escape(s)}\b' for s in sorted(symbols, key=len, reverse=True)] + [_ACCOUNT])})", text, flags=re.I)
     who: str | None = None
@@ -290,7 +296,7 @@ def _in_facts(text: str, lines: list[str], symbols: set[str]) -> bool:
             if not any(unit == u and any(abs(v - known[0][0]) <= off + 1e-9 for v, off in values)
                        and (not known[0][0] or (sign == s if s else sign != "+")) for u, s, known in pool):
                 return False
-        ways = set().union(*(x[2] for x in of(who)))
+        ways = set().union(*(x[2] for x in of(who)), *([] if who else states))
         if _UP.search(part) and "+" not in ways or _DOWN.search(part) and "-" not in ways:
             return False
     for clause in _CLAUSE.split(text):
@@ -300,14 +306,15 @@ def _in_facts(text: str, lines: list[str], symbols: set[str]) -> bool:
     return True
 
 
-def _in_place(text: str, f: dict) -> bool:
-    """Whether the figures of this one fact stand where the text's words put them: "5 tested, 1 passed", not the other way round."""
+def _in_place(text: str, f: dict, others: list[str]) -> bool:
+    """Whether the figures of this one fact stand where the text's words put them: "5 tested, 1 passed", not the other way round.
+    A figure that one of the other cited lines has too may belong there."""
     roles = {k: v for k, v in _ROLES[f["kind"]].items() if f[k] is not None}
     counts = f["kind"] in ("tested", "live", "stale")
+    if f["kind"] in ("tested", "stale"):
+        text = re.sub(r"\b(\d+) (?:out )?of (?:the )?(\d+)\b", r"\2 of \1", text)  # "1 of 5": the whole comes first, as in "of 5, 1"
     if f["kind"] in ("tested", "live"):
         text = re.sub(r"\b24 (?:hours|saat\w*)", " ", text)
-        text = re.sub(r"\b(\d+) (?:out )?of (?:the )?(\d+)\b", r"\2 of \1", text)  # "1 of 5 passed" in the line's order
-        text = re.sub(r"\bof (?=\d)", "tested ", text)
         if f["kind"] == "tested" and f["ok"] != f["n"] and re.search(r"\ball\b(?! (?:the )?(?:tests|gates|checks))|\b(?:both|every one|hepsi|tümü|ikisi de)\b", text, re.I):
             return False
     scale, unit = (1, "") if counts else (100, "%")
@@ -318,7 +325,15 @@ def _in_place(text: str, f: dict) -> bool:
     figures = [values for u, _, values in _numbers(text) if u == unit and any(is_role(values, role) for role in roles)]
     said = {role: m.start() for role, words in roles.items() if (m := re.search(rf"\b(?:{words})\b", text, re.I))}
     order = sorted(said, key=said.get) + [role for role in roles if role not in said]
-    return all(is_role(values, role) for values, role in zip(figures, order))
+    elsewhere, left, skipped = [n for x in others for n in _numbers(x) if n[0] == unit], list(order), False
+    for values in figures:
+        if left and is_role(values, left[0]):
+            left.pop(0)
+        elif any(abs(v - known[0][0]) <= off + 1e-6 for v, off in values for _, _, known in elsewhere):
+            skipped = True
+        elif left:
+            return False
+    return not (skipped and set(said) & set(left))
 
 
 def _states_fit(text: str, cited: list[dict]) -> bool:
@@ -361,18 +376,19 @@ def check(answer: dict, facts: list[dict], lang: str) -> tuple[dict, int, int]:
         codes = [c for c in re.findall(r"\b[A-Z]{2,5}\b", text) if c in symbols] + re.findall(r"\b[^\W\d_]+\d\w*", text)  # NVDA, Q3
         if any(not re.search(rf"\b{re.escape(c)}\b", " ".join(cited), re.I) for c in codes):
             return None
-        if any(claim.search(text) and not any(needs.search(x) for x in cited) for claim, needs in _CLAIMS):
+        plain = re.sub(r"\bgeç(?:en|tiğimiz)(?= (?:24 saat|gün|hafta|seans))", "son", text.replace("İ", "i"), flags=re.I)  # a time, not a passed test
+        if any(claim.search(plain) and not any(needs.search(x) for x in cited) for claim, needs in _CLAIMS):
             return None
-        said, used = _spelled(text, lang, benchmark), [known[i] for i in ids]
+        said, used = _spelled(plain, lang, benchmark if "account" in about else ""), [known[i] for i in ids]
         if about & {"tested", "live"}:  # elsewhere "one" and "no" are rarely counts
             said = re.sub(r"\b(?:one|biri)\b", "1", re.sub(r"\b(?:none|no|hiçbiri)\b", "0", said, flags=re.I), flags=re.I)
         if not _in_facts(said, [_spelled(x, "en") for x in cited], symbols):
             return None
         if about & _MEASURED and not _numbers(said):
             return None
-        if not all(_in_place(said, f) for f in used if f["kind"] in _ROLES):
+        if not all(_in_place(said, f, [lines[i] for i in ids if i != f["id"]]) for f in used if f["kind"] in _ROLES):
             return None
-        if "regime" in about and not _states_fit(text, [f for f in used if f["kind"] == "regime"]):
+        if "regime" in about and not _states_fit(plain, [f for f in used if f["kind"] == "regime"]):
             return None
         return {"text": text, "facts": ids}
 
