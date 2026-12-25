@@ -2,7 +2,7 @@
 import { behaviorRows, compareExperiments, directionText, formatMoney as money, formatQty as qty, gateCount, gateLabel, holdoutLabel, holdText,
   readable, showAnnualizedReturn, sideName, sizingText, strategyName } from "../ui-model.mjs";
 import { $, isOperator, state } from "../core/state.mjs";
-import { plural, t } from "../core/i18n.mjs";
+import { known, plural, t } from "../core/i18n.mjs";
 import { authorLabel, cap, clock24, day, dt, esc, exactQty, kv, num, pct, px, rich, signCls, technical, zone, venueName } from "../core/format.mjs";
 import { api } from "../core/api.mjs";
 import { refresh } from "../core/boot.mjs";
@@ -109,7 +109,7 @@ export async function openExperiment(id) {
         ${dec?.kind === "reject" && e.strategy.probe ? `<span class="secondary cell-sub">${t("Not promoted to a regular allocation. The probe is a separate forward paper test.")}</span>` : ""}</div>` : ""}
       ${e.parent_id ? `<div class="record-line">${e.spec?.evolved_from ? t("Rule-made variant of {experiment}", { experiment: experimentLink(e.parent_id) }) : t("Revision of {experiment}", { experiment: experimentLink(e.parent_id) })}
         <a class="btn small" href="#compare-${e.id}">${t("Compare with #{id}", { id: e.parent_id })}</a></div>` : ""}</div>
-    ${e.error ? `<div class="alert critical section"><span class="icon">${icon.alert}</span><div>${esc(e.error)}</div></div>` : ""}
+    ${e.error ? `<div class="alert critical section"><span class="icon">${icon.alert}</span><div>${esc(known(e.error))}</div></div>` : ""}
     ${e.test ? `<div class="section"><h3>${t("Historical screen, net of costs")}</h3>${figures([
         [t("Net return"), `<span class="${signCls(test.total_return)}">${pct(test.total_return)}</span>`, benchmark == null ? "" : t("holding {symbol}: {value}", { symbol: esc(test.benchmark_symbol), value: pct(benchmark) })],
         [t("Max drawdown"), pct(test.max_drawdown)], [t("Sharpe"), num(test.sharpe)], [t("Trades"), test.n_trades ?? "–"],

@@ -5,8 +5,9 @@ import { $, state } from "../core/state.mjs";
 import { t } from "../core/i18n.mjs";
 import { dt, esc, LOCALE, pct } from "../core/format.mjs";
 import { cssVar } from "../components/ui.mjs";
-import { updatePipelineSection } from "./pipeline.mjs";
+import { RIVAL, updatePipelineSection } from "./pipeline.mjs";
 
+const shownName = (p) => p.role === "rival" ? RIVAL[p.name]?.[0] ?? p.name : p.name;
 const MOOD = { stopped: t("Stopped"), offline: t("Away"), asleep: t("Asleep"), paused: t("On a break"), trading: t("Busy trading"), researching: t("Researching"), testing: t("Testing"),
   celebrating: t("Celebrating"), panicking: t("Panicking"), watching: t("Watching") };
 const ROLE = { NASDAQ: { strategy: t("stocks strategy"), probe: t("stocks probe"), rival: t("stocks rival") }, CRYPTO: { strategy: t("crypto strategy"), probe: t("crypto probe"), rival: t("crypto rival") } };
@@ -41,7 +42,7 @@ export function renderFloor(s = state.s) {
       if (!desk) {
         const el = document.createElement("li"), w = personWidth(person.role);
         el.innerHTML = `<a class="floor-desk"><canvas width="${w}" height="${PERSON_H}" style="--w:${w}" aria-hidden="true"></canvas><b></b><span></span></a>`;
-        el.querySelector("b").textContent = person.name;
+        el.querySelector("b").textContent = shownName(person);
         floorDesks.set(person.key, desk = { el });
         for (const [on, off] of [["focus", "blur"], ["pointerenter", "pointerleave"]]) {
           el.firstChild.addEventListener(on, () => { floorNoted = person.key; floorNote(); });
@@ -55,7 +56,7 @@ export function renderFloor(s = state.s) {
       for (const [k, v] of Object.entries({ strat: person.id, nav: person.role === "rival" ? "performance" : person.role === "analyst" && !exp ? "journal" : null, exp, league: person.role === "rival" ? "1" : null })) {
         if (v) link.dataset[k] = v; else delete link.dataset[k];
       }
-      link.setAttribute("aria-label", `${person.name}, ${floorRole(person)}. ${MOOD[person.mood]}. ${person.why}`);
+      link.setAttribute("aria-label", `${shownName(person)}, ${floorRole(person)}. ${MOOD[person.mood]}. ${person.why}`);
       if (link.lastChild.textContent !== MOOD[person.mood]) link.lastChild.textContent = MOOD[person.mood];
       if (list.children[i] !== desk.el) list.insertBefore(desk.el, list.children[i] || null);
     });
@@ -77,7 +78,7 @@ function floorNote() {
     return;
   }
   const opens = p.id ? t("Opens the strategy record.") : p.role === "rival" ? t("Opens the benchmark comparisons.") : p.experiment ? t("Opens experiment #{id}.", { id: p.experiment }) : t("Opens the journal.");
-  $("#floor-note").innerHTML = `<b>${esc(p.name)}</b>: ${esc(MOOD[p.mood])}. ${esc(p.why)} <span class="muted">${opens}</span>`;
+  $("#floor-note").innerHTML = `<b>${esc(shownName(p))}</b>: ${esc(MOOD[p.mood])}. ${esc(p.why)} <span class="muted">${opens}</span>`;
 }
 function paintFloor() {
   // Whole screen pixels for every drawn one: the wall is a little wider than the floor sheet rather than squeezed into it.
