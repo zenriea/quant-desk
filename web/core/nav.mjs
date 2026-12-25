@@ -10,6 +10,7 @@ import { timeAt, travel } from "../pages/time.mjs";
 import { renderTab } from "../pages/records.mjs";
 import { openCompare, openExperiment, openLLM, openOrder, openReplay, openStrategy } from "../pages/details.mjs";
 import { openChats } from "../pages/ask.mjs";
+import { openJournal } from "../pages/trade-journal.mjs";
 
 // Navigation jumps to the existing live records, not a second copy of the data.
 function markNavigation(key) {
@@ -118,6 +119,7 @@ export function goTo(key, { hash = true } = {}) {
   if (key === "floor") renderFloor();
   animateFloor();
   if (key === "time") travel(timeAt ?? Date.now() / 1000 - 86400);
+  if (key === "journal") openJournal(key !== from);
   if (["overview", "performance"].includes(view) && state.equityRows.length) renderEquity();
   window.scrollTo({ top: 0, behavior: "instant" });
   const panel = $(page ? `#${key}` : "#records");

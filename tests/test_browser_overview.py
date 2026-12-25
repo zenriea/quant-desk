@@ -74,6 +74,7 @@ def test_recent_events_leave_out_restarts_and_follow_the_stream_kinds(desk):  # 
     pw.expect(page.locator("#events")).not_to_contain_text(re.compile("Worker started|Note number 58"))
     page.get_by_role("link", name="Open the journal").click()
     pw.expect(page.locator("#journal")).to_be_focused()
+    pw.expect(page.locator("#feed .entry").first).to_be_visible()  # these events are the desk's log, not the trades
     pw.expect(page.locator("#overview")).to_be_hidden()
 
 
