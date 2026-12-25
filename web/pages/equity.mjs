@@ -16,13 +16,15 @@ export function themedChartOptions() {
     rightPriceScale: { borderVisible: false },
     timeScale: { borderVisible: false, timeVisible: true,
       // 24-hour times; a day change reads "Nov 19", never a bare day number
-      tickMarkFormatter: (t, type) => dateFormat(type <= 1 ? { month: "short", year: "numeric" } : type === 2 ? { month: "short", day: "numeric" }
-        : { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(t * 1000) },
+      tickMarkFormatter: (ts, type) => dateFormat(type <= 1 ? { month: "short", year: "numeric" } : type === 2 ? { month: "short", day: "numeric" }
+        : { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(ts * 1000) },
     crosshair: { mode: 0 },
     // Enough decimals for the visible range: a flat $100,000 account must not show "$100,000" four times.
-    localization: { timeFormatter: dt, priceFormatter: (v) => Math.abs(v) >= 1000
-      ? "$" + numberFormat({ minimumFractionDigits: state.equityDecimals, maximumFractionDigits: state.equityDecimals }).format(v)
-      : Math.abs(v) < 1 ? String(Number(v.toPrecision(4))) : v.toFixed(Math.abs(v) < 10 ? 3 : 2) },
+    localization: { timeFormatter: dt, priceFormatter: (v) => {
+      const size = Math.abs(v), digits = size < 10 ? 3 : 2;
+      return size >= 1000 ? money(v, state.equityDecimals)
+        : numberFormat(size < 1 ? { maximumSignificantDigits: 4 } : { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v);
+    } },
   };
 }
 function ensureEquityChart() {
@@ -96,9 +98,9 @@ export function renderEquity() {
     const out = [];
     for (const r of rows) {
       if (r[f] == null) continue;
-      const t = Math.floor(r.ts);
-      if (out.length && out.at(-1).time === t) out.at(-1).value = r[f];
-      else out.push({ time: t, value: r[f] });
+      const time = Math.floor(r.ts);
+      if (out.length && out.at(-1).time === time) out.at(-1).value = r[f];
+      else out.push({ time, value: r[f] });
     }
     return out;
   };

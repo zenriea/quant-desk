@@ -54,7 +54,6 @@ export default {
   "Recent swings: {swing} a year, usually {usual}.": "Son dalgalanma: yıllık {swing}, genelde {usual}.",
   "Strategy results by regime of their own market": "Kendi piyasalarının rejimine göre strateji sonuçları",
   "Strategy": "Strateji",
-  "retired": "emekli",
   "Live": "Canlı",
   "Backtest": "Geçmiş test",
   "Backtest is the sealed test the strategy was picked on, so it looks better than live trading usually does.": "Geçmiş test, stratejinin seçildiği mühürlü testtir; bu yüzden çoğu zaman canlı sonuçlardan daha iyi görünür.",
