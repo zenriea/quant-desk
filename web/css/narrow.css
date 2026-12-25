@@ -15,6 +15,8 @@
 
 @container desk (max-width: 760px) {
   .desk, .pipeline-grid, .funnels, .time-grid { grid-template-columns: minmax(0, 1fr); }
+  .pipeline-grid { grid-template-rows: none; } .pipeline-grid > .review { grid-row: auto; }
+  #pipeline-totals { flex-direction: column; } #pipeline-totals > section + section { padding: 10px 0 0; border-width: 1px 0 0; }
   #positions .pos-qty { display: none; }
   .market-events { grid-template-columns: minmax(0, 1fr); }
   .market-events .event-h { display: flex; }
@@ -28,6 +30,7 @@
   .events li { grid-template-columns: auto minmax(0, 1fr); }
   .events li > :last-child { grid-column: 1 / -1; }
   .funnel { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 20px; }
+  #pipeline-totals .funnel { grid-template-columns: repeat(3, minmax(0, 1fr)); } #pipeline-totals li { grid-template-columns: minmax(0, 1fr); } #pipeline-totals .funnel-n { justify-self: start; margin-bottom: 4px; }
   .bars li { grid-template-columns: 124px minmax(0, 1fr) 30px; gap: 10px; }
   .detail-grid { grid-template-columns: 1fr; }
   .time-controls .btn { flex: 1; }
@@ -101,7 +104,7 @@
   .operator-actions .btn { min-width: 44px; padding-inline: 12px; }
   .col { padding: 12px var(--gutter) 32px; }
   .page-h h1, .lobby-title { font-size: 42px; }
-  :is(.card, .record-details, .why-fail, .idea-box, .floor-scene, .time-controls, .floor-key, .time-about, .empty-state):not(.card *), .pipeline-grid > div, .time-grid section, #tab-body > :is(.section, .tbl-scroll, .empty) { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); clip-path: none; }
+  :is(.card, .record-details, .why-fail, .idea-box, .floor-scene, .time-controls, .floor-key, .time-about, .empty-state):not(.card *), .pipeline-grid > div, #pipeline-totals, #pipeline-body > details, .time-grid section, #tab-body > :is(.section, .tbl-scroll, .empty) { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); clip-path: none; }
   .card { padding-inline: 0 !important; }
   .card:is(.ask, .journal-log) { padding-inline: var(--gutter) !important; }
   .floor-scene { padding-inline: 0 !important; }

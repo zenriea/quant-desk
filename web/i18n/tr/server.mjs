@@ -72,6 +72,11 @@ export default {
   "{n} probe(s) already running (limit {max})": "zaten {n} deneme çalışıyor (sınır {max})",
   "{venue} already started {n} probe(s) in the last 24 hours": "{venue} son 24 saatte zaten {n} deneme başlattı",
 
+  "awaiting capital": "sermaye bekleniyor",
+  "legacy window unavailable": "eski test dönemi kullanılamıyor",
+  "incomplete historical window": "geçmiş test dönemi eksik",
+  "no executable historical entries": "geçmişte uygulanabilir giriş yok",
+
   // How a closed trade compares with its strategy's test.
   "It made money after costs.": "Maliyetler düşülünce kazandırdı.",
   "The price moved the right way, but costs were larger than the gain.": "Fiyat doğru yöne gitti ama maliyetler kazançtan büyüktü.",

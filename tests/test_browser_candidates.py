@@ -96,6 +96,32 @@ def test_pipeline_candidate_columns_align_with_different_gate_counts(pipeline_pa
         assert page.evaluate("document.documentElement.scrollWidth") == width
 
 
+def test_gates_keep_the_probe_rule_and_older_beliefs_one_click_away(pipeline_page):
+    from quantdesk import clock, db
+
+    page, pw = pipeline_page
+    for n in range(5):
+        db.ex("INSERT INTO beliefs(ts, venue, statement, confidence, evidence, status, author) VALUES(?,?,?,?,?,?,?)",
+              (clock.now() + n, "NASDAQ", f"Belief {n}", "low", db.dumps([f"experiment:{n + 1}"]), "active", "llm"))
+    page.clock.install()
+    page.goto("http://desk.test/#pipeline", wait_until="networkidle")
+    beliefs = page.locator("#beliefs .belief")
+    pw.expect(beliefs).to_have_count(3)
+    pw.expect(beliefs.first).to_contain_text("Confidence: low")
+    page.locator("#beliefs").get_by_role("button", name="Show 2 more").press("Enter")
+    pw.expect(beliefs).to_have_count(5)
+    pw.expect(beliefs.nth(3).get_by_role("link")).to_be_focused()
+
+    rule = page.locator("#probe-rule")
+    pw.expect(rule.get_by_text("positive sealed-test return")).to_be_hidden()
+    rule.locator("summary").press("Enter")
+    _experiment(venue="NASDAQ")
+    page.clock.fast_forward(10_000)
+    pw.expect(page.locator(".review-candidates li")).to_have_count(1)
+    pw.expect(rule.get_by_text("positive sealed-test return")).to_be_visible()
+    pw.expect(beliefs).to_have_count(5)
+
+
 def test_equity_chart_survives_updates_while_hidden(pipeline_page):
     from quantdesk import clock, db
 
