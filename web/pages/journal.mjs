@@ -5,11 +5,12 @@ import { authorLabel, cap, clock24, day, dt, esc, pct, rich, technical, zone } f
 import { api } from "../core/api.mjs";
 import { plural, t } from "../core/i18n.mjs";
 import { refresh } from "../core/boot.mjs";
+import { goTo } from "../core/nav.mjs";
 import { fail, toast } from "../components/ui.mjs";
 import { renderEvents } from "./overview.mjs";
 import { renderCheckin } from "./pipeline.mjs";
 import { recordsOpen, renderTab } from "./records.mjs";
-import { resetTrades, tradesChanged } from "./trade-journal.mjs";
+import { resetTrades, shortDay, showView, tradesChanged } from "./trade-journal.mjs";
 
 // Journal entries worth interrupting the operator for (research outcomes, trades, risk).
 function notifyFromJournal(j) {
@@ -109,8 +110,14 @@ $("#journal-search").addEventListener("input", () => {
   renderFeed(); $("#feed").scrollTop = 0;
   clearTimeout(searchTimer); searchTimer = setTimeout(searchJournal, 300);
 });
+// The log with every section shown, looking for these words. The desk-wide search leads here.
+export function openLog(query = "") {
+  goTo("journal"); showView("log");
+  state.filter = new Set(); renderFilters();
+  $("#journal-search").value = query; renderFeed(); searchJournal();
+}
 // The journal reads as a log: one aligned time column, an explicit kind label, then the entry. A long text shows its first line.
-const LONG = 110;
+const LONG = 50;
 const reference = (attr, id, text) => `<a href="#" data-${attr}="${id}">${text}</a>`;
 const dayKey = (ts) => new Date(ts * 1000).toDateString();
 function entryHTML(j, fresh) {
@@ -138,11 +145,11 @@ function entryHTML(j, fresh) {
   return `<div class="entry k-${esc(kind)} ${fresh ? "fresh" : ""}" data-jid="${j.id}">
     <time class="entry-time" datetime="${esc(new Date(j.ts * 1000).toISOString())}" title="${esc(dt(j.ts))}">${esc(clock24(j.ts))}</time>
     <span class="kind ${esc(kind)}">${KIND_NAME[kind] ?? esc(cap(kind || "entry"))}</span>
-    <div class="entry-title">${rich(title)}</div>
-    <div class="entry-meta">${j.kind === "intent" ? `<span>${t("intent, not a fill")}</span>` : ""}${links.join("")}<span class="author">${authorLabel(j.author)}</span></div>
+    <div class="entry-in"><div class="entry-title">${rich(title)}</div>
     <div class="entry-main">${next ? `${evidence}<details class="entry-details"><summary>${t("Analyst rationale")}</summary><div class="entry-body">${rich(j.body)}</div></details>` :
       `<div class="entry-body ${long || hasChecks ? "clamp" : ""}">${rich(j.body)}</div>${counts}`}${technical([j.title, j.body])}
-      ${long ? `<button type="button" class="entry-more" data-more aria-expanded="false">${t("Show more")}</button>` : ""}</div></div>`;
+      ${long ? `<button type="button" class="entry-more" data-more aria-expanded="false">${t("Show more")}</button>` : ""}</div>
+    <div class="entry-meta">${j.kind === "intent" ? `<span>${t("intent, not a fill")}</span>` : ""}${links.join("")}<span class="author">${authorLabel(j.author)}</span></div></div></div>`;
 }
 // Several strategies waiting for one bar: one row naming the bar, the waiting strategies one click away.
 function groupHTML(g) {
@@ -151,9 +158,9 @@ function groupHTML(g) {
   return `<div class="entry k-data entry-group" data-jid="${esc(groupKey(g))}">
     <time class="entry-time" datetime="${esc(new Date(last.ts * 1000).toISOString())}" title="${esc(dt(first.ts))} – ${esc(dt(last.ts))}">${esc(clock24(last.ts))}</time>
     <span class="kind data">${t("Data")}</span>
-    <div class="entry-title">${t("{n} strategies waiting for the {bar}", { n: g.entries.length, bar: esc(readable(g.bar)) })}</div>
-    <div class="entry-meta"><span class="author">${authorLabel(last.author)}</span></div>
-    <div class="entry-main"><details class="entry-details"><summary>${t("Show strategies")}</summary><ul>${links.join("")}</ul></details></div></div>`;
+    <div class="entry-in"><div class="entry-title">${t("{n} strategies waiting for the {bar}", { n: g.entries.length, bar: esc(readable(g.bar)) })}</div>
+    <div class="entry-main"><details class="entry-details"><summary>${t("Show strategies")}</summary><ul>${links.join("")}</ul></details></div>
+    <div class="entry-meta"><span class="author">${authorLabel(last.author)}</span></div></div></div>`;
 }
 const groupKey = (g) => `g-${g.entries.map((j) => j.id).join("-")}`;
 function renderFeed(freshIds = new Set()) {
@@ -204,7 +211,7 @@ function renderFeed(freshIds = new Set()) {
       let heading = previous.get(key);
       if (!heading) {
         heading = document.createElement("div"); heading.className = "log-day"; heading.dataset.dayStart = key;
-        heading.setAttribute("role", "separator"); heading.textContent = `${day(j.ts)}, ${zone(j.ts)}`;
+        heading.setAttribute("role", "separator"); heading.textContent = `${shortDay(j.ts)}, ${zone(j.ts)}`; heading.title = `${day(j.ts)}, ${zone(j.ts)}`;
       }
       desired.push(heading); previous.delete(key); lastDay = d;
     }
@@ -226,6 +233,14 @@ function renderFeed(freshIds = new Set()) {
     else feed.insertBefore(node, cursor);
   }
 }
+// "Show more" only stands where a line is really cut, which depends on the width.
+new ResizeObserver(() => requestAnimationFrame(() => {
+  const cut = [...$("#feed").querySelectorAll('.entry-more[aria-expanded="false"]')];
+  if (!$("#feed").clientWidth) return;
+  for (const button of cut) button.hidden = false;
+  const whole = cut.filter((button) => { const text = button.parentElement.firstElementChild; return text.scrollWidth <= text.clientWidth && text.scrollHeight <= text.clientHeight + 1; });
+  for (const button of whole) button.hidden = true;
+})).observe($("#feed"));
 $("#feed").addEventListener("click", (e) => {
   const m = e.target.closest("[data-more]"); if (!m) return;
   const collapsed = m.closest(".entry").querySelector(".entry-body").classList.toggle("clamp");

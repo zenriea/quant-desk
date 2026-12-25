@@ -4,14 +4,21 @@
   #positions .pos-more { display: none; }
   #positions .tbl :is(th, td) { padding-inline: 8px; }
   #positions .tbl :is(th, td):first-child { padding-left: 0; }
-  .journal-grid { grid-template-columns: minmax(0, 1fr); }
-  .ask { grid-column: 1; grid-row: auto; position: static; }
-  .ask form { grid-template-columns: minmax(0, 1fr) auto; }
   .performance-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .performance-stat .label { min-height: 0; }
 }
 
+@container desk (max-width: 900px) {
+  .tj-sum { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .pnl { grid-area: auto; }
+  .trades-tbl :is(.tj-held, .tj-exit), .trades-tbl th:is(:nth-child(6), :nth-child(7)) { display: none; }  /* the opened row says both */
+}
+
 @container desk (max-width: 760px) {
+  .tj-detail:has(.note-box), .tj-so-far { grid-template-columns: minmax(0, 1fr); }
+  /* the log's dates stand above their entries */
+  .log-day { width: auto; height: auto; margin: 0 calc(-1 * var(--pad)); padding: 3px var(--pad); border: 0; background: var(--surface-2); }
+  .entry { padding-left: 0; }
   .desk, .pipeline-grid, .funnels, .time-grid { grid-template-columns: minmax(0, 1fr); }
   #positions .pos-qty { display: none; }
 }
@@ -118,13 +125,45 @@
   :root:not([data-room="overview"]) .alert.info { display: none; }
   /* only warnings follow to the other pages */
   .log-day { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); }
-  .entry { grid-template-columns: 48px minmax(0, 1fr); }
-  .entry-title, .entry-main { grid-column: 1 / -1; }
-  .entry-title { margin-top: 4px; }
-  .entry-refs > *, .gate-more summary { min-height: 32px; display: inline-flex; align-items: center; }
+  .gate-more summary { min-height: 32px; display: inline-flex; align-items: center; }
+  /* journal: an entry's text gets the full width, and its links room for a finger */
+  .entry { grid-template-columns: 48px minmax(0, 1fr); padding: 8px 0; }
+  .entry-in { grid-column: 1 / -1; }
+  .entry-main, .entry-main:has(> .clamp) { flex: 1 0 100%; flex-wrap: wrap; }
+  .entry-body.clamp { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .entry-more, .entry-meta > a, .entry-main summary, .tj-chip, .note-chip span { min-height: 44px; }
+  .entry-more, .entry-meta > *, .entry-main summary { display: inline-flex; align-items: center; }
+  .entry-meta { width: 100%; }
   .journal-search { flex-basis: 100%; }
-  .ask form { grid-template-columns: 1fr; }
-  .journal-log { order: -1; }
+  .journal-bar > div, .journal-bar .seg, .tj-range, .tj-range .seg { width: 100%; }
+  :is(.journal-bar, .tj-range, .note-plan) .seg > * { flex: 1 1 auto; }
+  .seg :is(button, label > span) { min-height: 44px; justify-content: center; }
+  .tj-bar [type="search"] { flex-basis: 100%; max-width: none; }
+  .tj-bar :is(input:not([type="checkbox"]), select), .tj-picks select, .note-form :is(.note-own, [name="setup"], select), .ask input, .journal-search input { min-height: 44px; }
+  .tj-check { min-height: 44px; }
+  .tj-tools, .tj-sum, .tj-list, .tj-days, .tj-cal, .tj-so-far, .tj-group { padding-inline: var(--gutter) !important; }
+  .tj-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tj-days-list { gap: 16px; }
+  .note-keys { display: none; }
+  /* closed trades: two or three short lines each */
+  .trades-tbl, .trades-tbl tbody { display: block; }
+  .trades-tbl thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .trades-tbl tr[data-row] { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+  .trades-tbl tr[data-row] > td { width: auto; max-width: none; padding: 0; border: 0; background: none; text-align: left; }
+  .trades-tbl .tj-symbol { grid-area: 1 / 1; }
+  .trades-tbl .tj-pnl { grid-area: 1 / 2; justify-self: end; }
+  .trades-tbl .tj-strategy { grid-area: 2 / 1; }
+  .trades-tbl .tj-return { grid-area: 2 / 2; justify-self: end; }
+  .trades-tbl .tj-note { grid-area: 3 / 1; }
+  .trades-tbl .tj-day { grid-area: 3 / 2; justify-self: end; color: var(--text-muted); }
+  .trades-tbl .tj-note [aria-label] { visibility: hidden; }  /* the opened row has the button, in a finger's size */
+  .trades-tbl .detail-row, .trades-tbl .detail-row > td { display: block; }
+  .cal { width: calc(100% + 4px); margin-inline: -2px; border-spacing: 2px; }
+  .cal-day { height: 58px; padding: 4px; }
+  .cal-day b { overflow: hidden; font-size: 13px; letter-spacing: -.02em; }
+  .cal-day small { display: none; }
+  .cal-total { flex-basis: 100%; }
+  .cal-head h2 { flex: 1; min-width: 0; }
   .story { grid-template-columns: 1fr; gap: 0; }
   .story dd { margin-bottom: 8px; }
   .drawer-h { padding: 18px 16px 12px; }
@@ -178,7 +217,7 @@
 }
 
 @media (max-height: 500px) {
-  .form-bar, .topbar, .ask { position: static; }
+  .form-bar, .topbar { position: static; }
 }
 
 @media (hover: none) {

@@ -12,7 +12,7 @@ import { describe, EMOTION, forgetNotes, loadNotes, mistakeText, noteBox, noteLi
 const now = () => Date.now() / 1000;
 const cash = (v) => { const text = formatMoney(v, Math.abs(v) < 1000 ? 2 : 0); return v > 0 && /[1-9]/.test(text) ? `+${text}` : text; };
 const span = (seconds) => until(now() + seconds);  // until() counts from now
-const shortDay = (ts) => dateFormat({ month: "short", day: "numeric", ...(new Date(ts * 1000).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) }).format(ts * 1000);
+export const shortDay = (ts) => dateFormat({ month: "short", day: "numeric", ...(new Date(ts * 1000).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) }).format(ts * 1000);
 const tone = (v, probe) => v > 0 ? `gain${probe ? " probe" : ""}` : v < 0 ? "loss" : "";
 const allProbes = (trades) => trades.every((x) => x.probe);
 const PROBE = `<span class="probe-chip">${t("Probe")}</span>`;
@@ -34,13 +34,13 @@ const RANGES = [["all", t("All")], ["today", t("Today")], ["week", t("7 days")],
 
 // ---------------------------------------------------------------- the four views
 const VIEW_STORAGE = "qd-journal-view", VIEWS = [["trades", t("Trades")], ["calendar", t("Calendar")], ["patterns", t("Patterns")], ["log", t("Desk log")]];
-let view = "trades", chosen = view, linked = "";
+let view = "trades", chosen = view, linked = "", fresh = true;
 try { const saved = localStorage.getItem(VIEW_STORAGE); if (VIEWS.some(([key]) => key === saved)) chosen = saved; } catch {}
 $("#journal-views").innerHTML = segments("journal-view", t("Journal"), VIEWS, chosen);
-function showView(key) {
+export function showView(key) {
   view = key;
   document.querySelectorAll("[data-journal-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.journalView === key)));
-  $("#journal-log").hidden = key !== "log"; $("#trade-journal").hidden = key === "log"; $("#trade-journal").dataset.view = key;
+  $("#journal-log").hidden = $("#live-badge").hidden = key !== "log"; $("#trade-journal").hidden = key === "log"; $("#trade-journal").dataset.view = key;
   $("#journal-lead").textContent = key === "log" ? t("Everything the desk did and why, in the order it happened.") : t("Every closed trade, and what it made after costs.");
   draw(); wake();
 }
@@ -51,9 +51,9 @@ $("#journal-views").addEventListener("click", (e) => {
   showView(chosen);
 });
 // "Open the journal" and the check-in's latest entry are about the desk's own log, whatever tab was used last.
-document.addEventListener("click", (e) => { if (e.target.closest('#overview :is(.card, .checkin) [data-nav="journal"]')) linked = "log"; }, true);
-// Coming from another page shows the tab that was chosen last, or the one the link was about.
-export function openJournal(arriving) { if (arriving) showView(linked || chosen); linked = ""; }
+document.addEventListener("click", (e) => { if (e.target.closest('#overview [data-nav="journal"]:not(.nav-item)')) linked = "log"; }, true);
+// Coming from another page or signing in shows the tab that was chosen last, or the one the link was about.
+export function openJournal(arriving) { if (arriving || fresh || linked) showView(linked || chosen); linked = ""; fresh = false; }
 
 // ---------------------------------------------------------------- data
 let data = null, rows = [], problem = "", stale = true, loading = false;
@@ -74,7 +74,7 @@ document.addEventListener("visibilitychange", wake);
 export const tradesChanged = () => { stale = true; wake(); };
 // Every sign-in starts over. An operator's unsaved note survives a session that ended; nobody else gets to see it.
 export function resetTrades() {
-  data = null; problem = ""; stale = true; filter = { ...NO_FILTER, by: {} }; shown = {}; open.clear(); days.clear();
+  data = null; problem = ""; stale = fresh = true; filter = { ...NO_FILTER, by: {} }; shown = {}; open.clear(); days.clear();
   forgetNotes({ drafts: !isOperator() });
   $("#trade-view").replaceChildren(); buildFilters();
 }
@@ -106,7 +106,7 @@ function drawFilters(found) {
   bar.hidden = !rows.length;
   if (search.value.trim() !== filter.q.trim()) search.value = filter.q;
   bar.querySelectorAll("[data-range]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.range === filter.range)));
-  $(".tj-dates", bar).hidden = filter.range !== "days";
+  $(".tj-range", bar).hidden = view === "calendar"; $(".tj-dates", bar).hidden = filter.range !== "days" || view === "calendar";
   for (const input of bar.querySelectorAll("[data-date]")) if (input !== document.activeElement) input.value = filter[input.dataset.date];
   $("[data-probes]", bar).checked = filter.probes;
   if (!picks.hidden) for (const select of picks.querySelectorAll("select")) {
@@ -165,7 +165,7 @@ function statsHTML(found) {
     ${cell(t("Reward to risk"), s.rewardToRisk == null ? null : num(s.rewardToRisk), s.rewardToRisk != null ? t("{win} against {loss}", { win: cash(s.avgWin), loss: cash(-s.avgLoss) })
       : s.n < MIN_TRADES ? few : s.wins ? t("no loss yet") : t("no win yet"))}
     ${cell(t("Best and worst"), s.n > 1 ? `${cash(s.best.pnl)} <span class="muted">/</span> ${cash(s.worst.pnl)}` : null, s.n > 1 ? `${esc(s.best.symbol)} / ${esc(s.worst.symbol)}` : t("from {n} trades", { n: 2 }))}
-    ${cell(t("Average holding time"), s.avgHeld == null ? null : span(s.avgHeld), s.avgHeld == null ? few : "")}</dl>`;
+    ${cell(t("Time held"), s.avgHeld == null ? null : span(s.avgHeld), s.avgHeld == null ? few : t("on average"))}</dl>`;
 }
 
 // The running total above, what each trade or period made below. Both share the horizontal axis, so a bar stands under its step.
@@ -202,7 +202,7 @@ function tradesHTML(found) {
   const list = sortTrades(found, sort.key, sort.dir), count = shown.trades ?? PAGE;
   const th = ([key, label, cls = ""]) => key ? `<th class="${cls}" aria-sort="${key !== sort.key ? "none" : sort.dir > 0 ? "ascending" : "descending"}"><button type="button" class="sort" data-trade-sort="${key}">${label}<svg viewBox="0 0 10 10" aria-hidden="true"><path d="${
     key !== sort.key ? "M2 4l3-3 3 3M2 6l3 3 3-3" : sort.dir > 0 ? "M2 6l3-3 3 3" : "M2 4l3 3 3-3"}"/></svg></button></th>` : `<th class="${cls}">${label}</th>`;
-  return `<div class="card tj-sum">${statsHTML(found)}${chartHTML(found)}<p class="muted tj-foot">${t("Reward to risk is realised: the average win against the average loss. The desk records no planned stop price.")}</p></div>
+  return `<div class="card tj-sum">${statsHTML(found)}${chartHTML(found)}<p class="muted tj-foot">${t("Reward to risk is realised. The desk records no planned stop price.")}</p></div>
     <div class="card tj-list">${!list.length ? stateBox("empty", t("No trade matches these filters"), t("Remove a filter above, or clear all of them.")) : `
     <div class="phone-sort"><label for="trade-sort">${t("Sort by")}</label><select class="sel" id="trade-sort" data-trade-order>${[["closed-", t("Newest first")], ["closed+", t("Oldest first")], ["pnl-", t("Largest gain first")],
       ["pnl+", t("Largest loss first")], ["return-", t("Best return first")], ["return+", t("Worst return first")], ["held-", t("Longest held first")], ["held+", t("Shortest held first")], ["symbol+", t("Symbol, A to Z")], ["symbol-", t("Symbol, Z to A")]]
@@ -260,14 +260,16 @@ function toggleTrade(id, write = false) {
 
 // ---------------------------------------------------------------- notes about a day
 const writing = new Set();
+let daysOpen = null;  // until the reader decides, they show only while the page is about a single day
 function dayNotesHTML() {
   if (!isOperator()) return "";
   const [from, to] = rangeDays(filter), today = dayKey(now()), only = from && from === to && from <= today ? from : "";
   const list = [...new Set([...(only ? [only] : []), ...writing, ...filterDayNotes(notes, filter, undefined, describe).map((n) => n.day)])], count = shown.days ?? 3;
   for (const key of list.slice(0, count)) if (!days.has(key)) days.set(key, noteBox({ day: key }, t("Note about {day}", { day: day(dayTime(key)) }), draw));
-  return `<section class="card tj-days"><h2>${t("Notes about days")}</h2>${list.slice(0, count).map((key) => `<div class="tj-day-note"><h3>${esc(dateFormat({ weekday: "short", month: "short", day: "numeric", year: "numeric" }).format(dayTime(key) * 1000))}</h3><div data-day-note="${key}"></div></div>`).join("")
-    || `<p class="muted">${t("Nothing written about a day here. A day’s note is for what no single trade explains.")}</p>`}
-    ${moreButton("days", Math.min(count, list.length), list.length, 10)}${list.includes(today) ? "" : `<button type="button" class="btn small" data-write-day="${today}">${t("Write about today")}</button>`}</section>`;
+  return `<section class="card tj-days"><details${daysOpen ?? !!only ? " open" : ""}><summary data-days="1"><h2>${t("Notes about days")}</h2> <span class="muted">${list.length}</span></summary>
+    ${list.length ? `<div class="tj-days-list">${list.slice(0, count).map((key) => `<div class="tj-day-note"><h3>${esc(dateFormat({ weekday: "short", month: "short", day: "numeric", year: "numeric" }).format(dayTime(key) * 1000))}</h3><div data-day-note="${key}"></div></div>`).join("")}</div>` : `<p class="muted tj-foot">${t("Nothing written about a day here. A day’s note is for what no single trade explains.")}</p>`}
+    ${moreButton("days", Math.min(count, list.length), list.length, 9)}</details>
+    ${list.includes(today) ? "" : `<button type="button" class="btn small" data-write-day="${today}">${t("Write about today")}</button>`}</section>`;
 }
 
 // ---------------------------------------------------------------- calendar
@@ -282,7 +284,7 @@ function calendarHTML() {
     if (key > today) return `<td><span class="cal-day later">${n}</span></td>`;
     const said = sum ? plural(sum.n, "{day}: 1 trade, {pnl}. Show it.", "{day}: {n} trades, {pnl}. Show them.", { day: long, pnl: cash(sum.pnl) }) : t("{day}: no closed trades.", { day: long });
     return `<td><button type="button" class="cal-day ${sum ? tone(sum.pnl, sum.probes) : "none"}" data-day="${key}" tabindex="${key === first ? 0 : -1}"${key === today ? ' aria-current="date"' : ""} aria-label="${esc(written.has(key) ? `${said} ${t("There is a note.")}` : said)}">
-      <span class="cal-n">${n}${written.has(key) ? '<i class="cal-note"></i>' : ""}</span>${sum ? `<b class="num">${cash(sum.pnl)}</b><small>${plural(sum.n, "1 trade", "{n} trades")}</small>` : ""}</button></td>`;
+      <span class="cal-n">${n}</span>${written.has(key) ? '<i class="cal-note"></i>' : ""}${sum ? `<small>${plural(sum.n, "1 trade", "{n} trades")}</small><b class="num">${cash(sum.pnl)}</b>` : ""}</button></td>`;
   };
   return `<div class="card tj-cal"><div class="cal-head"><button type="button" class="btn small" data-month="-1" aria-label="${t("Previous month")}">${chevron("m10 3-5 5 5 5")}</button>
       <h2>${esc(dateFormat({ month: "long", year: "numeric" }).format(dayTime(`${month}-01`) * 1000))}</h2>
@@ -290,45 +292,49 @@ function calendarHTML() {
       ${month === thisMonth ? "" : `<button type="button" class="btn small" data-month="0">${t("This month")}</button>`}
       <p class="cal-total" role="status">${found.length ? `<b class="num">${arrow(net)}${cash(net)}</b> ${t("{trades}, {up} days up, {down} days down", { trades: plural(found.length, "1 trade", "{n} trades"), up, down })}` : t("No trades closed in this month.")}</p></div>
     <table class="cal"><thead><tr>${[0, 1, 2, 3, 4, 5, 6].map((i) => `<th scope="col" abbr="${esc(weekday(i, "long"))}">${esc(weekday(i, "short"))}</th>`).join("")}</tr></thead><tbody>${monthGrid(month).map((week) => `<tr>${week.map(cell).join("")}</tr>`).join("")}</tbody></table>
-    <p class="muted tj-foot">${isOperator() ? t("Net result of the trades closed on each day, in your own time zone. Choose a day to see its trades or write about it.") : t("Net result of the trades closed on each day, in your own time zone. Choose a day to see its trades.")}</p></div>`;
+    <p class="muted tj-foot">${t("Net result of the trades closed on each day, in your own time zone. A violet day gained with probes only.")} ${isOperator() ? t("A square marks a day with a note. Choose a day to see its trades or write about it.") : t("Choose a day to see its trades.")}</p></div>`;
 }
 function moveMonth(by) { month = by ? shiftMonth(month, by) : monthOf(dayKey(now())); draw(); }
 
 // ---------------------------------------------------------------- patterns
+let compare = "desk";
+const SETS = { desk: ["strategy", "symbol", "weekday", "hold", "exit"], mine: ["setup", "tag", "mistake", "emotion", "plan"] };
 const SAID = { earning: t("earning so far"), losing: t("losing so far") };
 function patternsHTML(found) {
   if (!rows.length) return stateBox("empty", t("No closed trades yet"), t("What repeats shows here once there are trades to compare."));
   if (!found.length) return stateBox("empty", t("No trade matches these filters"), t("Remove a filter above, or clear all of them."));
-  const dims = ["strategy", "symbol", "weekday", "hold", "exit", ...(isOperator() ? ["setup", "tag", "mistake", "emotion", "plan"] : [])].map((by) => [by, groupTrades(found, by)]);
-  const marked = dims.flatMap(([by, groups]) => groups.map((g) => ({ ...g, by }))), top = (kind) => marked.filter((g) => g.mark === kind).sort((a, b) => Math.abs(b.net) - Math.abs(a.net)).slice(0, 4);
+  // A group that every trade is in compares with nothing, so it has no mark.
+  const dims = [...SETS.desk, ...(isOperator() ? SETS.mine : [])].map((by) => [by, groupTrades(found, by).map((g) => ({ ...g, by, mark: g.n < found.length ? g.mark : "all" }))]);
+  const marked = dims.flatMap(([, groups]) => groups), top = (kind) => marked.filter((g) => g.mark === kind).sort((a, b) => Math.abs(b.net) - Math.abs(a.net)).slice(0, 4);
   const link = (by, key, text) => `<button type="button" class="link" data-group="${by}:${esc(key)}">${esc(text)}</button>`;
-  const list = (kind, title) => `<div><h3>${kind === "losing" ? MARK.down : MARK.up}${title}</h3>${top(kind).length ? `<ul>${top(kind).map((g) => `<li>${link(g.by, g.key, `${DIM[g.by]}: ${nameOf(g.by, g.key)}`)} <span class="num">${cash(g.net)}</span> <span class="muted">${plural(g.n, "1 trade", "{n} trades")}</span></li>`).join("")}</ul>`
+  const list = (kind, title) => `<div><h3>${kind === "losing" ? MARK.down : MARK.up}${title}</h3>${top(kind).length ? `<ul>${top(kind).map((g) => `<li title="${esc(nameOf(g.by, g.key))}">${link(g.by, g.key, `${DIM[g.by]}: ${nameOf(g.by, g.key)}`)} <span class="num">${cash(g.net)}</span> <span class="muted">${plural(g.n, "1 trade", "{n} trades")}</span></li>`).join("")}</ul>`
     : `<p class="muted">${t("No group stands out.")}</p>`}</div>`;
-  const table = ([by, groups]) => { const count = by === "weekday" || by === "hold" ? 7 : shown[by] ?? GROUP_PAGE; return `<section class="card tj-group"><table class="tbl"><thead><tr><th scope="col">${DIM[by]}</th><th scope="col" class="r">${t("Trades")}</th><th scope="col" class="r">${t("Won")}</th><th scope="col" class="r">${t("Net P&L")}</th><th scope="col" class="r">${t("Average")}</th></tr></thead><tbody>
-    ${groups.slice(0, count).map((g) => `<tr><td>${link(by, g.key, nameOf(by, g.key))}${SAID[g.mark] ? ` <span class="tj-mark" title="${SAID[g.mark]}">${g.mark === "losing" ? MARK.down : MARK.up}<span class="sr-only">${SAID[g.mark]}</span></span>` : ""}</td><td class="r num">${g.n}</td>
+  const tables = dims.filter(([by, groups]) => groups.length && (!isOperator() || SETS[compare].includes(by)));
+  const table = ([by, groups]) => { const count = by === "weekday" || by === "hold" ? 7 : shown[by] ?? GROUP_PAGE; return `<section class="card tj-group"><table class="tbl"><thead><tr><th scope="col">${DIM[by]}</th><th scope="col" class="r">${t("Trades")}</th><th scope="col" class="r">${t("Won")}</th><th scope="col" class="r">${t("Net P&L")}</th><th scope="col" class="r">${t("Average return")}</th></tr></thead><tbody>
+    ${groups.slice(0, count).map((g) => `<tr><td>${SAID[g.mark] ? `<span class="tj-mark" title="${SAID[g.mark]}">${g.mark === "losing" ? MARK.down : MARK.up}</span>` : ""}${link(by, g.key, nameOf(by, g.key))}${SAID[g.mark] ? `<span class="sr-only"> ${SAID[g.mark]}</span>` : ""}</td><td class="r num">${g.n}</td>
       <td class="r num">${pct(g.winRate, 0, false)}</td><td class="r num">${cash(g.net)}</td><td class="r num">${pct(g.avgReturn)}</td></tr>`).join("")}</tbody></table>${moreButton(by, Math.min(count, groups.length), groups.length, 10)}</section>`; };
-  const mine = isOperator() && !found.some((x) => x.note);
-  return `<div class="card tj-so-far"><h2>${t("What repeats so far")}</h2><div class="tj-two">${list("losing", t("Losing so far"))}${list("earning", t("Earning so far"))}</div>
-    <p class="muted tj-foot">${t("A group is marked from {n} trades on, and only when the result does not hang on its best or worst trade. Win rates and averages start at {min} trades. This is what happened so far, not proof of what comes next.", { n: MIN_PATTERN, min: MIN_TRADES })}</p></div>
-    <div class="tj-groups">${dims.filter(([, groups]) => groups.length).map(table).join("")}</div>
-    ${mine ? `<p class="muted tj-foot">${t("Setups, tags, mistakes and feelings join this page once your notes have them.")}</p>` : ""}`;
+  return `<div class="card tj-so-far"><div><h2>${t("What repeats so far")}</h2><p class="muted tj-foot">${t("A group is marked from {n} trades on, and only when the result does not hang on its best or worst trade. Win rates and averages start at {min} trades. This is what happened so far, not proof of what comes next.", { n: MIN_PATTERN, min: MIN_TRADES })}</p></div>${list("losing", t("Losing so far"))}${list("earning", t("Earning so far"))}</div>
+    ${isOperator() ? segments("compare", t("Compare by"), [["desk", t("What the desk did")], ["mine", t("What you noted")]], compare) : ""}
+    ${tables.length ? `<div class="tj-groups">${tables.map(table).join("")}</div>` : stateBox("empty", t("No notes on these trades yet"), t("Setups, tags, mistakes and feelings are compared here once your notes have them."))}`;
 }
 
 // ---------------------------------------------------------------- clicks and keys
 // A day of the calendar or a group of the patterns leads to its trades.
 function showTrades(change) {
-  filter = { ...filter, ...change }; shown = {};
+  filter = { ...filter, ...change }; shown = {}; daysOpen = null;
   showView("trades"); $("#journal").focus({ preventScroll: true }); scrollTo({ top: 0, behavior: "instant" });
 }
 $("#trade-view").addEventListener("click", (e) => {
   const at = (name) => e.target.closest(`[data-${name}]`), said = (el, name) => el.dataset[name];
-  const write = at("write"), order = at("trade-sort"), more = at("more"), row = at("row"), cell = at("day"), step = at("month"), group = at("group"), retry = at("retry"), today = at("write-day");
+  const write = at("write"), order = at("trade-sort"), more = at("more"), row = at("row"), cell = at("day"), step = at("month"), group = at("group"), set = at("compare"), retry = at("retry"), today = at("write-day"), notesOf = at("days");
   if (retry) { if (said(retry, "retry") === "trades") { load(); draw(); } else loadStory(Number(said(retry, "retry").slice(6))); }
   else if (write) toggleTrade(Number(said(write, "write")), true);
-  else if (today) { writing.add(said(today, "writeDay")); draw(); days.get(said(today, "writeDay")).edit(); }
+  else if (notesOf) daysOpen = !notesOf.parentElement.open;  // the browser opens and closes it
+  else if (today) { writing.add(said(today, "writeDay")); daysOpen = true; draw(); days.get(said(today, "writeDay")).edit(); }
   else if (order) { const key = said(order, "tradeSort"); sort = { key, dir: key === sort.key ? -sort.dir : key === "symbol" ? 1 : -1 }; draw(); }
-  else if (more) { const name = said(more, "more"); shown[name] = (shown[name] ?? { trades: PAGE, days: 3 }[name] ?? GROUP_PAGE) + ({ trades: PAGE * 2 }[name] ?? 10); draw(); }
+  else if (more) { const name = said(more, "more"); shown[name] = (shown[name] ?? { trades: PAGE, days: 3 }[name] ?? GROUP_PAGE) + ({ trades: PAGE * 2, days: 9 }[name] ?? 10); draw(); }
   else if (step) moveMonth(Number(said(step, "month")));
+  else if (set) { compare = said(set, "compare"); draw(); }
   else if (cell) { const key = said(cell, "day"); showTrades({ range: "days", from: key, to: key }); }
   else if (group) { const [by, ...key] = said(group, "group").split(":"); showTrades(pick(by, key.join(":"))); }
   else if (row) toggleTrade(Number(said(row, "row")));
