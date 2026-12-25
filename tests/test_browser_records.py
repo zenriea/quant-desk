@@ -16,14 +16,14 @@ def results(desk):  # noqa: F811
     page, pw = desk
     for i in range(1, 38):
         status = "error" if i == 37 else "passed" if i % 6 == 0 else "failed"
-        failed = [] if status == "passed" else ["deflated_psr"]
+        failed = [] if status == "passed" else ["deflated_psr", "test_return_cost_x2", "test_sharpe"] if i % 6 == 1 else ["deflated_psr"]
         at = clock.now() - (40 - i) * 3600
         db.ex("INSERT INTO hypotheses(id,created_at,venue,title,rationale,prediction,status,author) VALUES(?,?,'NASDAQ',?,'r','p','rejected','llm')", (900 + i, at, f"Idea {i:02d}"))
         db.ex("INSERT INTO experiments(id,hypothesis_id,created_at,completed_at,venue,kind,spec,spec_hash,status,test,gates) VALUES(?,?,?,?,'NASDAQ','dsl',?,'h',?,?,?)",
               (900 + i, 900 + i, at, at, db.dumps({"name": f"idea {i}", "universe": ["AAPL"], "entry": "close > 0", "exit": "close < 0"}), status,
                None if status == "error" else db.dumps({"total_return": i / 1000, "sharpe": 1.0, "n_trades": 40}),
                None if status == "error" else db.dumps({"failed": failed, "checks": [
-                   {"name": name, "pass": name not in failed, "value": 0.5, "op": ">=", "threshold": 0.9} for name in ("min_trades", "deflated_psr")]})))
+                   {"name": name, "pass": name not in failed, "value": 0.5, "op": ">=", "threshold": 0.9} for name in ("min_trades", "deflated_psr", "test_return_cost_x2", "test_sharpe")]})))
     return page, pw
 
 
@@ -63,6 +63,9 @@ def test_results_are_filtered_sorted_and_shown_in_parts(results):
     assert "Idea 37" not in names.all_text_contents()[:36]  # a missing return sinks to the end in both directions
     by_return.click()
     pw.expect(names.first).to_have_text("Idea 36")
+    for width in (720, 390):  # a table wider than its sheet scrolls inside it, and takes the "+1" of a long gate list along
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.evaluate("document.documentElement.scrollWidth") == width
 
 
 def test_the_idea_box_is_one_line_until_an_idea_is_at_work(desk):  # noqa: F811

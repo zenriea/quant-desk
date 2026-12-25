@@ -92,7 +92,7 @@ export function spark(points, label) {
 
 // Two lines: how many gates it passed, and the names of the first two it missed. The record names them all.
 export function gatesCell(e) {
-  if (!e.gates) return `<span class="muted">${e.error ? t("could not run") : t("not evaluated")}</span>`;
+  if (!e.gates?.n_checks && !e.gates?.failed.length) return `<span class="muted">${e.error ? t("could not run") : t("not evaluated")}</span>`;
   const { failed, n_checks: total } = e.gates, names = (list) => esc(list.map(gateLabel).join(", ")), rest = failed.slice(2);
   return `${total ? `<span class="${failed.length ? "gate-count" : "passed-text"}">${gateCount(total, failed.length)}</span>` : ""}${failed.length ? `<div class="muted cell-sub">${names(failed.slice(0, 2))}${
     rest.length ? ` <span title="${names(rest)}"><span aria-hidden="true">+${rest.length}</span><span class="sr-only">${plural(rest.length, "1 more missed gate", "{n} more missed gates")}</span></span>` : ""}</div>` : ""}`;

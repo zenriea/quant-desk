@@ -1,6 +1,7 @@
 /* Narrow sheets, tablets, phones and special modes. Loaded last, so it wins over the page files. */
 /* ------------------------------------------------------------------ narrower sheets */
 @container desk (max-width: 1000px) {
+  .research-tbl :is(td.gates, .cell-sub), .tbl.dense :is(.probe-chip, .strategy-chip, .status.probe) { white-space: normal; }
   #positions .pos-more { display: none; }
   #positions .tbl :is(th, td) { padding-inline: 8px; }
   #positions .tbl :is(th, td):first-child { padding-left: 0; }
