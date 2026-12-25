@@ -221,6 +221,7 @@ def test_the_dialog_fits_the_window(desk, width, height):  # noqa: F811
     field = _open(page, pw)
     field.fill("a")
     pw.expect(page.locator("#search-list").get_by_role("group", name=re.compile("^Symbols"))).to_be_visible()
+    page.locator(".search-dialog").evaluate("el => Promise.all(el.getAnimations().map(a => a.finished)).then(() => 0)")
     box = page.locator(".search-dialog").bounding_box()
     assert box["x"] >= 0 and box["y"] >= 0 and box["x"] + box["width"] <= width and box["y"] + box["height"] <= height
     assert page.locator("#search-list").evaluate("el => el.scrollWidth - el.clientWidth") <= 0
