@@ -60,13 +60,13 @@ export function equityComparison(rows, lastFillTs = null) {
 // Idle cash held in QQQ is the benchmark, not the desk's work, so the desk's row leaves it out.
 export const LEAGUE_DAYS = 30;
 export function leagueRows(rivals, account, equityRows = [], now = Infinity) {
-  const idle = account.idle?.pnl || 0, result = account.return - idle / account.initial;
+  const idle = account.idle?.pnl || 0, result = account.return == null ? null : account.return - idle / account.initial;
   const rows = equityRows.filter((r) => r.equity > 0).map((r) => ({ ...r, equity: r.equity - (r.idle_pnl || 0), gross: (r.gross || 0) - (r.idle_value || 0) }));
   let peak = 0, worst = idle ? 0 : account.drawdown ?? 0;
   for (const r of rows) { peak = Math.max(peak, r.equity); worst = Math.min(worst, r.equity / peak - 1); }
   const exposure = rows.length ? rows.reduce((sum, r) => sum + (r.gross || 0) / r.equity, 0) / rows.length : null;
   const desk = { desk: true, name: t("Your desk"), started: account.tracking_since, last: rows.at(-1)?.ts ?? account.tracking_since ?? 0, total_return: result,
-    excess: account.benchmark_return == null ? null : result - account.benchmark_return, drawdown: worst,
+    excess: result == null || account.benchmark_return == null ? null : result - account.benchmark_return, drawdown: worst,
     invested: account.ever_invested, exposure: account.ever_invested ? exposure || null : exposure,  // sampled rows can miss every holding: unknown, not 0
     curve: rows.map((r) => [r.ts, r.equity / account.initial - 1]) };
   const all = [desk, ...rivals].map((r) => ({ ...r, days: ((r.last ?? now) - r.started) / 86400, invested: r.invested ?? r.exposure > 0 }));
@@ -210,6 +210,8 @@ export function deskHealth(s) {
   if (c.system_halt) return { tone: "bad", label: t("Ledger integrity halt") };
   if (c.drawdown_halt) return { tone: "bad", label: t("Drawdown limit reached") };
   if (!s.worker.alive) return { tone: "bad", label: t("Worker offline") };
+  if (c.daily_loss) return { tone: "bad", label: t("Daily loss limit reached") };
+  if (s.account?.unpriced?.length) return { tone: "warn", label: t("Account value incomplete") };
   if (c.paused) return { tone: "warn", label: t("Agent paused, exits still watched") };
   if (s.data.problems.length || (!s.mode.alpaca_configured && s.mode.market_data !== "synthetic")) {
     return { tone: "warn", label: t("Market data needs attention") };
@@ -262,7 +264,8 @@ export function floorMarkets(s, equityRows) {
 // `busy` is recorded work as { mood, why }; someone without a venue (the analyst) feels both markets.
 export function floorMood({ role, venue, busy, move }, { controls, alive, markets }) {
   const halt = controls.emergency_stop ? t("The emergency stop is on.") : controls.system_halt ? t("The ledger integrity halt is on.")
-    : controls.drawdown_halt ? t("The drawdown limit was reached. Exits still run.") : null;
+    : controls.drawdown_halt ? t("The drawdown limit was reached. Exits still run.")
+    : controls.daily_loss ? t("The daily loss limit was reached. No new positions until 00:00 UTC.") : null;
   if (halt) return { mood: "stopped", why: halt };
   if (!alive) return { mood: "offline", why: t("The worker is offline.") };
   if (venue && !markets[venue].open) return { mood: "asleep", why: venue === "NASDAQ" ? t("The stock market is closed.") : t("The crypto market is closed.") };
@@ -460,7 +463,7 @@ function singleLiveVenue(s) {
 export function checkinSummary(s, verdict = tradingVerdict(s)) {
   const actions = displayedActivity(s).next_actions || [];
   const venue = singleLiveVenue(s);
-  const normal = s.worker.alive && !["paused", "emergency_stop", "drawdown_halt", "system_halt"].some(k => s.controls[k]);
+  const normal = s.worker.alive && !["paused", "emergency_stop", "drawdown_halt", "system_halt", "daily_loss"].some(k => s.controls[k]);
   const marketEvent = normal && venue && actions.find(a => a.venue === venue && ["signal", "market_open"].includes(a.kind));
   let text = verdict.text;
   if (normal && s.positions.length === 0 && s.account?.gross === 0 && Number.isFinite(s.account.cash)) {
@@ -477,9 +480,11 @@ export function tradingVerdict(s) {
   const strategies = p.live?.strategies || 0, probes = p.live?.probes || 0, live = strategies + probes;
   const liveTone = strategies ? "ok" : "probe";
   const fmt = signed;
-  if (c.emergency_stop) return { tone: "bad", text: t("Emergency stop is on, so nothing trades.") };
+  if (c.emergency_stop) return { tone: "bad", text: t("Emergency stop is on. Automatic trading is paused.") };
   if (!s.worker.alive) return { tone: "bad", text: t("The worker is offline, so nothing is researched or traded.") };
   if (c.drawdown_halt || c.system_halt) return { tone: "bad", text: t("A risk halt blocks new positions; exits still run.") };
+  if (c.daily_loss) return { tone: "bad", text: t("The daily loss limit was reached. No new positions until 00:00 UTC.") };
+  if (s.account?.unpriced?.length) return { tone: "warn", text: t("Missing prices block new positions.") };
   const n = s.positions.filter((p) => !p.idle).length, held = plural(n, "1 open position", "{n} open positions"), who = liveLabel(strategies, probes);
   // Candidates arrive ranked by the server: current bar size, then passed-not-allocated, then probe-eligible.
   const best = (p.candidates || [])[0];
@@ -639,7 +644,7 @@ export function buildingState(s, equityRows = [], research = null, { operator = 
   const league = leagueRows(s.pipeline?.forward?.baselines || [], s.account, equityRows, s.now).filter((b) => b.invested);
   const market = (m) => ({ open: m.open, change: m.move?.change ?? 0 });
   const retired = Math.max(0, (s.counts?.strategies || 0) - s.strategies.length);
-  return { sign: t("PAPER MONEY"), alive: !!s.worker.alive, halt: !!(c.emergency_stop || c.system_halt || c.drawdown_halt), stopped: !!c.emergency_stop, paused: !!c.paused, operator,
+  return { sign: t("PAPER MONEY"), alive: !!s.worker.alive, halt: !!(c.emergency_stop || c.system_halt || c.drawdown_halt || c.daily_loss), stopped: !!c.emergency_stop, paused: !!c.paused, operator,
     hour: at.getHours(), minute: at.getMinutes(), stocks: market(markets.NASDAQ), crypto: market(markets.CRYPTO),
     analyst: cast[0], where: ROOM_OF[activity] || "journal", team: cast.filter((p) => p.role === "strategy" || p.role === "probe"),
     passed: r.passed || 0, failed: r.failed || 0, running: activity === "testing" && !!s.worker.alive, gates: (r.gate_failures || []).map(({ gate, n }) => ({ gate, n })),

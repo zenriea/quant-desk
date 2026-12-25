@@ -147,7 +147,7 @@ export default {
   "No orders or fills yet.": "Henüz emir veya gerçekleşme yok.",
   "Next in {venue}": "{venue} için sıradaki",
   "Next desk event": "Masada sıradaki",
-  "Emergency stop is on, so nothing trades.": "Acil durdurma açık, bu yüzden hiçbir şey işlem yapmıyor.",
+  "Emergency stop is on. Automatic trading is paused.": "Acil durdurma açık. Otomatik işlemler duraklatıldı.",
   "The worker is offline, so nothing is researched or traded.": "Arka plan servisi kapalı, bu yüzden araştırma veya işlem yapılmıyor.",
   "A risk halt blocks new positions; exits still run.": "Bir risk durdurması yeni pozisyonları engelliyor; çıkışlar çalışıyor.",
   "1 open position": "1 açık pozisyon",

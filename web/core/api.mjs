@@ -7,7 +7,7 @@ const early = new Map();
 export function askEarly(paths) {
   early.clear();
   for (const path of paths) {
-    const answer = fetch(path);
+    const answer = fetch(path, { signal: AbortSignal.timeout(READ_LIMIT_MS) });
     answer.catch(() => {});  // whoever uses the answer reports the failure
     early.set(path, answer);
   }
@@ -22,7 +22,7 @@ export async function api(path, opts = {}) {
   const waiting = init.method ? undefined : early.get(path);
   if (waiting) early.delete(path);
   // A question can keep the AI busy for minutes, so only reads are given up on.
-  if (!init.method) init.signal = AbortSignal.any([AbortSignal.timeout(READ_LIMIT_MS), ...opts.signal ? [opts.signal] : []]);
+  if (!init.method && !waiting) init.signal = AbortSignal.any([AbortSignal.timeout(READ_LIMIT_MS), ...opts.signal ? [opts.signal] : []]);
   const r = await (waiting || fetch(path, init)).catch((err) => { throw new Error(err.name === "TimeoutError" ? t("The desk did not answer in time") : t("The desk cannot be reached")); });
   await accepted(r, path);
   return r.json();

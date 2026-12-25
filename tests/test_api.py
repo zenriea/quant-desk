@@ -472,3 +472,82 @@ def test_operator_releases_basis_holds(client):
     assert client.get("/api/state").json()["controls"]["basis_holds"] == ["AAPL"]
     assert client.post("/api/control/release_basis_holds", headers={"X-QD": "1"}).status_code == 200
     assert not db.get_meta("basis_hold:AAPL") and not corporate.basis_holds()
+
+
+def test_emergency_stop_supersedes_old_exits_but_allows_a_fresh_flatten(client):
+    from conftest import make_strategy, put_quote
+    from test_ledger import _order
+    from quantdesk import clock, worker
+    from quantdesk.trading import execution, ledger, oms
+
+    sid = make_strategy()
+    put_quote("AAPL", 100, 100.02)
+    ledger.apply_fill(_order(sid, "AAPL", "buy", 10), 10, 100, 0, {})
+    client.post("/api/login", json={"password": "correct horse"})
+
+    def control(action):
+        response = client.post("/api/control/" + action, headers={"X-QD": "1"})
+        assert response.status_code == 200
+        return response.json()
+
+    control("flatten_all")
+    assert control("emergency_stop")["cancelled"] == 1
+    clock.advance(65)  # a new minute would let a durable flatten request submit again
+    put_quote("AAPL", 100, 100.02)
+    worker.signals_tick()
+    assert not oms.open_orders()
+    assert ledger.sleeve_qty(sid, "AAPL") == 10
+    control("flatten_all")
+    assert control("emergency_stop")["cancelled"] == 1
+    worker.signals_tick()
+    assert not oms.open_orders()
+    control("flatten_all")  # explicitly requested during the second stop, in the same minute
+    clock.advance(4)
+    put_quote("AAPL", 100, 100.02)
+    assert len(execution.process_orders()) == 1
+    assert ledger.sleeve_qty(sid, "AAPL") == 0
+
+
+def test_clear_stop_always_leaves_the_agent_paused(client):
+    from quantdesk import settings
+
+    client.post("/api/login", json={"password": "correct horse"})
+    headers = {"X-QD": "1"}
+    assert client.post("/api/control/emergency_stop", headers=headers).status_code == 200
+    assert client.post("/api/control/resume", headers=headers).status_code == 409
+    assert settings.get("agent") == {"paused": True, "emergency_stop": True}
+    settings.operator_update("agent", {"paused": False})  # older desk with inconsistent flags
+    cleared = client.post("/api/control/clear_emergency", headers=headers).json()
+    assert cleared["controls"] == {"paused": True, "emergency_stop": False}
+    assert client.post("/api/control/resume", headers=headers).json()["controls"]["paused"] is False
+
+
+def test_daily_loss_flag_clears_at_utc_midnight(client):
+    from quantdesk import clock, db
+    client.post("/api/login", json={"password": "correct horse"})
+    today = int(clock.now() // 86400)
+    db.set_meta(f"daily_loss_flag:{today}", "1")
+    assert client.get("/api/state").json()["controls"]["daily_loss"]
+    clock.set_fixed((today + 1) * 86400)
+    assert not client.get("/api/state").json()["controls"]["daily_loss"]
+
+
+def test_missing_mark_hides_dependent_totals_and_keeps_other_prices(client):
+    from conftest import make_strategy, put_quote
+    from test_ledger import _order
+    from quantdesk.trading import corporate, ledger
+
+    sid = make_strategy()
+    for sleeve, symbol in ((sid, "AAPL"), (None, "QQQ")):
+        put_quote(symbol, 100, 100)
+        ledger.apply_fill(_order(sleeve, symbol, "buy", 10), 10, 100, 0, {})
+    corporate.quarantine("QQQ", "Synthetic basis hold")
+    client.post("/api/login", json={"password": "correct horse"})
+    state = client.get("/api/state").json()
+    account = state["account"]
+    assert account["unpriced"] == ["QQQ"] and account["cash"] == 98000
+    assert all(account[k] is None for k in ("equity", "pnl", "return", "gross", "drawdown", "exposure"))
+    assert account["idle"]["value"] is None and account["idle"]["pnl"] is None
+    rows = {p["symbol"]: p for p in state["positions"]}
+    assert rows["AAPL"]["value"] == 1000 and rows["AAPL"]["weight"] is None
+    assert all(rows["QQQ"][k] is None for k in ("mark", "value", "unrealized", "unrealized_pct", "weight"))

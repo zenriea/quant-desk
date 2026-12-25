@@ -154,3 +154,14 @@ def test_the_building_is_resized_only_when_its_size_changes(desk):  # noqa: F811
     page.locator('.rooms [data-nav="overview"]').click()
     page.wait_for_timeout(300)
     assert page.evaluate("resized") > before
+
+
+def test_equity_prefetch_cannot_block_state_updates(desk):  # noqa: F811
+    page, pw = desk
+    seen, held = _requests(page), _hold(page, "**/api/equity")
+    page.goto(URL)
+    pw.expect(page.locator("#kpis")).to_be_visible(timeout=15000)
+    assert held
+    with page.expect_request("**/api/state", timeout=3000):
+        page.clock.fast_forward(11000)
+    assert seen.count("/api/state") >= 2

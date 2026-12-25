@@ -67,10 +67,12 @@ export function renderAlerts(s) {
     const when = c.emergency_stop_at ? clock24(c.emergency_stop_at, true) : "";
     const n = c.emergency_cancelled;
     a.push(["critical", icon.stop, `<b>${when ? t("Emergency stop is on since {when} ({ago}).", { when, ago: ago(c.emergency_stop_at) }) : t("Emergency stop is on.")}</b> ${n != null ? `${plural(n, "1 open order was cancelled.", "{n} open orders were cancelled.")} ` : ""}
-      ${t("No new research, orders or fills. Positions are held, not sold.")}
+      ${t("Research and automatic trading are stopped. Only a new operator request can close positions.")}
       ${isOperator() ? `${t("Clear it with the button at the top of the page.")}
       <div class="alert-actions"><button class="btn small danger" data-ctl="flatten_all">${t("Flatten all positions…")}</button></div>` : ""}`]);
   } else if (c.paused) a.push(["warning", icon.pause, `<b>${t("The agent is paused.")}</b> ${t("No new research or positions. Exits, fills and risk monitoring continue.")}`]);
+  if (c.daily_loss) a.push(["critical", icon.alert, t("The daily loss limit was reached. No new positions until 00:00 UTC.")]);
+  if (s.account.unpriced?.length) a.push(["warning", icon.alert, t("No price for {unpriced}, so the account value is incomplete.", { unpriced: esc(s.account.unpriced.join(", ")) })]);
   if (c.drawdown_halt) a.push(["critical", icon.alert, `<b>${t("Max drawdown limit reached.")}</b> ${isOperator() ? t("New risk is halted until you reset it in {link}.", { link }) : t("New risk is halted until the operator resets it.")}`]);
   if (c.system_halt) a.push(["critical", icon.alert, `<b>${t("Ledger integrity check failed at startup.")}</b> ${t("New buys are blocked.")}${isOperator() ? ` ${t("See {link}.", { link })}` : ""}`]);
   if (!s.worker.alive) a.push(["critical", icon.alert, `<b>${t("The background worker is not running.")}</b> ${t("Nothing is being researched or traded. Check the worker service.")}`]);

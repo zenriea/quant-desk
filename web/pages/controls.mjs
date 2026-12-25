@@ -38,7 +38,7 @@ $("#btn-stop").addEventListener("click", async () => {
 });
 async function clearEmergency() {
   const ok = await confirmDialog({ title: t("Clear the emergency stop?"), confirm: t("Clear stop"),
-    body: `<p>${t("Trading can resume after this. The agent stays paused until you press Resume agent, and positions are unchanged.")}</p>` });
+    body: `<p>${t("Pending exits can run again, including earlier requests to close positions. New entries stay paused until you resume the agent.")}</p>` });
   if (!ok) return;
   try {
     await control("clear_emergency");

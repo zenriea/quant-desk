@@ -487,3 +487,27 @@ def test_a_worker_restart_leaves_a_running_summary_alone(env):
 def test_free_models_are_asked_first():
     paid, free = SimpleNamespace(available=True, model="paid"), SimpleNamespace(model="free")
     assert [m.model for m in Router(paid, [free])._chain("summary")] == ["free", "paid"]
+
+
+def test_summary_checks_outcomes_and_trade_rankings(env):
+    assert lost("en", [
+        ("All 3 trades were profitable.", "closed"),
+        ("AAPL was the worst trade at +$400.20 and TSLA the best at -$520.70.", "closed"),
+        ("5 ideas were tested, and 1 failed.", "tested"),
+        ("1 idea failed and 5 passed.", "tested")], False) == []
+    assert lost("tr", [
+        ("3 işlemin hepsi kârlıydı.", "closed"), ("En iyisi TSLA: -$520,70.", "closed"),
+        ("5 fikir test edildi, 1 tanesi geçemedi.", "tested")], False) == []
+
+
+@pytest.mark.parametrize("lang,net,passed", [("en", "-$120.50", "1 passed"), ("tr", "-$120,50", "1 tanesi")])
+def test_saved_outcomes_use_the_original_facts_even_for_older_summaries(env, lang, net, passed):
+    content = {"headline": s("All 3 trades won.", "closed"), "sections": {
+        "developments": [s("5 ideas tested and 1 failed.", "tested")],
+    }}
+    db.ex("INSERT INTO summaries(ts,lang,status,content,facts) VALUES(?,?,'ok',?,?)",
+          (NOW, lang, db.dumps(content), db.dumps(busy_day())))
+    written = summary.view(lang, True)["written"]
+    assert net in written["headline"]["text"]
+    assert passed in written["sections"]["developments"][0]["text"]
+    assert "won" not in str(written) and "failed" not in str(written)

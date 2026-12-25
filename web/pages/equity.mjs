@@ -74,9 +74,9 @@ export function renderEquityComparison(rows) {
     [t("Vs. market, same exposure"), ...matched],
     [t("Vs. {symbol} fully invested", { symbol }), ...full],
     [t("Fees paid"), money(a.fees_paid, 2), t("{fills} fills, {orders} orders", { fills: counts.fills, orders: counts.orders })],
-    [t("Highest account value"), money(a.peak), t("Now {gap} below it", { gap: pct(Math.abs(a.drawdown), 2, false) })],
-    [t("Invested in crypto"), money(a.crypto_gross), t("Of {amount} invested", { amount: money(a.gross) })],
-    (a.idle.value || a.idle.pnl) && [t("Strategies' own profit or loss"), `<span class="${signCls(own)}">${money(own, 2)}</span>`,
+    a.drawdown != null && [t("Highest account value"), money(a.peak), t("Now {gap} below it", { gap: pct(Math.abs(a.drawdown), 2, false) })],
+    a.gross != null && [t("Invested in crypto"), money(a.crypto_gross), t("Of {amount} invested", { amount: money(a.gross) })],
+    a.pnl != null && (a.idle.value || a.idle.pnl) && [t("Strategies' own profit or loss"), `<span class="${signCls(own)}">${money(own, 2)}</span>`,
       t("Without {amount} from idle cash in {symbol}", { amount: money(a.idle.pnl, 2), symbol: esc(a.idle.symbol) })],
   ].filter(Boolean);
   const mix = c && { all: pct(c.avgExposure, 1, false), stocks: pct(c.stockExposure, 1, false), crypto: pct(c.cryptoExposure, 1, false) };

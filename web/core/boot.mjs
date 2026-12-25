@@ -45,7 +45,7 @@ export async function boot() {
   stopUpdates();
   try {
   askEarly(["/api/state", "/api/equity", FIRST_PAGE, SUMMARY, "/api/research/summary"]);
-  const sess = await fetch("/api/session").then((r) => r.json()).catch(() => ({ authenticated: false }));
+  const sess = await api("/api/session").catch(() => ({ authenticated: false }));
   if (!sess.authenticated) { showLogin(); return; }
   state.publicView = !!sess.public_view; state.anonymous = !!sess.anonymous;
   $("#btn-logout").classList.toggle("hidden", !sess.password_required || state.anonymous);
@@ -69,8 +69,11 @@ export async function boot() {
   show();
   if ($("#app").classList.contains("hidden")) return;
   const routedTab = openFromHash();
-  await Promise.all([safe(loadEquity)(), journal.then(safe(loadEvents)), safe(loadResearchTotals)(), routedTab || !recordsOpen() ? undefined : renderTab()]);
-  if ($("#app").classList.contains("hidden")) return;
+  // Secondary requests must never hold up state polling or the next sign-in.
+  safe(loadEquity)();
+  journal.then(safe(loadEvents));
+  safe(loadResearchTotals)();
+  if (!routedTab && recordsOpen()) renderTab();
   state.timers.push(...UPDATES.map(([update, ms]) => setInterval(() => { if (!document.hidden) update(); }, ms)));
   } finally { state.booting = false; }
 }

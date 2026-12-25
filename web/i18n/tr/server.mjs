@@ -1,6 +1,7 @@
 // Sentences the server writes: errors, what the desk is doing and what comes next. known() in ../../core/i18n.mjs looks them up;
 // {values} stand for the parts that change. Where two shapes fit the same sentence, the more exact one comes first.
 export default {
+  "Resume is unavailable during an emergency stop.": "Acil durdurma açıkken ajan sürdürülemez.",
   "wrong password": "parola yanlış",
   "too many attempts; wait a minute": "çok fazla deneme; bir dakika bekle",
   "no password configured; local access only": "parola ayarlanmamış; yalnızca bu bilgisayardan erişilebilir",

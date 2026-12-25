@@ -180,6 +180,7 @@ def market_symbols() -> dict[str, list[str]]:
     uni = settings.get("universe")
     symbols = {s for values in uni.values() for s in values}
     symbols.update(settings.get("benchmarks").values())
+    symbols.add(mtm.CHART_CRYPTO)
     if settings.get("risk")["idle_cash_qqq_pct"] > 0:
         symbols.add("QQQ")
     symbols.update(p["symbol"] for p in ledger.sleeve_positions())

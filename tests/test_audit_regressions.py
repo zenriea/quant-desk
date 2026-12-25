@@ -79,6 +79,9 @@ def test_flatten_retries_expired_exits_without_new_bars_or_duplicates(env):
     clock.advance(61)
     put_quote("AAPL", 100, 100)
     worker.signals_tick()
+    assert not oms.open_orders()  # the stop supersedes the earlier retirement request
+    settings.operator_update("agent", {"emergency_stop": False, "paused": True})
+    worker.signals_tick()
     retry = oms.open_orders()
     assert len(retry) == 1 and retry[0]["id"] != first["id"]
     assert retry[0]["origin"] == "operator" and retry[0]["qty"] == 5
