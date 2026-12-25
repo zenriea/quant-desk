@@ -95,7 +95,9 @@ def test_a_note_is_added_changed_and_deleted(client):  # noqa: F811
     assert stale.status_code == 409 and "changed somewhere else" in stale.json()["detail"]
     assert client.get("/api/journal/notes").json()[1] == changed
 
-    assert client.delete(path, headers=WRITE).json() == {"ok": True}
+    unseen = client.delete(f"{path}?updated_at={note['updated_at']}", headers=WRITE)
+    assert unseen.status_code == 409 and client.get("/api/journal/notes").json()[1] == changed  # a newer text is never deleted unseen
+    assert client.delete(f"{path}?updated_at={changed['updated_at']}", headers=WRITE).json() == {"ok": True}
     assert client.get("/api/journal/notes").json() == [day]
     assert client.post(path, json={"note": "Too late", "updated_at": changed["updated_at"]}, headers=WRITE).status_code == 404
     assert [t["fill_id"] for t in autopsies()] == [trade]  # only the note is gone
@@ -153,8 +155,8 @@ def test_notes_leave_the_desks_own_journal_alone(client):  # noqa: F811
     db.ex("DROP TABLE trade_notes")
     db.init(db.connect().execute("PRAGMA database_list").fetchone()["file"])
     note = client.post("/api/journal/notes", json={**NOTE, "fill_id": trade}, headers=WRITE).json()
-    client.post(f"/api/journal/notes/{note['id']}", json={"note": "Changed", "updated_at": note["updated_at"]}, headers=WRITE)
-    client.delete(f"/api/journal/notes/{note['id']}", headers=WRITE)
+    note = client.post(f"/api/journal/notes/{note['id']}", json={"note": "Changed", "updated_at": note["updated_at"]}, headers=WRITE).json()
+    assert client.delete(f"/api/journal/notes/{note['id']}?updated_at={note['updated_at']}", headers=WRITE).json() == {"ok": True}
     assert [tuple(r) for r in db.q("SELECT * FROM journal ORDER BY id")] == before
 
 

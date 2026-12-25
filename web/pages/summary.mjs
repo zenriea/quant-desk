@@ -30,7 +30,7 @@ function draw() {
   const byAI = written && (chosen ?? (mark.old || mark.foreign ? "records" : "ai")) === "ai";
   const summary = byAI ? written : freeSummary(view.facts);
   $("#summary-by").innerHTML = !byAI ? t("By fixed rules, no AI")
-    : `${t("Written {when} by {model}, checked against the records", { when: ago(written.ts), model: esc(written.model) })}${mark.old ? chip(t("Older than a day")) : ""}${mark.foreign ? chip(t("In {language}", { language: esc(LANGS[written.lang]?.[0] ?? written.lang) })) : ""}`;
+    : `${t("Written {when} by {model}, figures checked against the records", { when: ago(written.ts), model: esc(written.model) })}${mark.old ? chip(t("Older than a day")) : ""}${mark.foreign ? chip(t("In {language}", { language: esc(LANGS[written.lang]?.[0] ?? written.lang) })) : ""}`;
   const parts = SECTIONS.filter((name) => summary.sections[name]?.length).map((name) => `<section><h3>${TITLE[name]}</h3><ul>${summary.sections[name].map((item) =>
     `<li>${link(item, summary.facts)}${unconfirmed(item) ? ` <span class="summary-flag">${t("Unconfirmed headline")}</span>` : ""}</li>`).join("")}</ul></section>`);
   const cited = new Set([summary.headline, ...SECTIONS.flatMap((name) => summary.sections[name] ?? [])].flatMap((item) => item?.facts ?? []));

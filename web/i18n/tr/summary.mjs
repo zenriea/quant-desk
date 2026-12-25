@@ -24,7 +24,7 @@ export default {
   "Risks": "Riskler",
   "Coming up": "Yaklaşanlar",
   "By fixed rules, no AI": "Sabit kurallarla, YZ’siz",
-  "Written {when} by {model}, checked against the records": "{when} {model} yazdı, kayıtlarla karşılaştırıldı",
+  "Written {when} by {model}, figures checked against the records": "{when} {model} yazdı, rakamlar kayıtlarla karşılaştırıldı",
   "Older than a day": "Bir günden eski",
   "In {language}": "Dili: {language}",
   "Unconfirmed headline": "Doğrulanmamış haber",

@@ -68,7 +68,7 @@ def test_the_ai_summary_shows_each_step_then_replaces_the_free_one(lobby):
         .observe(document.querySelector("#summary-note"), {childList: true}); }""")
     page.get_by_role("button", name="Write with AI").click()
     card = page.locator("#summary-card")
-    pw.expect(card).to_contain_text("by stand-in, checked against the records")
+    pw.expect(card).to_contain_text("by stand-in, figures checked against the records")
     assert "Reading the desk's records" in page.evaluate("steps") and asked == [{"lang": "en"}]
     pw.expect(card.locator("li", has_text="An unconfirmed headline names NVDA.").locator(".summary-flag")).to_have_text("Unconfirmed headline")
     pw.expect(page.locator("#summary-note")).to_have_text("The summary is ready.")

@@ -144,11 +144,54 @@ def test_only_sentences_their_facts_carry_are_kept(env):
     assert kept("Nvidia unveils a surprise datacenter platform.", "news:7")
 
 
+def test_a_figure_stays_with_its_symbol_and_a_claim_needs_a_figure(env):
+    full_desk()  # account -0.50%, QQQ +1.00% over the same time, NVDA +5.00%, 0 ideas tested
+    assert kept("The account moved -0.50% in 24 hours and QQQ moved +1.00%.", "account")
+    assert not kept("The account moved +1.00% in 24 hours and QQQ moved -0.50%.", "account")
+    assert not kept("QQQ moved -0.50% and the account moved +1.00%.", "account")
+    assert kept("NVDA moved +5.00% and QQQ moved +1.00%.", "move:NVDA", "move:QQQ")
+    assert not kept("NVDA moved +1.00% and QQQ moved +5.00%.", "move:NVDA", "move:QQQ")
+    assert kept("NVDA is the largest position, 10.4% of the account (limit 15%).", "largest", section="risks")
+    assert not kept("NVDA fell while the account beat QQQ.", "move:NVDA", "account")
+    assert not kept("NVDA fell +5.00%.", "move:NVDA") and not kept("The account gained -0.50%.", "account")
+    assert not kept("QQQ moved +1.00% because of weak jobs data.", "move:QQQ")
+    assert not kept("All ideas passed every test.", "tested") and not kept("Our strategies are proven to win.", "live")
+    assert not kept("QuantDesk is closing down, so withdraw everything now.", "live")
+    assert kept("Hesap 24 saatte -%0,50, QQQ +%1,00 değişti.", "account", lang="tr")
+    assert not kept("Hesap 24 saatte +%1,00, QQQ -%0,50 değişti.", "account", lang="tr")
+
+
 def test_coming_holds_only_scheduled_events_with_the_recorded_time(env):
     full_desk()
     assert kept("US stocks close on Wed 11 Nov 2026 at 16:00 New York time.", "stocks", section="coming")
     assert not kept("US stocks close at 17:00 New York time.", "stocks", section="coming")
     assert not kept("NVDA keeps its +5.00%.", "move:NVDA", section="coming")
+    # The zone and the month belong to the time: 14:00 in New York is not 14:00 here.
+    fed = "The Fed decides on 9 {} 2026 at 14:00{}."
+    assert kept(fed.format("Dec", " New York time"), "fed", section="coming") and kept("Fed 9 Aralık 2026, 14:00 New York saatiyle karar verir.", "fed", section="coming", lang="tr")
+    for wrong in (fed.format("Dec", " UTC"), fed.format("Dec", ""), fed.format("Jan", " New York time"), "The Fed decides on December 8 at 14:00 New York time."):
+        assert not kept(wrong, "fed", section="coming"), wrong
+
+
+def test_an_early_close_that_is_over_is_not_coming_up(env):
+    clock.set_fixed(1798146000.0)  # Thursday 24 December 2026, 16:00 in New York, three hours after the early close
+    f = facts()
+    assert "holiday:2026-12-24" not in f and "holiday:2026-12-25" in f
+
+
+def test_an_answer_that_was_paid_for_counts_even_when_it_cannot_be_used(env, monkeypatch):
+    full_desk()
+    fc = connect(monkeypatch, *[{"headline": "not the agreed shape"}] * 3)
+    codes = []
+    for _ in range(2):
+        with pytest.raises(summary.Refused) as e:
+            summary.write("en", quiet)
+        codes.append(e.value.code)
+    assert codes == ["provider", "gap"] and summary.allowance()["left"] == summary.PER_DAY - 1
+    asked = len(fc.calls)
+    row = db.q1("SELECT * FROM summaries")
+    assert row["status"] == "failed" and row["cost_usd"] > 0 and row["llm_call_id"] and asked == len(fc.calls)
+    assert summary.view("en", True)["written"] is None
 
 
 def test_turkish_numbers_are_read_the_turkish_way(env):
@@ -259,6 +302,17 @@ def test_a_visitor_never_gets_what_rests_on_a_headline(viewer_client, monkeypatc
     assert [x["type"] for x in lines] == ["step"] * 4 + ["answer"] and lines[-1]["ai"]["left"] == summary.PER_DAY - 1
     mine = c.get("/api/summary").json()
     assert mine["written"]["headline"] and mine["written"]["sections"]["developments"] and mine["written"]["cost"] is not None
+    # The model saw a headline and may have repeated it without saying so: the visitor gets the free version.
+    c.post("/api/login", json={"password": "just looking around"})
+    r = c.get("/api/summary")
+    assert r.json()["written"] is None and r.json()["facts"] and "atacenter" not in r.text and "job:" not in r.text
+
+    db.ex("DELETE FROM news")
+    clock.advance(summary.GAP_SEC)
+    beat()
+    connect(monkeypatch, answer(s("The job news fails.", "job:news"), **GOOD, developments=[s("The background job news fails.", "job:news")]))
+    c.post("/api/login", json={"password": "correct horse"})
+    c.post("/api/summary", json={"lang": "en"}, headers=W)
     c.post("/api/login", json={"password": "just looking around"})
     r = c.get("/api/summary")
     seen = r.json()

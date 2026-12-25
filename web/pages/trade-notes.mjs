@@ -99,8 +99,10 @@ export function noteBox(target, title, redraw) {
   };
   const remove = async () => {
     const note = find();
+    if (!note) { close(); return; }  // it was deleted somewhere else
     if (!await confirmDialog({ title: t("Delete this note?"), body: `<p>${t("Only your note is deleted. The trade and the desk’s own records stay.")}</p>`, confirm: t("Delete note"), tone: "danger" })) return;
-    try { await api(`/api/journal/notes/${note.id}`, { method: "DELETE" }); } catch (err) { fail(err); return; }
+    try { await api(`/api/journal/notes/${note.id}?updated_at=${note.updated_at}`, { method: "DELETE" }); }
+    catch (err) { fail(err); loadNotes().then(redraw, () => {}); return; }
     notes = notes.filter((n) => n.id !== note.id);
     toast(t("Note deleted")); close();
   };

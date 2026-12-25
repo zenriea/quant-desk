@@ -76,5 +76,10 @@ def change(nid: int, updated_at: float, **fields) -> dict:
     return _one(nid)
 
 
-def remove(nid: int) -> None:
-    db.ex("DELETE FROM trade_notes WHERE id=?", (nid,))
+def remove(nid: int, updated_at: float) -> None:
+    """Like an edit, a delete never takes a newer version unseen."""
+    with db.tx():
+        before = _one(nid)
+        if before and before["updated_at"] != updated_at:
+            raise Conflict("This note was changed somewhere else since you opened it.")
+        db.ex("DELETE FROM trade_notes WHERE id=?", (nid,))

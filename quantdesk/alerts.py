@@ -254,6 +254,8 @@ def briefing(now: float, operator: bool = False) -> list[dict]:
     if when:
         fact("stocks", "exchange calendar", now, open=stocks["open"], when=when)
         for x in venues.special_days(now):
+            if x["early"] and x["at"] <= now:
+                continue  # that early close is over
             fact(f"holiday:{x['date']}", "exchange calendar", now, when=x["at"], early=x["early"])
     fed = events.calendar()["fed_next"]
     if fed:

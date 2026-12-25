@@ -409,8 +409,8 @@ async def change_note(nid: int, body: EditNoteBody):
 
 
 @app.delete("/api/journal/notes/{nid}", dependencies=[Depends(require_write)])
-async def remove_note(nid: int):
-    await _note("remove", nid)
+async def remove_note(nid: int, updated_at: float):
+    await _note("remove", nid, updated_at)
     return {"ok": True}
 
 
