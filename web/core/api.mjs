@@ -22,7 +22,7 @@ export async function api(path, opts = {}) {
   const waiting = init.method ? undefined : early.get(path);
   if (waiting) early.delete(path);
   // A question can keep the AI busy for minutes, so only reads are given up on.
-  if (!init.method) init.signal = AbortSignal.timeout(READ_LIMIT_MS);
+  if (!init.method) init.signal = AbortSignal.any([AbortSignal.timeout(READ_LIMIT_MS), ...opts.signal ? [opts.signal] : []]);
   const r = await (waiting || fetch(path, init)).catch((err) => { throw new Error(err.name === "TimeoutError" ? t("The desk did not answer in time") : t("The desk cannot be reached")); });
   await accepted(r, path);
   return r.json();

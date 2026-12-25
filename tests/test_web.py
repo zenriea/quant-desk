@@ -46,11 +46,11 @@ def test_workspace_has_unique_targets_and_preserves_accessible_record_tabs():
 
 
 def test_every_module_is_preloaded():
-    """Without its preload, a module is only found once the file that imports it has arrived. The Christmas one waits until it is switched on."""
+    """Without its preload, a module is only found once the file that imports it has arrived. The Christmas one waits until it is switched on, the search until it is opened."""
     page = Page()
     page.feed((ROOT / "web" / "index.html").read_text(encoding="utf-8"))
     assert sorted(page.preloads) == sorted(f"/static/{f.relative_to(ROOT / 'web').as_posix()}" for f in (ROOT / "web").rglob("*.mjs")
-                                          if "i18n" not in f.parts and f.name != "holiday.mjs")  # theme.js preloads the one language in use
+                                          if "i18n" not in f.parts and f.name not in {"holiday.mjs", "search.mjs", "search-model.mjs"})  # theme.js preloads the one language in use
 
 
 def test_display_models():

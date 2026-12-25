@@ -15,8 +15,10 @@ const TROUBLE = {
   budget: t("The AI budget is used up"), provider: t("The AI did not answer"), unusable: t("The AI’s text did not match the records, so it was dropped"),
 };
 
+// Turkish writes −%2,8: a word joiner keeps the sign on the line of its number.
+const figures = (text) => esc(text).replace(/([-−+])%/g, "$1\u2060%");
 function link(item, facts) {
-  const { nav, strat, symbol } = target(facts.find((f) => f.id === item.facts[0]), isOperator()), text = esc(item.text);
+  const { nav, strat, symbol } = target(facts.find((f) => f.id === item.facts[0]), isOperator()), text = figures(item.text);
   return strat ? `<a href="#strategy-${esc(strat)}" data-strat="${esc(strat)}">${text}</a>` : `<a href="#${nav}" data-nav="${nav}"${symbol ? ` data-symbol="${esc(symbol)}"` : ""}>${text}</a>`;
 }
 const chip = (text) => `<span class="badge warn"><span class="dot"></span>${text}</span>`;
@@ -33,7 +35,7 @@ function draw() {
     `<li>${link(item, summary.facts)}${unconfirmed(item) ? ` <span class="summary-flag">${t("Unconfirmed headline")}</span>` : ""}</li>`).join("")}</ul></section>`);
   const cited = new Set([summary.headline, ...SECTIONS.flatMap((name) => summary.sections[name] ?? [])].flatMap((item) => item?.facts ?? []));
   body.innerHTML = `${summary.headline ? `<p class="summary-lead">${link(summary.headline, summary.facts)}</p>` : ""}<div class="summary-parts">${parts.join("")}</div>
-    ${open ? `<div class="summary-sources"><h3>${t("Sources")}</h3><ul>${summary.facts.filter((f) => cited.has(f.id)).map((f) => `<li>${esc(factText(f))} <span class="muted">${esc(sourceName(f))}, ${dt(f.at)}</span></li>`).join("")}</ul>
+    ${open ? `<div class="summary-sources"><h3>${t("Sources")}</h3><ul>${summary.facts.filter((f) => cited.has(f.id)).map((f) => `<li>${figures(factText(f))} <span class="muted">${esc(sourceName(f))}, ${dt(f.at)}</span></li>`).join("")}</ul>
       <p class="muted">${t("Stock moves count from the close of the session before, crypto moves over 24 hours.")}</p></div>` : ""}`;
   card.classList.toggle("open", open);
   $("#summary-view").innerHTML = written ? segments("summary", t("Which summary"), [["ai", t("AI")], ["records", t("Records")]], byAI ? "ai" : "records") : "";

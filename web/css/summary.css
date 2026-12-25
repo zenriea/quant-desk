@@ -1,5 +1,5 @@
 /* Lobby: the check-in, the account figures, the chart beside the summary, positions beside events. Tokens and shared parts are in ../app.css. */
-#overview > .card { container: desk / inline-size; }  /* tables and lists follow the width of their own card */
+#overview > .card:not(.performance-card) { container: desk / inline-size; }  /* tables and lists follow the width of their own card */
 
 .checkin { display: flex; align-items: flex-start; gap: 24px; }
 .checkin-body { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 26px; }
@@ -16,7 +16,7 @@
 .kpis { display: grid; grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px 32px; }
 .kpi { min-width: 0; }
 .kpi .label { font-size: 14px; color: var(--text-secondary); }
-.kpi .value { font-size: 24px; font-weight: 700; line-height: 1.2; }
+.kpi .value { white-space: nowrap; font-size: 24px; font-weight: 700; line-height: 1.2; }
 .kpi .sub { font-size: 14px; line-height: 1.35; color: var(--text-secondary); }
 .kpi:first-child { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: end; column-gap: 12px; }
 .kpi:first-child .value { grid-row: span 2; font: 400 72px/.74 var(--display); white-space: nowrap; padding-bottom: 3px; }
@@ -58,11 +58,27 @@
   #checkin { grid-area: checkin; } #kpis { grid-area: kpis; } #overview > #performance-card { grid-area: chart; } #overview > .summary-card { grid-area: summary; } #overview > .positions-card { grid-area: positions; } #overview > .events-card { grid-area: events; }
   #overview .card-h { padding-top: 10px; }
   #overview #equity-chart:not(.collapsed) { height: clamp(170px, 23vh, 300px); }
-  /* The credit stands beside the dates, so the legend is one line. It says "net of costs" itself. */
-  #overview > #performance-card { position: relative; } #overview .performance-meta { padding-top: 3px; } #overview .performance-meta > :last-child { display: none; } #overview .chart-credit { position: absolute; top: 44px; right: 24px; }
   #overview .chart-legend { padding-block: 8px 12px; }
 }
+/* Here the credit stands beside the dates, so the legend is one line. The legend says "net of costs" itself. */
+@media (min-width: 1100px) and (max-width: 1540px) { #overview > #performance-card { position: relative; } #overview .performance-meta { padding-top: 3px; } #overview .performance-meta > :last-child { display: none; } #overview .chart-credit { position: absolute; top: 44px; right: 24px; } }
 /* On a small screen the card keeps to the two main points of each part until it is opened, and an event to one line. */
 @media (max-width: 640px), (min-width: 1100px) and (max-width: 1799px) { .summary-card:not(.open) .summary-parts li:nth-child(n+3) { display: none; } }
 @media (min-width: 1100px) and (max-width: 1799px) { .events a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 @container desk (max-width: 700px) { #overview .pos-mark { display: none; } }
+
+/* ------------------------------------------------------------------ the search dialog */
+.search-dialog { width: min(660px, calc(100vw - 24px)); max-height: min(640px, calc(100vh - 80px)); margin: 56px auto auto; padding: 0; border: 0; border-top: 8px solid var(--lamp); background: var(--surface-1); color: var(--text-primary); }
+.search-dialog[open] { display: flex; flex-direction: column; animation: search-in .14s var(--ease); } .search-dialog::backdrop { background: var(--veil); } @keyframes search-in { from { opacity: 0; transform: translateY(-6px); } }
+.search-top { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; } .search-dialog .btn { background: var(--surface-2); }
+#search-input { flex: 1; min-width: 0; min-height: 44px; padding: 6px 12px; border: 2px solid var(--border-strong); border-radius: var(--r-m); background: var(--surface-1); color: var(--text-primary); font: inherit; font-size: 17px; }
+.search-list { overflow-y: auto; overscroll-behavior: contain; padding: 0 8px; }
+.search-h { padding: 8px 8px 3px; font-size: 14px; font-weight: 700; color: var(--text-secondary); } .search-h .muted { font-weight: 500; }
+.search-list [role="option"] { display: flex; align-items: baseline; gap: 10px; min-height: 34px; padding: 6px 8px; border-radius: var(--r-s); line-height: 1.35; cursor: pointer; }
+.search-list [aria-selected="true"] { background: var(--surface-3); box-shadow: inset 4px 0 0 var(--lamp); }
+.search-title { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; } .search-title mark { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.search-sub { flex: 1 1 0; min-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--text-muted); text-align: right; } .search-list .quiet { color: var(--accent); }
+.search-list [aria-selected="true"] .search-sub { color: var(--text-secondary); }
+.search-notes { padding: 0 16px; font-size: 14px; color: var(--text-secondary); } .search-notes > * { padding: 6px 0; } .search-notes b { display: block; font-size: 16px; color: var(--text-primary); }
+.search-keys { display: flex; gap: 18px; padding: 10px 16px 12px; border-top: 1px solid var(--border); margin-top: 8px; font-size: 14px; color: var(--text-muted); } .search-keys kbd { min-width: 0; }
+@media (max-width: 640px) { .search-dialog { width: 100vw; max-width: none; max-height: calc(100dvh - 24px); margin: 0 auto auto; } .search-list [role="option"] { min-height: 44px; flex-wrap: wrap; align-items: center; gap: 0 10px; } .search-sub { flex: 1 1 auto; min-width: 0; max-width: 100%; text-align: left; } .search-keys { display: none; } #search-close { min-height: 44px; } }

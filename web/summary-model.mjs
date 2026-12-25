@@ -25,7 +25,7 @@ const PROBLEM = {
 const REGIME = { "rising, calm": t("rising and calm"), "rising, volatile": t("rising and volatile"), "falling, calm": t("falling and calm"), "falling, volatile": t("falling and volatile") };
 const SOURCE = {
   "account records": t("Account records"), "15-minute closes": t("15-minute closes"), "daily closes": t("Daily closes"), "trade records": t("Trade records"),
-  "research records": t("Research records"), "strategy records": t("Strategy records"), "SEC filings": t("SEC filings"), "desk records": t("Desk records"),
+  "research records": t("Test records"), "strategy records": t("Strategy records"), "SEC filings": t("SEC filings"), "desk records": t("Desk records"),
   "worker records": t("Worker records"), "exchange calendar": t("Exchange calendar"), "Federal Reserve calendar": t("Federal Reserve calendar"), "news feed": t("News feed"),
 };
 export const sourceName = (f) => SOURCE[f.source] ?? f.source;

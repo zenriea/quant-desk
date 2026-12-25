@@ -249,7 +249,7 @@ def write(lang: str, progress) -> dict:
             raise Refused("gap", f"The next one can start in {may['wait']:.0f} seconds.")
         progress("records", "Reading the desk's records")
         facts = alerts.briefing(now, operator=True)
-        llm.notify = progress
+        llm.notify = lambda step, detail: progress(step, detail.replace("failed: summary: ", "failed: "))
         before = db.q1("SELECT COALESCE(MAX(id),0) id FROM llm_calls")["id"]
         try:
             answer, call = llm.call("summary", SYSTEM, _prompt(facts, lang, now), SCHEMA, max_tokens=4000)
