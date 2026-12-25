@@ -43,9 +43,10 @@ function table(list, ended = false) {
 }
 function holding(symbols) {
   const held = symbols.filter((x) => x.qty), pending = symbols.filter((x) => x.pending && !(x.qty && ["buy", "short"].includes(x.pending)));
-  const names = [...held.map((x) => esc(x.symbol) + (x.qty < 0 ? ` (${t("short")})` : "")), ...pending.map((x) => `${esc(x.symbol)} (${pendingText(x.pending)})`)];
+  const symbol = (x) => `<span class="one-line">${esc(x.symbol)}</span>`;
+  const names = [...held.map((x) => symbol(x) + (x.qty < 0 ? ` (${t("short")})` : "")), ...pending.map((x) => `${symbol(x)} (${pendingText(x.pending)})`)];
   return `<div>${held.length ? t("{n} of {total} symbols, {value}", { n: held.length, total: symbols.length, value: `<span class="num">${money(held.reduce((sum, x) => sum + Math.abs(x.value), 0))}</span>` })
-    : `${t("Cash")}, ${plural(symbols.length, "watching 1 symbol", "watching {n} symbols")}`}</div><div class="muted cell-sub">${names.join(", ") || esc(symbols.map((x) => x.symbol).join(", "))}</div>`;
+    : `${t("Cash")}, ${plural(symbols.length, "watching 1 symbol", "watching {n} symbols")}`}</div><div class="muted cell-sub">${(names.length ? names : symbols.map(symbol)).join(", ")}</div>`;
 }
 $("#tab-body").addEventListener("click", (e) => {
   if (!e.target.closest("[data-more='retired']")) return;

@@ -124,7 +124,10 @@ def test_probes_are_violet_and_retire_lives_in_the_drawer(desk):
     retire.click()
     confirm.get_by_role("button", name="Retire and close positions").click()
     pw.expect(drawer).to_be_hidden()
+    pw.expect(probe).to_have_count(1)
     pw.expect(probe.locator(".status")).to_have_text("retired")
+    pw.expect(probe).to_be_hidden()  # the retired ones wait folded under the live ones
+    page.locator("#retired-strategies > summary").click()
     probe.get_by_role("link").click()
     pw.expect(drawer).to_be_visible()
     pw.expect(drawer.get_by_role("button", name="Retire…")).to_have_count(0)
