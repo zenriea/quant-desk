@@ -77,6 +77,15 @@ export default {
   "incomplete historical window": "geçmiş test dönemi eksik",
   "no executable historical entries": "geçmişte uygulanabilir giriş yok",
 
+  // What closes a position.
+  "Sold when strategies are given the money, or when you lower the share in Limits.": "Para stratejilere verilince ya da Limitler sayfasında payı düşürünce satılır.",
+  "Rule: {rule}": "Kural: {rule}",
+  "Stop-loss {share} on a bar close (from {entry}: {price})": "Çubuk kapanışında {share} zarar durdurma ({entry} girişinden: {price})",
+  "Take-profit {share}": "{share} kâr alma",
+  "Time stop after {n} bars": "{n} çubuk sonra süre dolunca kapanır",
+  "Rotated out if it drops out of the top {n} by {measure}": "{measure} sıralamasında ilk {n} dışına düşerse satılır",
+  "Closes together with the other half of the pair": "Çiftin diğer yarısıyla birlikte kapanır",
+
   // How a closed trade compares with its strategy's test.
   "It made money after costs.": "Maliyetler düşülünce kazandırdı.",
   "The price moved the right way, but costs were larger than the gain.": "Fiyat doğru yöne gitti ama maliyetler kazançtan büyüktü.",

@@ -21,8 +21,19 @@ def test_the_chart_is_on_the_first_laptop_screen(desk):  # noqa: F811
     assert page.evaluate("scrollY") == 0 and top > 0 and bottom <= 900
     order = [page.locator(s).evaluate(BOX)[1] for s in ("#checkin", "#kpis", "#equity-chart", "#positions", "#events")]
     assert order == sorted(order)
-    heights = page.locator("#positions [data-pos]").evaluate_all("rows => rows.map(r => r.getBoundingClientRect().height)")
-    assert all(44 <= h <= 52 for h in heights), heights
+    rows = page.locator("#positions [data-pos]:not([hidden])")
+    heights = rows.evaluate_all("rows => rows.map(r => r.getBoundingClientRect().height)")
+    assert len(heights) == 6 and all(28 <= h <= 40 for h in heights), heights
+
+    # The header counts every position, and the rest of them are one click away.
+    pw.expect(page.locator("#pos-summary")).to_contain_text("10 positions, $")
+    page.get_by_role("button", name="Show 4 more").press("Enter")
+    pw.expect(rows).to_have_count(10)
+    toggle = rows.nth(6).get_by_role("button")
+    pw.expect(toggle).to_be_focused()
+    page.evaluate("import('/static/pages/positions.mjs').then(async (m) => m.renderPositions((await import('/static/core/state.mjs')).state.s))")
+    pw.expect(toggle).to_be_focused()  # the table is drawn again every ten seconds
+    pw.expect(rows).to_have_count(10)
 
 
 @pytest.mark.parametrize("width", [320, 390])
@@ -32,6 +43,7 @@ def test_a_phone_shows_symbol_value_and_pnl_without_scrolling_sideways(desk, wid
     page.goto("http://desk.test/")
     rows = page.locator("#positions [data-pos]")
     pw.expect(rows).to_have_count(10, timeout=30000)
+    page.get_by_role("button", name="Show 4 more").click()
     assert page.evaluate("document.documentElement.scrollWidth") == width
     assert page.locator("#positions").evaluate("el => el.scrollWidth - el.clientWidth") <= 0
     for i in range(10):

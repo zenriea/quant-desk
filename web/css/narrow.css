@@ -205,6 +205,7 @@
 @media (pointer: coarse) {
   .cand-action.btn { min-height: 44px; }
 }
+@media (pointer: coarse) and (min-width: 641px) { tr.clickable > :is(td, th), #positions tr[data-pos] > td { height: 44px; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
