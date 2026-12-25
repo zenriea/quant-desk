@@ -235,19 +235,26 @@
             <button class="tab operator-only" role="tab" id="tab-limits" aria-controls="tab-body" aria-selected="false" tabindex="-1" data-tab="limits">Limits &amp; controls</button>
             <button class="tab operator-only" role="tab" id="tab-system" aria-controls="tab-body" aria-selected="false" tabindex="-1" data-tab="system">System</button>
            </div>
-           <div id="research-lead"></div>
-           <section class="idea-box operator-only" id="idea-box" aria-labelledby="idea-heading">
-             <h3 id="idea-heading">Test your own idea</h3>
-             <form id="idea-form">
-               <div class="field"><label for="idea-text">Describe it in plain words. The analyst turns it into rules, then it takes the same sealed test and gates as every other idea.</label>
-                 <textarea id="idea-text" rows="3" minlength="10" maxlength="1000" required placeholder="Buy big tech stocks after three down days in a row and sell after a week"></textarea></div>
-               <div class="idea-actions"><label class="sr-only" for="idea-venue">Market</label>
-                 <select class="sel" id="idea-venue"><option value="NASDAQ">Stocks</option><option value="CRYPTO">Crypto</option></select>
-                 <button class="btn primary" type="submit" id="idea-submit">Test this idea</button>
-                 <span class="muted" id="idea-left" role="status"></span></div>
-             </form>
-             <ul class="idea-list" id="idea-list"></ul>
-           </section>
+           <div id="research-lead">
+             <div id="research-figures"></div>
+             <details class="record-details idea-box operator-only" id="idea-box">
+               <summary><h3 id="idea-heading">Test your own idea</h3> <span class="muted" id="idea-left" role="status"></span></summary>
+               <div class="two-parts">
+                 <form id="idea-form">
+                   <div class="field"><label for="idea-text">Describe it in plain words. The analyst turns it into rules, then it takes the same sealed test and gates as every other idea.</label>
+                     <textarea id="idea-text" rows="3" minlength="10" maxlength="1000" required placeholder="Buy big tech stocks after three down days in a row and sell after a week"></textarea></div>
+                   <div class="idea-actions"><label class="sr-only" for="idea-venue">Market</label>
+                     <select class="sel" id="idea-venue"><option value="NASDAQ">Stocks</option><option value="CRYPTO">Crypto</option></select>
+                     <button class="btn primary" type="submit" id="idea-submit">Test this idea</button></div>
+                 </form>
+                 <ul class="idea-list" id="idea-list"></ul>
+               </div>
+             </details>
+             <details class="record-details why-fail" id="why-fail" hidden>
+               <summary><h3>Why ideas fail</h3> <span class="muted" id="why-top"></span></summary>
+               <div id="why-body"></div>
+             </details>
+           </div>
            <div role="tabpanel" tabindex="0" aria-labelledby="tab-research" id="tab-body"></div>
       </div>
 
@@ -255,7 +262,8 @@
         <header class="page-h"><h1 id="floor-heading">Trading floor</h1><p>The analyst, every strategy and probe, and the rivals. Each one acts out its latest recorded result.</p></header>
         <div class="floor-scene" id="floor-scene">
           <div class="floor-wall"><canvas id="floor-wall" aria-hidden="true"></canvas><dl class="floor-board" id="floor-board"></dl></div>
-          <p class="floor-note" id="floor-note" aria-hidden="true"></p>
+          <div class="floor-bar"><p class="floor-note" id="floor-note" aria-hidden="true"></p>
+            <details class="record-details floor-key"><summary>What decides how they act</summary><div id="floor-key"></div></details></div>
           <div class="floor-rooms" id="floor-rooms">
             <section><h3>Analyst</h3><ul></ul></section>
             <section><h3>Strategies and probes</h3><ul></ul></section>
@@ -263,19 +271,21 @@
             <section><h3>Crypto rivals</h3><ul></ul></section>
           </div>
         </div>
-        <details class="record-details floor-key"><summary>What decides how they act</summary><div id="floor-key"></div></details>
       </section>
 
       <section class="col time" data-panel="time" hidden id="time" tabindex="-1" aria-labelledby="time-heading">
         <header class="page-h"><h1 id="time-heading">Time machine</h1><p>Pick any past moment and see what the desk knew, held and decided then.</p></header>
         <form class="time-controls" id="time-controls">
-          <button class="btn" type="button" data-step="earlier">Earlier entry</button>
-          <button class="btn" type="button" data-step="later">Later entry</button>
-          <label>Go to <input type="datetime-local" id="time-exact" required></label>
+          <div class="time-now" id="time-now" role="status"><h3 id="time-at"></h3><p id="time-summary"></p></div>
+          <div class="time-figures" id="time-figures"></div>
+          <div class="time-steps">
+            <button class="btn" type="button" data-step="earlier" aria-disabled="true">Earlier entry</button>
+            <button class="btn" type="button" data-step="later" aria-disabled="true">Later entry</button>
+            <label>Go to <input type="datetime-local" id="time-exact" required></label>
+          </div>
           <div class="time-track"><div id="time-line" aria-hidden="true"></div>
             <input type="range" id="time-slider" step="any" disabled aria-label="Moment to look at"></div>
         </form>
-        <div class="time-now" id="time-now" role="status"><h3 id="time-at"></h3><p id="time-summary"></p></div>
         <div class="time-grid" id="time-grid"></div>
         <details class="record-details time-about"><summary>What this can and cannot show</summary>
           <p>Everything above was on record at that moment. Later changes, such as a new verdict on a test or a strategy that was retired, are taken back out. Record numbers match the other pages, which show today's version.</p>

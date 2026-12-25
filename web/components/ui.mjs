@@ -90,23 +90,25 @@ export function spark(points, label) {
     <path class="zero" d="M0 ${y(0)}H100"/><path d="M${points.map(([ts, v]) => `${((ts - x0) / w * 100).toFixed(1)} ${y(v)}`).join("L")}"/></svg>`;
 }
 
+// Two lines: how many gates it passed, and the names of the first two it missed. The record names them all.
 export function gatesCell(e) {
-  if (!e.gates) return `<span class="muted">${e.error ? t("could not run") : t("not evaluated")}</span>`;
-  const failed = e.gates?.failed || [], total = e.gates?.checks?.length || 9;
-  if (!failed.length) return `<span class="passed-text">${gateCount(total, 0)}</span>`;
-  const chips = (names) => `<div class="chips">${names.map((f) => `<span class="gchip">${esc(gateLabel(f))}</span>`).join("")}</div>`;
-  const rest = failed.slice(2);
-  return `<span class="gate-count">${gateCount(total, failed.length)}</span>${chips(failed.slice(0, 2))}
-    ${rest.length ? `<details class="gate-more"><summary>${plural(rest.length, "1 more missed gate", "{n} more missed gates")}</summary>${chips(rest)}</details>` : ""}`;
+  if (!e.gates?.n_checks && !e.gates?.failed.length) return `<span class="muted">${e.error ? t("could not run") : t("not evaluated")}</span>`;
+  const { failed, n_checks: total } = e.gates, names = (list) => esc(list.map(gateLabel).join(", ")), rest = failed.slice(2);
+  return `${total ? `<span class="${failed.length ? "gate-count" : "passed-text"}">${gateCount(total, failed.length)}</span>` : ""}${failed.length ? `<div class="muted cell-sub">${names(failed.slice(0, 2))}${
+    rest.length ? ` <span title="${names(rest)}"><span aria-hidden="true">+${rest.length}</span><span class="sr-only">${plural(rest.length, "1 more missed gate", "{n} more missed gates")}</span></span>` : ""}</div>` : ""}`;
 }
 // Experiment statuses in plain words. "failed" means it missed a gate, not that the code broke.
 export const EXP_STATUS = { failed: t("Missed gates"), passed: t("Passed gates"), running: t("Running"), error: t("Could not run"), interrupted: t("Interrupted") };
 export const expStatus = (st) => `<span class="status plain ${esc(st)}">${esc(EXP_STATUS[st] || st)}</span>`;
 
+// The few figures that matter most, in one row: [name, value, note]. All three are HTML; the note may be left out.
+export const figures = (items, cls = "") => `<dl class="figures ${cls}">${items.filter(Boolean).map(([name, value, note]) =>
+  `<div><dt>${name}</dt><dd class="num">${value}</dd>${note ? `<dd class="note">${note}</dd>` : ""}</div>`).join("")}</dl>`;
+
 export function metricsTable(cols, { cagr = false } = {}) {
   const rows = [[t("Net return"), "total_return", pct], [t("CAGR"), "cagr", pct], [t("Sharpe"), "sharpe", (x) => num(x)], [t("Max drawdown"), "max_drawdown", pct],
     [t("Ann. volatility"), "ann_vol", (x) => pct(x, 1, false)], [t("Trades"), "n_trades", (x) => x ?? "–"], [t("Win rate"), "win_rate", (x) => pct(x, 0, false)],
     [t("Exposure"), "exposure", (x) => pct(x, 0, false)], [t("Cost drag"), "cost_drag", (x) => pct(x, 2, false)]];
-  return `<div class="metrics-scroll"><div class="tbl-scroll" tabindex="0" role="region" aria-label="${t("Scrollable results table")}"><table class="tbl metrics-tbl"><thead><tr><th scope="col">${t("Metric")}</th>${cols.map(([l]) => `<th scope="col" class="r">${esc(l)}</th>`).join("")}</tr></thead><tbody>
+  return `<div class="metrics-scroll"><div class="tbl-scroll" tabindex="0" role="region" aria-label="${t("Scrollable results table")}"><table class="tbl dense metrics-tbl"><thead><tr><th scope="col">${t("Metric")}</th>${cols.map(([l]) => `<th scope="col" class="r">${esc(l)}</th>`).join("")}</tr></thead><tbody>
     ${rows.filter(([, k]) => cagr || k !== "cagr").map(([l, k, f]) => `<tr><th scope="row">${l}</th>${cols.map(([, m, w]) => `<td class="r num">${m && (k !== "cagr" || showAnnualizedReturn(w)) ? f(m[k]) : "–"}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>`;
 }

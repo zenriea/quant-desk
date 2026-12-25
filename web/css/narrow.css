@@ -1,6 +1,7 @@
 /* Narrow sheets, tablets, phones and special modes. Loaded last, so it wins over the page files. */
 /* ------------------------------------------------------------------ narrower sheets */
 @container desk (max-width: 1000px) {
+  .research-tbl :is(td.gates, .cell-sub), .tbl.dense :is(.probe-chip, .strategy-chip, .status.probe) { white-space: normal; }
   #positions .pos-more { display: none; }
   #positions .tbl :is(th, td) { padding-inline: 8px; }
   #positions .tbl :is(th, td):first-child { padding-left: 0; }
@@ -17,12 +18,17 @@
   .kpis { grid-template-columns: 1fr 1fr; gap: 14px 24px; }
 }
 
+@container desk (max-width: 900px) {
+  .time-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .time-grid > :last-child:nth-child(3) { grid-column: 1 / -1; }
+}
+
 @container desk (max-width: 760px) {
   .tj-detail:has(.note-box), .tj-so-far { grid-template-columns: minmax(0, 1fr); }
   /* the log's dates stand above their entries */
   .log-day { width: auto; height: auto; margin: 0 calc(-1 * var(--pad)); padding: 3px var(--pad); border: 0; background: var(--surface-2); }
   .entry { padding-left: 0; }
-  .desk, .pipeline-grid, .funnels, .time-grid { grid-template-columns: minmax(0, 1fr); }
+  .desk, .pipeline-grid, .funnels { grid-template-columns: minmax(0, 1fr); }
   .pipeline-grid { grid-template-rows: none; } .pipeline-grid > .review { grid-row: auto; }
   #pipeline-totals { flex-direction: column; } #pipeline-totals > section + section { padding: 10px 0 0; border-width: 1px 0 0; }
   #positions .pos-qty { display: none; }
@@ -38,16 +44,17 @@
   #pipeline-totals .funnel { grid-template-columns: repeat(3, minmax(0, 1fr)); } #pipeline-totals li { grid-template-columns: minmax(0, 1fr); } #pipeline-totals .funnel-n { justify-self: start; margin-bottom: 4px; }
   .bars li { grid-template-columns: 124px minmax(0, 1fr) 30px; gap: 10px; }
   .detail-grid { grid-template-columns: 1fr; }
-  .time-controls .btn { flex: 1; }
-  .time-controls label { margin: 0; flex-basis: 100%; }
+  .time-steps, .time-figures { flex: 1 0 100%; }
+  .time-figures .figures { display: grid; grid-template-columns: 1fr 1fr; }
+  .time-steps .btn { flex: 1; }
+  .time-steps label { margin: 0; flex-basis: 100%; }
   .time-controls [type="datetime-local"] { flex: 1; min-width: 0; }
-  .time-journal li { flex-direction: column; gap: 2px; }
+  .time-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 @container floor (max-width: 900px) {
-  .floor-scene > * { --px: 2px; }
-  .floor-wall { height: 112px; }
-  .floor-board { margin-bottom: 10px; }
+  .floor-rooms section { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .floor-rooms h3 { padding: 10px 14px 0; }
 }
 
 @container floor (max-width: 620px) {
@@ -55,10 +62,10 @@
   .floor-rooms section:nth-child(n) { grid-column: 1 / -1; }
   .floor-rooms ul, .floor-rooms section:nth-child(2) ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .floor-wall { height: 96px; }
-  .floor-board { width: calc(100% - 16px); border-width: 4px; }
+  .floor-board { width: calc(100% - 16px); }
   .floor-board > div { padding: 6px 8px; }
   .floor-board dt span { display: block; }
-  .floor-board dd { font-size: 28px; }
+  .floor-desk b { -webkit-line-clamp: none; }
   .floor-board dd.since { display: none; }
   .floor-key dl > div { grid-template-columns: 1fr; gap: 0; }
 }
@@ -190,6 +197,10 @@
   .cal-day small { display: none; }
   .cal-total { flex-basis: 100%; }
   .cal-head h2 { flex: 1; min-width: 0; }
+  /* four figures on two lines, the probes under them */
+  #research-figures, .figures.side { display: grid; } #research-figures section + section { margin: 10px 0 0; padding: 10px 0 0; border-left: 0; border-top: 1px solid var(--border); }
+  #research-figures .figures.side { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .list-note { flex-basis: 100%; } .two-parts { grid-template-columns: minmax(0, 1fr); } #why-body .bars { columns: auto; }
   .story { grid-template-columns: 1fr; gap: 0; }
   .story dd { margin-bottom: 8px; }
   .drawer-h { padding: 18px 16px 12px; }
@@ -240,15 +251,21 @@
   /* the research table becomes a list */
   :is(.research-tbl, .stack-tbl), :is(.research-tbl, .stack-tbl) tbody { display: block; }
   :is(.research-tbl, .stack-tbl) thead { display: none; }
-  .phone-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 10px; }
-  :is(.research-tbl, .stack-tbl) tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 14px; padding: 16px 0; border-top: 1px solid var(--border); }
+  .phone-sort { display: flex; flex-wrap: wrap; flex: 1 0 100%; min-width: 0; align-items: center; gap: 10px; }
+  .phone-sort label { white-space: nowrap; }
+  .phone-sort select { flex: 1 1 110px; min-width: 0; }
+  .drawer-lead { flex-wrap: wrap; } .drawer-lead > :first-child { flex: 1 1 100%; }
+  :is(.research-tbl, .stack-tbl) tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 14px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .research-tbl tr { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .research-tbl td:is(.state, .gates) { grid-row: 2; grid-column: span 2; }
+  .research-tbl td.state + td { grid-column: span 2; }
+  .grave-tbl .detail-row { display: block; padding: 0 0 10px; border: 0; }
+  .grave .row-toggle { min-height: 44px; }
   :is(.research-tbl, .stack-tbl) td { display: block; padding: 0; border: 0; background: none !important; text-align: left !important; min-width: 0 !important; }
   .research-tbl td.id-cell { display: none; }
-  :is(.research-tbl, .stack-tbl) td:is(.hyp, .gates, [data-label="Status"], [data-label="Holding now"]) { grid-column: 1 / -1; }
-  .research-tbl td.gates { white-space: normal; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
-  .research-tbl td.gates .chips { margin: 0; }
-  .research-tbl .gate-more { flex-basis: 100%; margin: 0; }
-  :is(.research-tbl, .stack-tbl) td[data-label]:not([data-label="Status"], .gates)::before { content: attr(data-label); display: block; font-size: 14px; color: var(--text-muted); }
+  :is(.research-tbl, .stack-tbl) td:is(.hyp, .what) { grid-column: 1 / -1; }
+  .research-tbl :is(td.gates, .cell-sub), .tbl.dense .r { white-space: normal; }
+  :is(.research-tbl, .stack-tbl) td[data-label]:not(.state, .gates)::before { content: attr(data-label); display: block; font-size: 14px; color: var(--text-muted); }
   .research-tbl td .cell-sub { overflow-wrap: anywhere; }
 }
 
