@@ -1,5 +1,10 @@
 /* Narrow sheets, tablets, phones and special modes. Loaded last, so it wins over the page files. */
 /* ------------------------------------------------------------------ narrower sheets */
+/* a long chip must not take the room of the idea's title */
+@container desk (max-width: 1300px) {
+  .research-tbl td.state { width: 180px; }
+  .research-tbl .state :is(.probe-chip, .strategy-chip, .status) { white-space: normal; }
+}
 @container desk (max-width: 1000px) {
   .research-tbl :is(td.gates, .cell-sub), .tbl.dense :is(.probe-chip, .strategy-chip, .status.probe) { white-space: normal; }
   #positions .pos-more { display: none; }

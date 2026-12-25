@@ -29,7 +29,7 @@ function draw() {
   // The AI's text opens first only while it is fresh and in the reader's language.
   const byAI = written && (chosen ?? (mark.old || mark.foreign ? "records" : "ai")) === "ai";
   const summary = byAI ? written : freeSummary(view.facts);
-  $("#summary-by").innerHTML = !byAI ? t("By fixed rules, no AI, {when}", { when: clock24(view.now, true) })
+  $("#summary-by").innerHTML = !byAI ? t("By fixed rules, no AI, {when}", { when: clock24(view.now, true).slice(0, 8) })  // the zone is in the top bar
     : `${t("Written {when} by {model}, figures checked against the records", { when: ago(written.ts), model: esc(written.model) })}${mark.old ? chip(t("Older than a day")) : ""}${mark.foreign ? chip(t("In {language}", { language: esc(LANGS[written.lang]?.[0] ?? written.lang) })) : ""}`;
   const points = (name) => summary.sections[name]?.slice(0, open ? undefined : PER_SECTION) ?? [];
   const parts = SECTIONS.filter((name) => points(name).length).map((name) => `<section><h3>${TITLE[name]}</h3><ul>${points(name).map((item) =>

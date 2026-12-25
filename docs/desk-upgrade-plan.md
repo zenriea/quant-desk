@@ -56,3 +56,25 @@ what leaves the first view is one click away behind a tab, a row or a disclosure
 
 Two elements had the id `events`: the Lobby's "Recent events" list (added in #103) and the Market section. `$("#events")` returns the first one,
 so the Market data was written into the hidden Lobby list and the Market section stayed on "Loading…". The data and the API were fine.
+
+## Result
+
+The same desk after the upgrade, measured the same way on 2026-12-25 (before → after, in screens):
+
+| Page | 1366×768 | 1440×900 | 1920×1080 |
+|---|---|---|---|
+| Lobby | 2.70 → 1.29 | 2.28 → 1.14 | 1.88 → 1.09 |
+| Gates | 2.65 → 1.36 | 2.23 → 1.14 | 1.70 → 1.00 |
+| Scoreboard | 4.54 → 1.44 | 3.56 → 1.24 | 3.02 → 1.06 |
+| Research | 4.06 → 1.53 | 3.35 → 1.26 | 2.59 → 1.01 |
+| Strategies | 1.76 → 1.01 | 1.40 → 1.00 | 1.00 → 1.00 |
+| Graveyard | 2.58 → 1.04 | 2.17 → 1.00 | 1.81 → 1.00 |
+| Orders | 21.72 → 1.02 | 18.51 → 1.00 | 15.42 → 1.00 |
+| Market | 3.55 → 1.64 | 3.00 → 1.38 | 2.50 → 1.02 |
+| Time machine | 4.41 → 1.53 | 3.71 → 1.29 | 3.05 → 1.00 |
+| Trading floor | 2.02 → 1.17 | 1.70 → 1.00 | 1.40 → 1.00 |
+| Journal | 7.45 → 1.45 | 5.96 → 1.22 | 4.69 → 1.00 |
+| Limits | 4.61 → 1.27 | 3.52 → 1.06 | 2.80 → 1.00 |
+| System | 1.67 → 1.01 | 1.39 → 1.00 | 1.16 → 1.00 |
+
+The Journal is measured on its first tab. Every page stays under the target of two screens at 1366×768.
