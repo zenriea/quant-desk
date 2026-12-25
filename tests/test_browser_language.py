@@ -1,5 +1,7 @@
 """In Turkish, nothing of the interface stays English. Records keep the language they were written in, so an English text
 is only right when the server sent it as a record."""
+import pytest
+
 from test_browser_quick_fixes import desk  # noqa: F401  (fixture)
 from test_browser_screens import PAGES
 from test_probes import _experiment
@@ -64,3 +66,13 @@ def test_why_an_order_was_stopped_is_told_in_turkish(desk):  # noqa: F811
     record = page.get_by_role("dialog")
     pw.expect(record.locator(".gate.fail")).to_have_text("Piyasa açık piyasa kapalı")
     pw.expect(record.locator(".gate.pass b")).to_have_text("Günlük zarar", use_inner_text=False)
+
+
+@pytest.mark.parametrize("lang, status", [("tr", "loaded"), ("en", "unloaded")])
+def test_the_letters_of_turkish_come_from_the_same_font_and_cost_english_nothing(desk, lang, status):  # noqa: F811
+    page, pw = desk
+    page.add_init_script(f"localStorage.setItem('qd-lang', '{lang}')")
+    page.goto("http://desk.test/")
+    pw.expect(page.locator("#positions [data-pos]")).to_have_count(10, timeout=30000)
+    faces = page.evaluate("""async () => { await document.fonts.ready; return [...document.fonts].filter((f) => f.family.includes("Atkinson")).map((f) => [f.unicodeRange.includes("U+100"), f.status]); }""")
+    assert sorted(faces) == [[False, "loaded"], [True, status]]

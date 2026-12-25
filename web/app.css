@@ -5,6 +5,7 @@
 @font-face { font-family: "Jersey 10"; src: url(/static/vendor/fonts/jersey-10.woff2) format("woff2"); font-display: swap; }
 @font-face { font-family: "Jersey 10"; src: url(/static/vendor/fonts/jersey-10-turkish.woff2) format("woff2"); font-display: swap; unicode-range: U+11E-11F, U+130, U+15E-15F; }  /* the letters Jersey 10 lacks here, drawn on its own pixel grid; same licence */
 @font-face { font-family: "Atkinson Hyperlegible Next"; src: url(/static/vendor/fonts/atkinson-hyperlegible-next.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url(/static/vendor/fonts/atkinson-hyperlegible-next-latin-ext.woff2) format("woff2"); font-weight: 200 800; font-display: swap; unicode-range: U+100-130, U+132-17E, U+218-21B, U+1E80-1EF3; }  /* ğ, ş, İ and more, fetched only when a page uses them */
 
 :root {
   color-scheme: light;
