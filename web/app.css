@@ -326,6 +326,7 @@ kbd { display: inline-block; min-width: 28px; padding: 1px 7px; background: var(
   details::details-content { height: 0; overflow-y: clip; transition: height .17s var(--ease), content-visibility .17s allow-discrete; } details[open]::details-content { height: auto; }
 } }
 :where(.fchip, .nav-item > span, .tbl tr.clickable > td, .link, .house-foot > *, .floor-desk, .range-control button) { transition: background-color .14s, color .14s; }
+@media (max-width: 1280px) { .topbar { flex-wrap: wrap; row-gap: 4px; } .topbar .statusbar { order: 1; flex-basis: 100%; } }  /* the status texts get a line of their own before they reach the buttons */
 @media (max-width: 1500px) { .topbar .lbl-pause .lbl-long, .search-open kbd { display: none; } .topbar .lbl-pause .lbl-short { display: inline; } }
 
 /* ------------------------------------------------------------------ corners: an experiment beside the notched look, chosen in the appearance menu */

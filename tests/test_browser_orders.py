@@ -50,7 +50,7 @@ def test_a_trade_opens_to_its_whole_story_and_choices_stay(desk):  # noqa: F811
     page.get_by_role("button", name="Losers 1").click()
     pw.expect(rows).to_have_count(1)
     page.get_by_role("button", name="All 15").click()
-    page.get_by_label("Symbol", exact=True).select_option("TSLA")
+    page.locator("#tab-body").get_by_label("Symbol", exact=True).select_option("TSLA")
     page.get_by_label("Order of the list").select_option("gain")
     pw.expect(rows).to_have_count(2)
     pw.expect(rows.first).to_contain_text("$40.00")

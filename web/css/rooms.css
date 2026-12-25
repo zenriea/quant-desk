@@ -8,7 +8,7 @@
 .form-grid.wide { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
 .form-bar:has(.primary:enabled) { position: sticky; bottom: 0; z-index: 3; }
 .form-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; padding: 10px 0 12px; background: var(--surface-1); border-top: 2px solid var(--border-strong); } .ceilings { margin-top: 6px; font-size: 14px; }
-#tab-body:has(> .sys-facts) { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; } .sys-facts { grid-column: 1 / -1; } .sys-logs { display: grid; gap: var(--gap); }
+#tab-body:has(> .sys-facts) { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; } .sys-facts { grid-column: 1 / -1; } .sys-logs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
 .sys-logs > .section { margin: 0; padding: 12px var(--pad) 14px; background: var(--surface-1); clip-path: var(--notch); border-radius: var(--r-l); }
 .sys-facts dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 8px 22px; font-size: 15px; } .sys-facts dt { color: var(--text-muted); font-size: 14px; } .sys-facts dd { margin: 0; } .sys-facts dd .muted { display: block; font-size: 14px; }
 /* ------------------------------------------------------------------ trading floor: pixel people on one shared floor */

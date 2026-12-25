@@ -74,7 +74,7 @@ def test_no_column_is_clipped_on_a_laptop(desk):
         page.set_viewport_size({"width": width, "height": 900})
         assert positions.evaluate(OVERFLOW) <= 0, width
         # Beside the events only a wide window has room for the mark, so the opened row says it, with the cost and the weight (below).
-        pw.expect(positions.get_by_role("columnheader", name="Mark", include_hidden=True)).to_be_visible(visible=width > 1440)
+        pw.expect(positions.get_by_role("columnheader", name="Price now", include_hidden=True)).to_be_visible(visible=width > 1440)
         pw.expect(positions.get_by_role("columnheader", name="Unrealized")).to_be_visible()
     row = positions.locator("[data-pos]").first
     pw.expect(row).to_contain_text("5.7179")

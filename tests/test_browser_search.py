@@ -56,6 +56,7 @@ def test_the_keyboard_opens_moves_picks_and_closes(desk):  # noqa: F811
 def test_the_shortcut_works_while_typing_and_closes_again(desk):  # noqa: F811
     page, pw = desk
     page.goto(URL + "#journal")
+    page.get_by_role("button", name="Desk log").click(timeout=30000)
     box = page.locator("#journal-search")
     pw.expect(box).to_be_visible(timeout=30000)
     page.wait_for_load_state("networkidle")

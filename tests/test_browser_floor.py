@@ -87,7 +87,7 @@ def test_floor_follows_new_records_without_losing_focus(floor):
     order = db.ex("INSERT INTO orders(client_order_id,strategy_id,symbol,venue,side,qty,status,reason,rationale,origin,created_at) "
                   "VALUES('floor',?,'AAPL','NASDAQ','buy',1,'intent','entry','why','strategy',?)", (probe, now))
     page.clock.fast_forward(10_000)
-    pw.expect(desk).to_have_accessible_name("Pullback in big tech, stocks probe. Trading. Order open: buy AAPL.")
+    pw.expect(desk).to_have_accessible_name("Pullback in big tech, stocks probe. Busy trading. Order open: buy AAPL.")
     db.ex("UPDATE orders SET status='filled', filled_qty=1 WHERE id=?", (order,))
     db.ex("INSERT INTO fills(order_id,ts,symbol,side,qty,price,fee) VALUES(?,?,'AAPL','buy',1,100,0)", (order, now))
     page.clock.fast_forward(10_000)

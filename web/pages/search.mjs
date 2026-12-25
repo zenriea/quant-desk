@@ -20,6 +20,7 @@ async function show(page, selector, focus = selector) {
   goTo(page);
   for (let i = 0; i < 60; i++) {  // a records tab fetches its content first
     const el = $(selector);
+    for (let fold; (fold = el?.closest("details:not([open])"));) fold.open = true;
     if (el?.checkVisibility()) { el.scrollIntoView({ block: "start" }); $(focus)?.focus({ preventScroll: true }); return; }
     await new Promise((done) => setTimeout(done, 50));
   }

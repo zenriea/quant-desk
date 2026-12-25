@@ -12,12 +12,13 @@ LISTEN = """(() => {
 })()"""
 
 # Words an English sentence hardly does without and Turkish does not have.
-ENGLISH = r"\b(the|and|are|with|for|from|this|that|was|were|by|your|you|than|each|when|what|which|have|it|its|been|shows?|open|only)\b"
-LEFT = """async (english) => {
-  const { default: words } = await import("/static/i18n/tr.mjs"), looks = new RegExp(english, "i"), records = [...window.fromServer].join("\\n"), left = new Set();
+ENGLISH = r"(?<!\p{L})(the|and|are|with|for|from|this|that|was|were|by|your|you|than|each|when|what|which|have|it|its|been|shows?|open|only)(?!\p{L})"
+RECORDED = "Sized by|with thr"  # an order's recorded reason, which the page words a little more readably
+LEFT = """async ([english, recorded]) => {
+  const { default: words } = await import("/static/i18n/tr.mjs"), looks = new RegExp(english, "iu"), kept = new RegExp(recorded), records = [...window.fromServer].join("\\n"), left = new Set();
   const look = (text, where) => {
     text = text.replace(/\\s+/g, " ").trim();
-    if (Object.hasOwn(words, text) ? words[text] !== text && !window.fromServer.has(text) : looks.test(text) && !records.includes(text)) left.add(`${where}: ${text.slice(0, 120)}`);
+    if (Object.hasOwn(words, text) ? words[text] !== text && !window.fromServer.has(text) : looks.test(text) && !kept.test(text) && !records.includes(text)) left.add(`${where}: ${text.slice(0, 120)}`);
   };
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) { const el = walk.currentNode.parentElement; if (!el.closest("script, [lang]:not(html)") && el.getClientRects().length) look(walk.currentNode.data, el.tagName); }
@@ -43,5 +44,5 @@ def test_no_page_keeps_english_in_turkish(desk):  # noqa: F811
         pw.expect(page.locator("[aria-busy=true]")).to_have_count(0)
         page.evaluate("document.querySelectorAll('details').forEach((d) => { d.open = true; })")
         page.wait_for_load_state("networkidle")
-        left += [f"{name}: {x}" for x in page.evaluate(LEFT, ENGLISH)]
+        left += [f"{name}: {x}" for x in page.evaluate(LEFT, [ENGLISH, RECORDED])]
     assert not left, "\n".join(left)
