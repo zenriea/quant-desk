@@ -2,7 +2,7 @@
 import { readable } from "../ui-model.mjs";
 import { $ } from "../core/state.mjs";
 import { authorLabel, day, dt, esc, num, rich, technical } from "../core/format.mjs";
-import { plural, t } from "../core/i18n.mjs";
+import { known, plural, t } from "../core/i18n.mjs";
 import { goTo } from "../core/nav.mjs";
 import { fail } from "../components/ui.mjs";
 import { closeDrawer, drawer, drawerRecord } from "../components/drawer.mjs";
@@ -37,7 +37,7 @@ function answerHTML(a) {
 function renderSteps(steps, done) {
   return `<ol class="ask-steps" aria-label="${t("Progress")}">${steps.map((st, i) => {
     const live = !done && i === steps.length - 1, bad = st.step === "model_failed" || st.step === "fallback";
-    return `<li class="${live ? "live" : bad ? "bad" : "ok"}"><span class="step-mark" aria-hidden="true"></span><span><b>${esc(STEP_LABEL[st.step] || st.step)}</b> <span class="muted">${esc(st.detail || "")}</span></span><span class="muted step-t">${t("{n}s", { n: seconds(st.t) })}</span></li>`;
+    return `<li class="${live ? "live" : bad ? "bad" : "ok"}"><span class="step-mark" aria-hidden="true"></span><span><b>${esc(STEP_LABEL[st.step] || st.step)}</b> <span class="muted">${esc(known(st.detail || ""))}</span></span><span class="muted step-t">${t("{n}s", { n: seconds(st.t) })}</span></li>`;
   }).join("")}</ol>`;
 }
 let askRun = 0;
@@ -59,7 +59,7 @@ export async function askQuestion(q) {
     const r = await fetch("/api/ask/stream", { method: "POST", credentials: "same-origin",
       headers: { "Content-Type": "application/json", "X-QD": "1" }, body: JSON.stringify({ question: q }) });
     if (r.status === 401) { showLogin(); throw new Error("login required"); }
-    if (!r.ok) { let m = r.statusText; try { m = (await r.json()).detail || m; } catch {} throw new Error(m); }
+    if (!r.ok) { let m = r.statusText; try { m = (await r.json()).detail || m; } catch {} throw new Error(known(m)); }
     const reader = r.body.getReader(), dec = new TextDecoder();
     let buf = "", answer = null;
     for (;;) {
@@ -72,7 +72,7 @@ export async function askQuestion(q) {
         if (!line) continue;
         const ev = JSON.parse(line);
         if (ev.type === "step") { if (steps[0]?.first) steps.length = 0; steps.push(ev); paint(); }
-        else if (ev.type === "error") throw new Error(ev.detail);
+        else if (ev.type === "error") throw new Error(known(ev.detail));
         else if (ev.type === "answer") answer = ev;
       }
     }

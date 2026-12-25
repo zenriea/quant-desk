@@ -10,7 +10,7 @@ import { arrow, MARK, moreButton, segments, stateBox } from "../components/ui.mj
 import { describe, EMOTION, forgetNotes, loadNotes, mistakeText, noteBox, noteLine, notes, unsaved } from "./trade-notes.mjs";
 
 const now = () => Date.now() / 1000;
-const cash = (v) => { const text = formatMoney(v, Math.abs(v) < 1000 ? 2 : 0); return v > 0 && /[1-9]/.test(text) ? `+${text}` : text; };
+const cash = (v, digits = Math.abs(v) < 1000 ? 2 : 0) => { const text = formatMoney(v, digits); return v > 0 && /[1-9]/.test(text) ? `+${text}` : text; };
 const span = (seconds) => until(now() + seconds);  // until() counts from now
 export const shortDay = (ts) => dateFormat({ month: "short", day: "numeric", ...(new Date(ts * 1000).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) }).format(ts * 1000);
 const tone = (v, probe) => v > 0 ? `gain${probe ? " probe" : ""}` : v < 0 ? "loss" : "";
@@ -284,7 +284,7 @@ function calendarHTML() {
     if (key > today) return `<td><span class="cal-day later">${n}</span></td>`;
     const said = sum ? plural(sum.n, "{day}: 1 trade, {pnl}. Show it.", "{day}: {n} trades, {pnl}. Show them.", { day: long, pnl: cash(sum.pnl) }) : t("{day}: no closed trades.", { day: long });
     return `<td><button type="button" class="cal-day ${sum ? tone(sum.pnl, sum.probes) : "none"}" data-day="${key}" tabindex="${key === first ? 0 : -1}"${key === today ? ' aria-current="date"' : ""} aria-label="${esc(written.has(key) ? `${said} ${t("There is a note.")}` : said)}">
-      <span class="cal-n">${n}</span>${written.has(key) ? '<i class="cal-note"></i>' : ""}${sum ? `<small>${plural(sum.n, "1 trade", "{n} trades")}</small><b class="num">${cash(sum.pnl)}</b>` : ""}</button></td>`;
+      <span class="cal-n">${n}</span>${written.has(key) ? '<i class="cal-note"></i>' : ""}${sum ? `<small>${plural(sum.n, "1 trade", "{n} trades")}</small><b class="num">${cash(sum.pnl, Math.abs(sum.pnl) < 10 ? 2 : 0)}</b>` : ""}</button></td>`;
   };
   return `<div class="card tj-cal"><div class="cal-head"><button type="button" class="btn small" data-month="-1" aria-label="${t("Previous month")}">${chevron("m10 3-5 5 5 5")}</button>
       <h2>${esc(dateFormat({ month: "long", year: "numeric" }).format(dayTime(`${month}-01`) * 1000))}</h2>
