@@ -16,7 +16,7 @@ test("a quiet day still says what is true, and every sentence names its facts", 
     fact("drawdown", { value: .005, limit: .1 }), fact("exposure", { value: .72, limit: .8 }), fact("largest", { symbol: "NVDA", value: .06, limit: .15 })];
   const summary = freeSummary(facts);
   assert.equal(summary.headline.text, "Account −0.50% in 24 hours, QQQ +1.00%.");
-  assert.deepEqual(texts(summary, "movements"), ["Markets: QQQ +1.0%, BTC-USD −2.0%.", "Held: NVDA +5.0%."]);
+  assert.deepEqual(texts(summary, "movements"), ["Markets: QQQ +1.0% in the latest session, BTC-USD −2.0% in 24 hours.", "Held: NVDA +5.0% in the latest session."]);
   assert.deepEqual(texts(summary, "developments"), ["No trade closed and no idea was tested in 24 hours."]);
   // The limit with the least room left comes first.
   assert.deepEqual(summary.sections.risks.map((item) => item.facts[0]), ["exposure", "largest", "drawdown"]);

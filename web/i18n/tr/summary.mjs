@@ -55,6 +55,8 @@ export default {
   "Account {change} since {when}, {benchmark} {other}.": "{when} tarihinden beri hesap {change}, {benchmark} {other}.",
   "Account {change} since {when}.": "{when} tarihinden beri hesap {change}.",
   "The account is worth {value}, {total} since the start.": "Hesabın değeri {value}, başlangıçtan beri {total}.",
+  "{list} in the latest session": "son seansta {list}",
+  "{list} in 24 hours": "24 saatte {list}",
   "Markets: {list}.": "Piyasalar: {list}.",
   "Held: {list}.": "Eldekiler: {list}.",
   "Watched: {list}.": "İzlenenler: {list}.",

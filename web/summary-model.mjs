@@ -14,6 +14,11 @@ const names = (list) => list.join(", ");
 const few = (list, n = 3) => list.length > n + 1 ? t("{list} and {n} more", { list: names(list.slice(0, n)), n: list.length - n }) : names(list);
 const money = (v) => (v > 0 ? "+" : "") + formatMoney(v, Math.abs(v) < 100 ? 2 : 0);
 const change = (f) => `${f.symbol} ${pct(f.change, 1)}`;
+// Stocks move against the close before, crypto against a day ago, and the headline's benchmark follows the account: each figure names its time.
+const moved = (list) => names([[false, (l) => t("{list} in the latest session", l)], [true, (l) => t("{list} in 24 hours", l)]].flatMap(([crypto, say]) => {
+  const some = list.filter((f) => f.symbol.includes("-") === crypto);
+  return some.length ? [say({ list: names(some.map(change)) })] : [];
+}));
 const share = (v, d = 1) => pct(v, d, false);
 const limit = (f) => share(f.limit, Number.isInteger(+(f.limit * 100).toFixed(6)) ? 0 : 1);
 
@@ -93,8 +98,8 @@ export function freeSummary(facts) {
   const headline = say([problems[0] ?? worth].filter(Boolean))[0] ?? null;
 
   const held = moves("held").slice(0, 3), others = held.length ? held : moves("watched"), main = moves("benchmark");
-  const movements = [...problems.length && worth ? say([worth]) : [], ...say(main, t("Markets: {list}.", { list: names(main.map(change)) })),
-    ...say(others, held.length ? t("Held: {list}.", { list: names(others.map(change)) }) : t("Watched: {list}.", { list: names(others.map(change)) })), 
+  const movements = [...problems.length && worth ? say([worth]) : [], ...say(main, t("Markets: {list}.", { list: moved(main) })),
+    ...say(others, held.length ? t("Held: {list}.", { list: moved(others) }) : t("Watched: {list}.", { list: moved(others) })), 
     ...regimes.length > 1 ? say(regimes, t("Stocks are {stocks}, crypto is {crypto}.", { stocks: REGIME[state("NASDAQ")], crypto: REGIME[state("CRYPTO")] })) : each(regimes)];
 
   const happened = (kind) => of(kind).filter((f) => f.n), quiet = of("closed", "tested").filter((f) => !f.n);
