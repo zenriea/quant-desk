@@ -54,6 +54,17 @@ export function unchanged(data, version, quiet) {
   return false;
 }
 
+// Draws a page of records again: what was opened by its id stays open, and the control that had the keyboard keeps it.
+export function redraw(body, html) {
+  const at = body.contains(document.activeElement) && document.activeElement, open = [...body.querySelectorAll("details[id][open]")].map((el) => el.id);
+  const same = at && [...at.attributes].filter(({ name }) => name === "id" || name.startsWith("data-")).map(({ name, value }) => `[${name}="${CSS.escape(value)}"]`).join("");
+  body.innerHTML = html;
+  for (const id of open) { const el = document.getElementById(id); if (el) el.open = true; }
+  if (same) body.querySelector(at.localName + same)?.focus({ preventScroll: true });
+}
+// After "Show more" the keyboard goes on at the first new row.
+export const focusRow = (list, index) => list?.children[index]?.querySelector("a, button, summary")?.focus({ preventScroll: true });
+
 $("#tab-body").addEventListener("change", (e) => {
   if (e.target.id === "research-sort") changeResearchSort(e.target.value);
 });

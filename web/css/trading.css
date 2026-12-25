@@ -51,10 +51,16 @@
 .next-list { margin-top: 14px; padding: 0; list-style: none; } .next-list li { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px solid var(--border); } .next-list .num { white-space: nowrap; }
 .belief { padding: 12px 0; border-top: 1px solid var(--border); } .belief:first-child { border: 0; padding-top: 0; } .conf { margin-right: 8px; padding: 1px 8px; background: var(--surface-2); font-size: 14px; font-weight: 600; } .evidence { margin-top: 4px; font-size: 14px; }
 .story-list { padding: 0; list-style: none; overflow-wrap: anywhere; }
-#tab-body > .story-list { display: grid; gap: 14px; } #tab-body > .story-list > li { padding: 20px 24px; background: var(--surface-1); clip-path: var(--notch); } .drawer .story-list > li { padding: 14px 0; border-top: 1px solid var(--border); }
+.drawer .story-list > li { padding: 14px 0; border-top: 1px solid var(--border); }
 #tab-body > .empty { padding: 22px 24px; background: var(--surface-1); clip-path: var(--notch); }
 .story-head { font-size: 18px; font-weight: 700; } .story-head a { color: var(--text-primary); }
 .story { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px 16px; margin-top: 12px; max-width: 92ch; } .story dt { color: var(--text-muted); }
+/* orders, fills and closed trades: one line a row */
+.deals-bar, .deals-end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; } .deals-bar { margin-bottom: 4px; } .deals-end { margin-top: 10px; font-size: 14px; } .deals-end .more { margin: 0; } .deals > p { margin-top: 8px; max-width: 110ch; font-size: 14px; }
+.deals-bar .seg button { padding-inline: 9px; } .deals-bar .sel { min-height: 34px; padding-block: 3px; font-size: 14px; }
+.deal-tbl th { padding-block: 3px; } .deal-tbl tr.clickable > td { padding-block: 5px; vertical-align: middle; white-space: nowrap; } .deal-tbl .row-toggle { padding-block: 0; }
+.deal-tbl .muted { font-size: 14px; } .deal-tbl .wide { width: 99%; max-width: 0; } .deal-tbl td.wide > div:not(.cut) { display: flex; align-items: center; gap: 8px; } .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.deal-tbl .probe-chip { padding-block: 0; } .on-phone { display: none; } .deal-tbl .detail-row td { padding: 4px 0 14px 22px; border: 0; } .deal-tbl .story { margin-top: 8px; gap: 5px 16px; line-height: 1.4; }
 .notes { padding-left: 18px; } .notes li { margin-bottom: 7px; }
 
 /* the market: prices beside the events, regimes beside the crash test */

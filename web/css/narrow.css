@@ -102,7 +102,7 @@
   .operator-actions .btn { min-width: 44px; padding-inline: 12px; }
   .col { padding: 12px var(--gutter) 32px; }
   .page-h h1, .lobby-title { font-size: 42px; }
-  :is(.card, .record-details, .why-fail, .idea-box, .floor-scene, .time-controls, .floor-key, .time-about, .empty-state):not(.card *), .pipeline-grid > div, .time-grid section, #tab-body > :is(.section, .tbl-scroll, .empty), #tab-body > .story-list > li { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); clip-path: none; }
+  :is(.card, .record-details, .why-fail, .idea-box, .floor-scene, .time-controls, .floor-key, .time-about, .empty-state):not(.card *), .pipeline-grid > div, .time-grid section, #tab-body > :is(.section, .tbl-scroll, .empty) { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); clip-path: none; }
   .card { padding-inline: 0 !important; }
   .card:is(.ask, .journal-log) { padding-inline: var(--gutter) !important; }
   .floor-scene { padding-inline: 0 !important; }
@@ -143,7 +143,7 @@
   #pipeline-league :is(th, td):nth-child(2) { display: none; }
   /* keep the ranking column on screen */
   .market-price { padding-inline: var(--gutter); }
-  .market-pick .sel, .seg button, #crash-form input { min-height: 44px; }
+  .market-pick .sel, .deals-bar .sel, .seg button, #crash-form input { min-height: 44px; }
   #crash-form { grid-template: auto auto auto auto / repeat(3, minmax(0, 1fr)); }
   #crash-form .btn { grid-area: 4 / 1 / 5 / 4; margin-top: 10px; }
   .crash-tbl :is(th, td), .regime-tbl :is(th, td) { padding-inline: 4px; }
@@ -152,6 +152,13 @@
   .behavior-tbl :is(tbody th, td) { padding: 2px 0; border: 0; }
   .behavior-tbl tr { padding: 10px 0; border-top: 1px solid var(--border); }
   .behavior-tbl td::before { content: attr(data-label); display: block; font-size: 14px; color: var(--text-muted); }
+  /* orders, fills and closed trades: two short lines each; the rest is in the opened row or the order */
+  .deals-bar .seg { width: 100%; } .deals-bar .seg button { flex: 1 1 auto; justify-content: center; padding-inline: 6px; } .deals-bar .sel { flex: 1; min-width: 0; }
+  .deal-tbl, .deal-tbl tbody { display: block; } .deal-tbl thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .deal-tbl tr.clickable { display: grid; grid-template: "a1 b1" "a2 b2" / minmax(0, 1fr) auto; gap: 0 12px; padding: 8px 0; line-height: 22px; border-top: 1px solid var(--border); }
+  .deal-tbl tr.clickable > td { display: none; } .deal-tbl tr.clickable > :is(.a1, .b1, .a2, .b2) { display: block; padding: 0; border: 0; background: none; text-align: left; }
+  .deal-tbl .a1 { grid-area: a1; } .deal-tbl .b1 { grid-area: b1; justify-self: end; } .deal-tbl .a2 { grid-area: a2; } .deal-tbl .b2 { grid-area: b2; justify-self: end; } .deal-tbl tr[data-trade] > .a2 { padding-left: 22px; } .deal-tbl .on-phone { display: inline; }
+  .deal-tbl .detail-row, .deal-tbl .detail-row td { display: block; } .deal-tbl .detail-row td { padding-left: 0; }
   /* positions: two short lines each */
   #positions { padding-top: 6px; }
   #positions .tbl, #positions tbody { display: block; }
