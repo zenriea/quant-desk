@@ -65,7 +65,7 @@ function renderTime(r) {
 const LISTS = {
   holdings: (r) => [t("Holdings"), r.positions.map((p) => timeRow(esc(p.symbol), `${p.mark == null ? t("{qty}, no recorded price yet", { qty: qty(p.qty) })
     : t("{qty} at {price}", { qty: qty(p.qty), price: `$${px(p.mark)}` })}, ${p.strategy === "Idle cash" ? t("Idle cash") : esc(strategyName(p.strategy))}`, money(p.value))), t("Nothing was held.")],
-  orders: (r) => [t("Open orders"), r.orders.map((o) => timeRow(`${esc(cap(sideName(o.side)))} ${esc(o.symbol)}`, t("Order #{id}", { id: o.id }), t("{filled} of {total} filled", { filled: qty(o.filled), total: qty(o.qty) }))), t("No order was waiting.")],
+  orders: (r) => [t("Open orders"), r.orders.map((o) => timeRow(t("{side} {symbol}", { side: esc(cap(sideName(o.side))), symbol: esc(o.symbol) }), t("Order #{id}", { id: o.id }), t("{filled} of {total} filled", { filled: qty(o.filled), total: qty(o.qty) }))), t("No order was waiting.")],
   strategies(r) {
     const live = r.strategies.filter((s) => s.status !== "retired"), retired = r.strategies.length - live.length;
     return [t("Strategies and probes"), [...live.map((s) => timeRow(`${esc(strategyName(s.name))}${s.probe ? PROBE_CHIP : ""}`,

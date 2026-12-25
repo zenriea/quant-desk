@@ -277,12 +277,15 @@ export async function openOrder(id) {
     ${technical([o.rationale, note, ...checks.map((c) => `${c.check}: ${c.detail}`), ...fills.map((f) => f.price_basis)],
       [exactQty(t("Exact quantity"), o.qty), exactQty(t("Exact filled quantity"), o.filled_qty), ...fills.map((f) => exactQty(t("Exact fill quantity"), f.qty))])}`, `#order-${o.id}`);
 }
+// The same words as in the table of calls (system.mjs).
+const CALL_PURPOSE = { hypothesis: t("new idea"), hypothesis_repair: t("idea, second try"), decision: t("decision"), review: t("review"), question: t("question"), summary: t("summary") };
+const CALL_STATUS = { ok: t("ok"), pending: t("waiting"), error: t("error"), refused: t("refused"), truncated: t("cut short"), invalid_json: t("unreadable answer"), retry: t("tried again") };
 export async function openLLM(id) {
   if (!isOperator()) return;
   const c = await drawerRecord(`/api/llm_calls/${encodeURIComponent(id)}`);
   if (!c) return;
   const asked = c.request?.user || "", answered = c.response || "", size = (text) => t("{n} characters", { n: num(text.length, 0) });
-  drawer(t("AI call #{id}: {purpose}", { id: c.id, purpose: c.purpose }), `<div class="section secondary">${esc(c.served_model || c.model)}, ${dt(c.ts)}, ${t("{in} tokens in ({cached} cached), {out} out", { in: num(c.input_tokens, 0), cached: num(c.cache_read_tokens, 0), out: num(c.output_tokens, 0) })}, ${money(c.cost_usd, 4)}, ${esc(c.status)} ${esc(c.error || "")}</div>
+  drawer(t("AI call #{id}: {purpose}", { id: c.id, purpose: CALL_PURPOSE[c.purpose] ?? c.purpose }), `<div class="section secondary">${esc(c.served_model || c.model)}, ${dt(c.ts)}, ${t("{in} tokens in ({cached} cached), {out} out", { in: num(c.input_tokens, 0), cached: num(c.cache_read_tokens, 0), out: num(c.output_tokens, 0) })}, ${money(c.cost_usd, 4)}, ${esc(CALL_STATUS[c.status] ?? c.status)} ${esc(c.error || "")}</div>
     ${fold(t("Inputs given to the model"), size(asked), `<pre class="pre">${esc(asked)}</pre>`)}
     <div class="section"><h3>${t("Response")}</h3><pre class="pre">${esc(answered)}</pre></div>`, `#llm-${c.id}`);
 }
