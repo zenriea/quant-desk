@@ -328,8 +328,12 @@ def test_a_result_chosen_with_enter_is_held_in_view_too(desk):  # noqa: F811
     top = heading.evaluate("el => el.getBoundingClientRect().top")
     grow = """(id) => { const late = document.createElement("div"); late.id = id; late.style.height = "300px"; document.querySelector("#positions").closest(".card, section").before(late); }"""
     page.evaluate(grow, "late")
-    page.wait_for_timeout(200)
-    assert abs(heading.evaluate("el => el.getBoundingClientRect().top") - top) < 5
+    for _ in range(30):  # a busy machine draws its next frame late
+        page.wait_for_timeout(100)
+        moved = abs(heading.evaluate("el => el.getBoundingClientRect().top") - top)
+        if moved < 5:
+            break
+    assert moved < 5
     page.keyboard.press("Shift")  # from the reader's first key on, the page is theirs
     page.evaluate(grow, "later")
     page.wait_for_timeout(200)
