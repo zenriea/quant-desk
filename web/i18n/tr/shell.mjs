@@ -1,5 +1,8 @@
 // The frame around every page: signing in, menu, top bar, warnings, controls, dialogs and shared parts.
 export default {
+  "Daily loss limit reached": "Günlük zarar limitine ulaşıldı",
+  "Account value incomplete": "Hesap değeri eksik",
+  "Missing prices block new positions.": "Eksik fiyatlar yeni pozisyonları engelliyor.",
   "Research": "Araştırma",
   "Strategies": "Stratejiler",
   "Graveyard": "Mezarlık",
@@ -222,7 +225,7 @@ export default {
   "Positions are held.": "Pozisyonlar tutuluyor.",
   "The stop may not be active. Check the status above and try again.": "Durdurma etkin olmayabilir. Yukarıdaki durumu kontrol edip yeniden dene.",
   "Clear the emergency stop?": "Acil durdurma kaldırılsın mı?",
-  "Trading can resume after this. The agent stays paused until you press Resume agent, and positions are unchanged.": "Bundan sonra işlemler sürebilir. “Ajanı sürdür”e basana kadar ajan duraklatılmış kalır; pozisyonlar değişmez.",
+  "Pending exits can run again, including earlier requests to close positions. New entries stay paused until you resume the agent.": "Önceki pozisyon kapatma istekleri dahil bekleyen çıkışlar yeniden işlenebilir. Ajanı sürdürünceye kadar yeni pozisyon açılmaz.",
   "Emergency stop cleared": "Acil durdurma kaldırıldı",
   "The agent is still paused. Press Resume agent when you're ready.": "Ajan hâlâ duraklatılmış. Hazır olduğunda “Ajanı sürdür”e bas.",
   "Close every position?": "Bütün pozisyonlar kapatılsın mı?",
@@ -288,7 +291,7 @@ export default {
   "Updated {when}": "Güncellendi: {when}",
   "Emergency stop is on since {when} ({ago}).": "Acil durdurma {when} itibarıyla açık ({ago}).",
   "Emergency stop is on.": "Acil durdurma açık.",
-  "No new research, orders or fills. Positions are held, not sold.": "Yeni araştırma, emir veya gerçekleşme yok. Pozisyonlar satılmıyor, tutuluyor.",
+  "Research and automatic trading are stopped. Only a new operator request can close positions.": "Araştırma ve otomatik işlemler durduruldu. Pozisyonlar yalnızca operatörün yeni bir talebiyle kapatılabilir.",
   "Clear it with the button at the top of the page.": "Sayfanın üstündeki düğmeyle kaldırabilirsin.",
   "Flatten all positions…": "Bütün pozisyonları kapat…",
   "The agent is paused.": "Ajan duraklatıldı.",

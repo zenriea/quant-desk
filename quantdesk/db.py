@@ -134,7 +134,7 @@ CREATE TABLE IF NOT EXISTS cash_ledger (
 CREATE TABLE IF NOT EXISTS equity_snapshots (
   ts REAL PRIMARY KEY, equity REAL NOT NULL, cash REAL NOT NULL, gross REAL NOT NULL,
   crypto_gross REAL NOT NULL, benchmark_equity REAL, crypto_benchmark_equity REAL,
-  peak_equity REAL NOT NULL, detail TEXT, idle_value REAL, idle_pnl REAL);
+  peak_equity REAL NOT NULL, detail TEXT, idle_value REAL, idle_pnl REAL, crypto_benchmark_symbol TEXT);
 
 CREATE TABLE IF NOT EXISTS risk_events (
   id INTEGER PRIMARY KEY, ts REAL NOT NULL, kind TEXT NOT NULL, detail TEXT,
@@ -371,7 +371,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE strategies ADD COLUMN probe INTEGER NOT NULL DEFAULT 0")
     if "bar_seconds" not in {r[1] for r in conn.execute("PRAGMA table_info(experiments)")}:
         conn.execute("ALTER TABLE experiments ADD COLUMN bar_seconds INTEGER")  # NULL on rows from before it was stored
-    if "idle_pnl" not in {r[1] for r in conn.execute("PRAGMA table_info(equity_snapshots)")}:
+    snapshots = {r[1] for r in conn.execute("PRAGMA table_info(equity_snapshots)")}
+    if "crypto_benchmark_symbol" not in snapshots:
+        conn.execute("ALTER TABLE equity_snapshots ADD COLUMN crypto_benchmark_symbol TEXT")
+    if "idle_pnl" not in snapshots:
         for col in ("idle_value", "idle_pnl"):  # NULL on rows from before idle cash could be held in QQQ
             conn.execute(f"ALTER TABLE equity_snapshots ADD COLUMN {col} REAL")
     if conn.execute("SELECT 1 FROM meta WHERE key='dsl_versioned'").fetchone() is None:

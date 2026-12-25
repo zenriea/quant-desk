@@ -84,6 +84,13 @@ def equity_breakdown() -> dict:
             "degraded": [s for s, v in values.items() if v["basis"].startswith("degraded")]}
 
 
+def reported_totals(eb: dict) -> dict:
+    """The account as the AI reads it. A holding without a price counts as zero in ``eb``, which would read as a loss."""
+    known = not eb["unpriced"]
+    return {"equity": round(eb["equity"], 2) if known else None, "cash": round(eb["cash"], 2),
+            "gross_exposure": round(eb["gross"], 2) if known else None} | ({} if known else {"holdings_without_a_price": eb["unpriced"]})
+
+
 def sleeve_equity(strategy_id: int, allocation: float) -> dict:
     """Strategy capital = allocation + realised P&L (net of fees) + unrealised P&L."""
     rows = db.q("SELECT * FROM positions WHERE strategy_id=?", (strategy_id,))

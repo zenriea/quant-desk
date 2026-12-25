@@ -234,14 +234,23 @@ def _state() -> dict:
     from ..trading.autopsy import sizing
     now = clock.now()
     eb = ledger.equity_breakdown()
+    # The ledger flags missing marks but uses zero internally. Never publish that partial sum as a valuation.
+    positions = ledger.sleeve_positions()
+    priced = not eb["unpriced"] and eb["positions"].keys() == {p["symbol"] for p in positions}
     init = float(db.get_meta("initial_capital") or cfg.initial_capital)
     snap = db.q1("SELECT * FROM equity_snapshots ORDER BY ts DESC LIMIT 1")
     first = db.q1("SELECT * FROM equity_snapshots ORDER BY ts ASC LIMIT 1")
     peak, _ = risk.peak_and_day_start(now, eb["equity"])
     fees = db.q1("SELECT COALESCE(SUM(fee),0) f FROM fills")["f"]
     pos_rows = []
-    for p in ledger.sleeve_positions():
-        px, as_of, basis = store.mark_price(p["symbol"])
+    for p in positions:
+        # Use the same mark as the account total, even if a quote arrives during this request.
+        mark = eb["positions"].get(p["symbol"])
+        if mark is None:  # the position just opened, so the total doesn't include it yet
+            px, as_of, basis = store.mark_price(p["symbol"])
+        else:
+            px = None if p["symbol"] in eb["unpriced"] else mark["mark"]
+            as_of, basis = mark["as_of"], mark["basis"]
         st = db.q1("SELECT * FROM strategies WHERE id=?", (p["strategy_id"],))
         idle = p["strategy_id"] == ledger.OPERATOR_SLEEVE
         entry_order = db.q1("SELECT * FROM orders WHERE strategy_id IS ? AND symbol=? AND side IN ('buy','short') "
@@ -262,15 +271,15 @@ def _state() -> dict:
             exits.append(f"Rotated out if it drops out of the top {spec.get('top_k')} by {spec['rank_by']}")
         if spec.get("direction") == "pair":
             exits.append("Closes together with the other half of the pair")
-        val = p["qty"] * (px or 0)
+        val = p["qty"] * px if px is not None else None
         pos_rows.append({
             "strategy_id": p["strategy_id"], "strategy": f"{st['name']} v{st['version']}" if st else "Idle cash" if idle else "-", "idle": idle,
             "probe": bool(st["probe"]) if st else False,
             "symbol": p["symbol"], "venue": p["venue"], "qty": p["qty"], "avg_cost": p["avg_cost"], "mark": px,
             "mark_as_of": as_of, "mark_basis": basis, "value": val,
-            "unrealized": p["qty"] * ((px or p["avg_cost"]) - p["avg_cost"]),
-            "unrealized_pct": sign * ((px or p["avg_cost"]) / p["avg_cost"] - 1) if p["avg_cost"] else 0,
-            "weight": val / eb["equity"] if eb["equity"] else 0, "opened_at": p["opened_at"],
+            "unrealized": p["qty"] * (px - p["avg_cost"]) if px is not None else None,
+            "unrealized_pct": sign * (px / p["avg_cost"] - 1) if px is not None and p["avg_cost"] else None,
+            "weight": val / eb["equity"] if priced and eb["equity"] and val is not None else None, "opened_at": p["opened_at"],
             "entry_rationale": entry_order["rationale"] if entry_order else None,
             "entry_order_id": entry_order["id"] if entry_order else None, "sizing": sizing(entry_order) if entry_order else None,
             "thesis": st["thesis"] if st else None, "exit_conditions": exits,
@@ -280,6 +289,9 @@ def _state() -> dict:
     hb = db.q1("SELECT * FROM worker_lock WHERE id=1")
     bench_name, benchmark = mtm.benchmark_names(), settings.get("benchmarks")["account"]
     bench = snap["benchmark_equity"] if snap and bench_name(snap["ts"]) == benchmark else None
+    idle_account = idle_cash.status()
+    if any(p["idle"] and p["mark"] is None for p in pos_rows):
+        idle_account.update(value=None, pnl=None)
     llm_info = llm_status(cfg)
     return {
         "now": now,
@@ -289,15 +301,17 @@ def _state() -> dict:
         "worker": {"alive": bool(hb and now - hb["heartbeat_at"] < 60),
                    "heartbeat_age": now - hb["heartbeat_at"] if hb else None,
                    "started_at": hb["started_at"] if hb else None},
-        "controls": settings.get("agent") | {"drawdown_halt": db.get_meta("drawdown_halt") == "1",
+        "controls": settings.get("agent") | {"daily_loss": db.get_meta(f"daily_loss_flag:{int(now // 86400)}") == "1",
+                                             "drawdown_halt": db.get_meta("drawdown_halt") == "1",
                                              "system_halt": db.get_meta("system_halt") == "1",
                                              "emergency_stop_at": _float_meta("emergency_stop_at"),
                                              "emergency_cancelled": _float_meta("emergency_cancelled"),
                                              "basis_holds": sorted(corporate.basis_holds())},
-        "account": {"equity": eb["equity"], "cash": eb["cash"], "gross": eb["gross"], "crypto_gross": eb["crypto_gross"], "short": eb["short"],
-                    "initial": init, "pnl": eb["equity"] - init, "return": eb["equity"] / init - 1,
-                    "idle": idle_cash.status(), "fees_paid": fees, "peak": peak, "drawdown": (eb["equity"] - peak) / peak if peak else 0,
-                    "exposure": eb["gross"] / eb["equity"] if eb["equity"] else 0,
+        "account": {"cash": eb["cash"], **{k: eb[k] if priced else None for k in ("equity", "gross", "crypto_gross", "short")},
+                    "initial": init, "pnl": eb["equity"] - init if priced else None, "return": eb["equity"] / init - 1 if priced else None,
+                    "idle": idle_account, "fees_paid": fees, "peak": peak if priced else None,
+                    "drawdown": (eb["equity"] - peak) / peak if priced and peak else None,
+                    "exposure": eb["gross"] / eb["equity"] if priced and eb["equity"] else None,
                     # From the orders: the equity chart is sampled and can miss a short holding. Idle cash has no strategy.
                     "ever_invested": bool(db.q1("SELECT EXISTS(SELECT 1 FROM orders WHERE strategy_id IS NOT NULL AND filled_qty>0) e")["e"]),
                     "benchmark_symbol": benchmark,
@@ -305,7 +319,7 @@ def _state() -> dict:
                     # Over the account's whole life, so only for a benchmark that was there from the start.
                     "benchmark_return": (bench / init - 1) if bench and bench_name(first["ts"]) == benchmark else None,
                     "tracking_since": first["ts"] if first else None, "unpriced": eb["unpriced"], "degraded": eb["degraded"]},
-        "positions": sorted(pos_rows, key=lambda r: -abs(r["value"])),
+        "positions": sorted(pos_rows, key=lambda r: -abs(r["value"] or 0)),
         "agent": agent_status,
         "sessions": venues.describe_session(now),
         "data": {"problems": alerts.failing_sources(), "count": db.q1("SELECT COUNT(*) n FROM data_status")["n"]},
@@ -349,10 +363,20 @@ async def equity(points: int = Query(600, ge=2, le=3000)):
             WITH ranked AS (SELECT ts, row_number() OVER (ORDER BY ts)-1 AS i,
                 count(*) OVER () AS n FROM equity_snapshots),
             sampled AS (SELECT ts FROM ranked WHERE n<=? OR i=round(round(i*(?-1.0)/(n-1))*(n-1)/(?-1.0)))
-            SELECT ts, equity, benchmark_equity, crypto_benchmark_equity, gross, crypto_gross, cash, idle_value, idle_pnl
+            SELECT ts, equity, benchmark_equity, crypto_benchmark_equity, crypto_benchmark_symbol, gross, crypto_gross, cash, idle_value, idle_pnl
             FROM sampled JOIN equity_snapshots USING(ts) ORDER BY ts""", (points,points,points))
         name, benchmark = mtm.benchmark_names(), settings.get("benchmarks")["account"]
-        return [dict(r) if name(r["ts"]) == benchmark else {**dict(r), "benchmark_equity": None} for r in rows]
+        legacy_crypto = mtm.benchmark_names("CRYPTO")
+        result = []
+        for row in rows:
+            point = dict(row)
+            if name(row["ts"]) != benchmark:
+                point["benchmark_equity"] = None
+            # Older rows followed the configurable research benchmark. Never splice them into Bitcoin.
+            if (point.pop("crypto_benchmark_symbol") or legacy_crypto(row["ts"])) != mtm.CHART_CRYPTO:
+                point["crypto_benchmark_equity"] = None
+            result.append(point)
+        return result
     return await run_in_threadpool(f)
 
 
@@ -920,16 +944,24 @@ async def control(action: str):
     extra: dict = {}
 
     def f():
+        # Check and change the stop, its outstanding orders and the receipt under one writer lock.
+        with db.tx():
+            return apply_control()
+
+    def apply_control():
         if action == "pause":
             settings.operator_update("agent", {"paused": True})
             journal.write("system", "Operator paused the agent", "No new research or new positions. Exits and risk "
                           "monitoring continue.", author="operator")
         elif action == "resume":
+            if settings.get("agent")["emergency_stop"]:
+                raise HTTPException(409, "Resume is unavailable during an emergency stop.")
             settings.operator_update("agent", {"paused": False})
             journal.write("system", "Operator resumed the agent", "Research and trading schedules are active again.",
                           author="operator")
         elif action == "emergency_stop":
             settings.operator_update("agent", {"emergency_stop": True, "paused": True})
+            db.set_meta("stop_generation", str(int(db.get_meta("stop_generation") or 0) + 1))
             n = oms.cancel_all("Emergency stop by operator.")
             db.set_meta("emergency_stop_at", str(clock.now()))
             db.set_meta("emergency_cancelled", str(n))
@@ -937,16 +969,14 @@ async def control(action: str):
             journal.write("risk", "EMERGENCY STOP", f"All agent trading halted; {n} open order(s) cancelled. Positions "
                           "are held. Use 'Flatten all' to close them.", author="operator")
         elif action == "clear_emergency":
-            settings.operator_update("agent", {"emergency_stop": False})
+            settings.operator_update("agent", {"emergency_stop": False, "paused": True})
             journal.write("system", "Emergency stop cleared", "The agent remains paused until resumed.", author="operator")
         elif action == "flatten_all":
-            ids = []
             with db.tx():
                 settings.operator_update("agent", {"paused": True})
-                oms.cancel_all("Operator requested flatten-all.")
                 for s in [{"id": ledger.OPERATOR_SLEEVE}, *db.q("SELECT * FROM strategies")]:
-                    ids += live.flatten_strategy(dict(s), "Operator requested flatten-all.", origin="operator")
-            journal.write("risk", "Operator: flatten all positions", f"{len(ids)} sell order(s) created; they fill at the "
+                    live.flatten_strategy(dict(s), "Operator requested flatten-all.", origin="operator")
+            journal.write("risk", "Operator: flatten all positions", f"{len(oms.open_orders())} closing order(s) open; they fill at the "
                            "next usable quotes (NASDAQ orders wait for the session). The agent is paused to prevent "
                            "new entries; exits retry until flat.", author="operator")
         elif action == "correct_invalid_peak":

@@ -4,6 +4,7 @@ import { api } from "../core/api.mjs";
 import { boot } from "../core/boot.mjs";
 import { fail } from "../components/ui.mjs";
 import { dismissDrawer } from "../components/drawer.mjs";
+import { forgetNotes } from "./trade-notes.mjs";
 import { drawGate } from "./house.mjs";
 
 export function stopUpdates() {
@@ -26,7 +27,11 @@ $("#login-form").addEventListener("submit", async (e) => {
 $("#btn-logout").addEventListener("click", async () => {
   try {
     await api("/api/logout", { method: "POST" });
-    if (state.publicView) await boot(); else { showLogin(); $("#login-pw").focus(); }
+    // Logout can finish before boot does. Discard the entire document, including any late replies.
+    stopUpdates();
+    forgetNotes({ drafts: true });
+    document.documentElement.hidden = true;
+    location.reload();
   } catch (err) { fail(err); }
 });
 $("#btn-signin").addEventListener("click", () => { showLogin(); $("#login-pw").focus(); });

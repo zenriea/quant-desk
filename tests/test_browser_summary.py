@@ -198,3 +198,26 @@ def test_nothing_of_the_operator_is_left_after_signing_out_of_a_public_desk(lobb
     pw.expect(page.locator("#summary-card")).to_contain_text("By fixed rules, no AI")
     left = page.evaluate("document.documentElement.outerHTML")
     assert "An unconfirmed headline names NVDA." not in left and "An answer for the operator." not in left
+
+
+def test_sign_out_during_startup_discards_private_summary(lobby):
+    page, pw, go, _, _ = lobby
+    session = {"authenticated": True, "password_required": True, "public_view": True, "anonymous": False, "role": "operator"}
+    page.route("**/api/session", lambda route: route.fulfill(json=session))
+    held = []
+    page.route("**/api/equity", lambda route: held.append(route), times=1)
+
+    def logout(route):
+        session.update(role="viewer", anonymous=True)
+        page.view["written"] = None
+        del page.view["ai"]
+        route.fulfill(json={"ok": True})
+
+    page.route("**/api/logout", logout)
+    go(written=_written)
+    headline = page.get_by_text("An unconfirmed headline names NVDA.", exact=True)
+    pw.expect(headline).to_be_visible()
+    assert held
+    page.locator("#btn-logout").click()
+    pw.expect(page.locator("html")).to_have_attribute("data-role", "viewer")
+    pw.expect(headline).to_have_count(0)

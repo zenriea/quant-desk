@@ -28,8 +28,7 @@ def gather(question: str, progress=_noop) -> dict:
     progress("symbols", f"Symbols in the question: {', '.join(syms)}" if syms else "No specific symbols mentioned")
     rec: dict = {"now": clock.now(), "symbols_mentioned": syms}
     progress("account", "Reading account balance and open positions")
-    eb = ledger.equity_breakdown()
-    rec["account"] = {"equity": round(eb["equity"], 2), "cash": round(eb["cash"], 2), "gross": round(eb["gross"], 2)}
+    rec["account"] = ledger.reported_totals(ledger.equity_breakdown())
     pos = ledger.sleeve_positions()
     if syms:
         pos = [p for p in pos if p["symbol"] in syms]

@@ -166,3 +166,27 @@ def test_a_refresh_leaves_what_did_not_change_alone(desk):  # noqa: F811
     with page.expect_response("**/api/state"):
         page.clock.fast_forward("02:00:00")
     pw.expect(first).not_to_have_text(before)  # the relative times go on
+
+
+def test_missing_price_does_not_appear_as_a_loss(desk):  # noqa: F811
+    from quantdesk.trading import corporate, mtm
+    page, pw = desk
+    mtm.snapshot()
+    corporate.quarantine("SPY", "Synthetic basis hold")
+    page.goto("http://desk.test/")
+    pw.expect(page.locator("#alerts")).to_contain_text("No price for SPY")
+    pw.expect(page.locator("#kpis .value")).to_have_text(["–"] * 4)
+    pw.expect(page.locator('#positions [data-pos$=":SPY"] .pos-value')).to_have_text("–")
+    corporate.release_holds(["SPY"], "Verified")
+    page.clock.fast_forward(11000)
+    pw.expect(page.locator("#kpis .value").first).to_contain_text("$")
+
+
+def test_daily_halt_in_primary_status(desk):  # noqa: F811
+    from quantdesk import clock, db
+    page, pw = desk
+    db.set_meta(f"daily_loss_flag:{int(clock.now() // 86400)}", "1")
+    page.goto("http://desk.test/")
+    pw.expect(page.locator("#desk-health")).to_contain_text("Daily loss limit reached")
+    pw.expect(page.locator("#checkin")).to_contain_text("No new positions until 00:00 UTC")
+    pw.expect(page.locator("#alerts")).to_contain_text("daily loss limit")

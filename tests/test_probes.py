@@ -316,7 +316,10 @@ def test_manual_probe_does_not_consume_automatic_daily_quota(env):
 
 
 def test_rejudge_promotes_active_probe_to_full_strategy(env):
-    from quantdesk import db
+    from conftest import put_quote
+    from quantdesk import db, settings
+    from quantdesk.trading import ledger, live, oms
+    from test_ledger import _order
     from quantdesk.agent.research_loop import rejudge_experiment, start_probe
     eid = _experiment(ret=0.06, status="passed", failed=())
     db.ex("UPDATE experiments SET validation=?, test=?, challenge=? WHERE id=?", (
@@ -330,7 +333,14 @@ def test_rejudge_promotes_active_probe_to_full_strategy(env):
     probe_id = start_probe(eid, origin="operator")
     assert probe_id is not None
     assert db.q1("SELECT status, probe FROM strategies WHERE id=?", (probe_id,))["status"] == "active"
+    put_quote("BTC-USD", 100, 100.02)
+    ledger.apply_fill(_order(probe_id, "BTC-USD", "buy", 1), 1, 100, 0, {})
+    settings.operator_update("agent", {"emergency_stop": True})
     out = rejudge_experiment(eid)
+    assert not oms.open_orders()  # a re-judge is no request to sell while the emergency stop is on
+    settings.operator_update("agent", {"emergency_stop": False})
+    live.reconcile_flattening()
+    assert [(o["strategy_id"], o["side"]) for o in oms.open_orders()] == [(probe_id, "sell")]
     assert out["status"] == "done" and out["decision"] == "allocate"
     assert db.q1("SELECT status FROM strategies WHERE id=?", (probe_id,))["status"] == "retired"
     full = db.q1("SELECT id, probe, status FROM strategies WHERE id=?", (out["strategy_id"],))

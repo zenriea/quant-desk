@@ -299,15 +299,24 @@ def flatten_strategy(strat: dict, reason: str, origin: str = "agent") -> list[in
     """Durable exit request: cancel entries, keep retrying until the sleeve is flat."""
     sid = strat["id"]
     with db.tx():
-        for row in db.q("SELECT * FROM orders WHERE strategy_id IS ? "
+        if origin != "operator" and db.get_meta(f"flatten_pending:{sid}"):
+            return []  # already closing; replacing an operator's request would cancel its exit during a stop
+        # An exit already on its way stays: its replacement would have the same key and wait for the next minute.
+        for row in db.q("SELECT * FROM orders WHERE strategy_id IS ? AND reason!='flatten' "
                         "AND status IN ('intent','submitted','partially_filled')", (sid or None,)):
             oms.close_order(dict(row), "cancelled", "Superseded by flatten request: " + reason)
-        db.set_meta(f"flatten_pending:{sid}", db.dumps({"reason": reason, "origin": origin}))
+        # Only a fresh operator instruction during this stop may override it.
+        request = {"reason": reason, "origin": origin}
+        if origin == "operator" and settings.get("agent")["emergency_stop"]:
+            request["stop"] = db.get_meta("stop_generation") or "0"
+        db.set_meta(f"flatten_pending:{sid}", db.dumps(request))
         db.ex("UPDATE strategy_state SET pending_side=CASE WHEN in_position THEN 'sell' END WHERE strategy_id=?", (sid,))
-        return _submit_flatten(sid, reason, origin)
+        return _submit_flatten(sid, reason, origin, request.get("stop"))
 
 
-def _submit_flatten(sid: int, reason: str, origin: str) -> list[int]:
+def _submit_flatten(sid: int, reason: str, origin: str, stop: str | None) -> list[int]:
+    if settings.get("agent")["emergency_stop"] and stop != (db.get_meta("stop_generation") or "0"):
+        return []
     out = []
     pending = {r["symbol"] for r in db.q(
         "SELECT symbol FROM orders WHERE strategy_id IS ? AND side IN ('sell','cover') "
@@ -316,7 +325,7 @@ def _submit_flatten(sid: int, reason: str, origin: str) -> list[int]:
         if p["symbol"] in pending:
             continue
         o = oms.create_order(symbol=p["symbol"], side=costs.closing(p["qty"]), qty=abs(p["qty"]), reason="flatten",
-                             rationale=reason, idem_key=f"{sid}:{p['symbol']}:flatten:{int(clock.now() // 60)}",
+                             rationale=reason, idem_key=f"{sid}:{p['symbol']}:flatten:{stop or '-'}:{int(clock.now() // 60)}",
                              strategy_id=sid or None, origin=origin)  # sleeve 0 is idle cash, owned by no strategy
         out.append(o["id"])
     return out
@@ -336,7 +345,7 @@ def reconcile_flattening() -> None:
             if not ledger.sleeve_positions(sid):
                 db.ex("DELETE FROM meta WHERE key=?", (r["key"],))
                 continue
-            _submit_flatten(sid, req["reason"], req["origin"])
+            _submit_flatten(sid, req["reason"], req["origin"], req.get("stop"))
 
 
 def retire_strategy(strat: dict, reason: str, origin: str = "agent") -> list[int]:

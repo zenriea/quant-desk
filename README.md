@@ -226,6 +226,9 @@ caps and broad unleveraged ETFs, plus crypto majors; saved operator settings are
 * **Durable exits**: retiring/flattening cancels queued entries before requesting sells. Exit
   requests survive restarts and retry expired or liquidity-capped remainders, including for
   retired strategies. Flatten-all pauses new entries and covers retired holdings as well.
+  Emergency stop cancels open orders and suspends earlier exit requests. Only a new operator
+  request can close positions during the stop. Clearing it lets pending exits retry while
+  research and new entries stay paused until the operator resumes the agent.
   Removing a symbol from the research universe does not stop data updates needed by existing
   strategies, positions, orders or benchmarks.
 * **The agent cannot loosen limits.** Settings are written only by `settings.operator_update`,

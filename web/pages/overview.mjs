@@ -16,7 +16,7 @@ const KIND = { decision: t("Decision made"), fill: t("Order filled"), risk: t("R
 export function renderKPIs(s) {
   const a = s.account;
   const usage = limitUsage(a.exposure, s.limits.max_gross_pct), drawdown = limitUsage(a.drawdown, s.limits.max_drawdown_pct);
-  const track = (value) => `<div class="metric-track ${value >= 100 ? "bad" : value >= 80 ? "warn" : ""}" aria-hidden="true"><span style="width:${value}%"></span></div>`;
+  const track = (value) => a.equity == null ? "" : `<div class="metric-track ${value >= 100 ? "bad" : value >= 80 ? "warn" : ""}" aria-hidden="true"><span style="width:${value}%"></span></div>`;
   const k = [
     [t("Paper account"), money(a.equity), t("{cash} in cash", { cash: money(a.cash) }), ""],
     [t("Total profit or loss"), `<span class="${signCls(a.pnl)}">${a.pnl > 0 ? "+" : ""}${money(a.pnl)}</span>`, t("{return} since the start, after costs", { return: `<span class="${signCls(a.return)}">${pct(a.return)}</span>` }), ""],
